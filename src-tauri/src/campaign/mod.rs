@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
+mod reconcile;
+
+use reconcile::FileTable;
+
 use crate::error::{AppError, ErrorCode};
 use crate::store;
 
@@ -23,6 +27,9 @@ const SUBFOLDERS: [&str; 5] = [
 pub struct Session {
     pub path: PathBuf,
     pub db: Connection,
+    pub unlisted: Vec<String>,
+    pub missing: Vec<String>,
+    files: FileTable,
     _lock: File,
 }
 
@@ -32,11 +39,16 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
     for dir in SUBFOLDERS {
         fs::create_dir_all(path.join(dir))?;
     }
-    Ok(Session {
+    let mut session = Session {
         path: path.to_path_buf(),
         db: store::open(path)?,
+        unlisted: Vec::new(),
+        missing: Vec::new(),
+        files: FileTable::default(),
         _lock: lock,
-    })
+    };
+    session.reconcile()?;
+    Ok(session)
 }
 
 pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
