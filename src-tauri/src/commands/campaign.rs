@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
@@ -15,8 +15,42 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn new(settings_file: PathBuf) -> Self {
+        AppState {
+            session: Mutex::new(None),
+            settings_file,
+        }
+    }
+
     fn session(&self) -> MutexGuard<'_, Option<Session>> {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
+        *self.session() = None;
+        let session = campaign::open(path)?;
+        self.start(session)
+    }
+
+    pub fn create_campaign(&self, parent: &Path, name: &str) -> Result<CampaignInfo, AppError> {
+        *self.session() = None;
+        let session = campaign::create(parent, name)?;
+        self.start(session)
+    }
+
+    fn start(&self, session: Session) -> Result<CampaignInfo, AppError> {
+        let name: String = session
+            .db
+            .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
+        let info = CampaignInfo {
+            path: session.path.clone(),
+            name,
+        };
+        let mut settings = Settings::load(&self.settings_file);
+        settings.add_recent(&info.path, &info.name);
+        settings.save(&self.settings_file)?;
+        *self.session() = Some(session);
+        Ok(info)
     }
 }
 
@@ -48,21 +82,6 @@ pub struct ReconcileFinished {
     pub changed: usize,
 }
 
-fn start(state: &AppState, session: Session) -> Result<CampaignInfo, AppError> {
-    let name: String = session
-        .db
-        .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
-    let info = CampaignInfo {
-        path: session.path.clone(),
-        name,
-    };
-    let mut settings = Settings::load(&state.settings_file);
-    settings.add_recent(&info.path, &info.name);
-    settings.save(&state.settings_file)?;
-    *state.session() = Some(session);
-    Ok(info)
-}
-
 #[tauri::command]
 pub fn campaign_check(path: PathBuf) -> Result<(), AppError> {
     campaign::check(&path).map(|_| ())
@@ -70,7 +89,7 @@ pub fn campaign_check(path: PathBuf) -> Result<(), AppError> {
 
 #[tauri::command]
 pub fn campaign_open(state: State<AppState>, path: PathBuf) -> Result<CampaignInfo, AppError> {
-    start(&state, campaign::open(&path)?)
+    state.open_campaign(&path)
 }
 
 #[tauri::command]
@@ -79,7 +98,7 @@ pub fn campaign_create(
     parent: PathBuf,
     name: String,
 ) -> Result<CampaignInfo, AppError> {
-    start(&state, campaign::create(&parent, &name)?)
+    state.create_campaign(&parent, &name)
 }
 
 #[tauri::command]

@@ -5,8 +5,6 @@ pub mod files;
 pub mod settings;
 pub mod store;
 
-use std::sync::Mutex;
-
 use commands::campaign::{self as cmd, AppState};
 use tauri::{Manager, WindowEvent};
 
@@ -17,10 +15,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let settings_file = app.path().app_data_dir()?.join("settings.json");
-            app.manage(AppState {
-                session: Mutex::new(None),
-                settings_file,
-            });
+            app.manage(AppState::new(settings_file));
             Ok(())
         })
         .on_window_event(|window, event| {
