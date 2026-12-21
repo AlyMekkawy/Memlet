@@ -120,3 +120,12 @@ fn camp_04_refuses_a_folder_that_already_exists() {
         0
     );
 }
+
+#[test]
+fn camp_02_a_failed_create_leaves_no_folder_behind() {
+    let campaign = Campaign::copy();
+    let parent = campaign.parent();
+    let name = "x".repeat(250 - parent.as_os_str().len());
+    assert!(memlet_lib::campaign::create(&parent, &name).is_err());
+    assert!(!parent.join(&name).exists());
+}

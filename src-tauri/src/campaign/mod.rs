@@ -70,21 +70,27 @@ pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
         ));
     }
     fs::create_dir(&folder)?;
-    let created_at = time::OffsetDateTime::now_utc()
-        .format(time::macros::format_description!(
-            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
-        ))
-        .map_err(|e| AppError {
-            detail: Some(e.to_string()),
-            ..AppError::new(ErrorCode::Io, "The creation time could not be recorded.")
-        })?;
-    drop(store::create(
-        &folder,
-        &uuid::Uuid::new_v4().to_string(),
-        name,
-        &created_at,
-    )?);
-    open(&folder)
+    let made = (|| {
+        let created_at = time::OffsetDateTime::now_utc()
+            .format(time::macros::format_description!(
+                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+            ))
+            .map_err(|e| AppError {
+                detail: Some(e.to_string()),
+                ..AppError::new(ErrorCode::Io, "The creation time could not be recorded.")
+            })?;
+        drop(store::create(
+            &folder,
+            &uuid::Uuid::new_v4().to_string(),
+            name,
+            &created_at,
+        )?);
+        open(&folder)
+    })();
+    if made.is_err() {
+        let _ = fs::remove_dir_all(&folder);
+    }
+    made
 }
 
 pub fn folder_name(name: &str) -> String {
