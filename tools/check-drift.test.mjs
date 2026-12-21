@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codeViolations, undocumented, cargoDependencies } from './check-drift.mjs';
+import { codeViolations, undocumented, cargoDependencies, forbiddenPermissions } from './check-drift.mjs';
 
 const rules = v => v.map(x => x.rule);
 
@@ -30,4 +30,9 @@ test('lists packages missing from the dependency doc', () => {
 test('reads crate names from Cargo.toml dependency tables', () => {
   const toml = '[package]\nname = "memlet"\n[dependencies]\ntauri = { version = "2" }\nserde_json = "1"\n[build-dependencies]\ntauri-build = "2"\n[profile.release]\nlto = true\n';
   assert.deepEqual(cargoDependencies(toml), ['tauri', 'serde_json', 'tauri-build']);
+});
+
+test('flags capabilities that give the webview disk or database access', () => {
+  const caps = { permissions: ['core:default', 'dialog:allow-open', 'fs:default', { identifier: 'sql:allow-execute' }] };
+  assert.deepEqual(forbiddenPermissions(caps), ['fs:default', 'sql:allow-execute']);
 });
