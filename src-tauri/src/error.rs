@@ -14,6 +14,7 @@ pub enum ErrorCode {
     UpgradeNotAvailable,
     Database,
     Io,
+    Encoding,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

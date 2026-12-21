@@ -2,10 +2,15 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 
 pub fn read_text(path: &Path) -> Result<String, AppError> {
-    Ok(fs::read_to_string(path)?)
+    String::from_utf8(fs::read(path)?).map_err(|_| {
+        AppError::new(
+            ErrorCode::Encoding,
+            "This file isn't saved as UTF-8 text, so Memlet won't open it. Save it as UTF-8 in your editor, then try again.",
+        )
+    })
 }
 
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), AppError> {

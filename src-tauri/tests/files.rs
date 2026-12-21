@@ -72,3 +72,16 @@ fn file_04_every_example_entry_round_trips_unchanged() {
         assert_eq!(fs::read(&path).unwrap(), before, "{path:?}");
     }
 }
+
+#[test]
+fn file_04_refuses_text_that_is_not_utf8_and_leaves_it_alone() {
+    let campaign = Campaign::copy();
+    let target = campaign.path().join("entries").join("latin1.md");
+    fs::write(&target, b"caf\xE9").unwrap();
+
+    let err = read_text(&target).err().unwrap();
+
+    assert_eq!(err.code, memlet_lib::error::ErrorCode::Encoding);
+    assert!(err.message.contains("UTF-8"), "{}", err.message);
+    assert_eq!(fs::read(&target).unwrap(), b"caf\xE9");
+}
