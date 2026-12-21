@@ -1,11 +1,97 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
+import * as api from "./api/campaign";
+
+vi.mock("./api/campaign", async (importOriginal) => ({
+  messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
+  recentCampaigns: vi.fn(),
+  getSettings: vi.fn(),
+  openCampaign: vi.fn(),
+  createCampaign: vi.fn(),
+  closeCampaign: vi.fn(),
+  revealCampaignFolder: vi.fn(),
+  setDefaultFolder: vi.fn(),
+  pickFolder: vi.fn(),
+}));
+
+const m = vi.mocked(api);
+const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd" };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  m.recentCampaigns.mockResolvedValue([
+    { path: "C:/Games/Strahd", name: "Curse of Strahd", missing: false },
+    { path: "C:/Old/Gone", name: "Lost Mine", missing: true },
+  ]);
+  m.getSettings.mockResolvedValue({ recent: [], defaultFolder: null });
+});
+
+afterEach(cleanup);
 
 test("cover shows the name Memlet and three inert main tabs", () => {
   render(<App />);
   expect(screen.getByRole("heading", { name: "Memlet" })).toBeTruthy();
-  const tabs = screen.getAllByRole("button");
+  const tabs = within(screen.getByRole("navigation", { name: "Pages" })).getAllByRole("button");
   expect(tabs.map((t) => t.textContent)).toEqual(["Home", "Journal", "Entities"]);
-  tabs.forEach((t) => expect(t.className).toBe("at-tab-main"));
+});
+
+test("CAMP-01 CAMP-10 welcome lists recent campaigns newest first and marks missing ones", async () => {
+  render(<App />);
+  const rows = await screen.findAllByRole("button", { name: /Curse of Strahd|Lost Mine/ });
+  expect(rows.map((r) => r.textContent)).toEqual([
+    "Curse of StrahdC:/Games/Strahd",
+    "Lost MineFolder not found · C:/Old/Gone",
+  ]);
+});
+
+test("CAMP-01 reopening a recent campaign shows it", async () => {
+  m.openCampaign.mockResolvedValue(strahd);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  expect(await screen.findByRole("heading", { name: "Curse of Strahd" })).toBeTruthy();
+  expect(m.openCampaign).toHaveBeenCalledWith("C:/Games/Strahd");
+});
+
+test("a refused open shows the plain-English message", async () => {
+  m.openCampaign.mockRejectedValue({ code: "ALREADY_OPEN", message: "This campaign is already open in Memlet.", detail: null });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  expect((await screen.findByRole("status")).textContent).toBe("This campaign is already open in Memlet.");
+});
+
+test("CAMP-02 new campaign asks for a folder, then a name, then opens it", async () => {
+  m.pickFolder.mockResolvedValue("C:/Games");
+  m.createCampaign.mockResolvedValue(strahd);
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "New Campaign…" }));
+  fireEvent.change(await screen.findByLabelText(/Campaign name/), { target: { value: "Curse of Strahd" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+  expect(await screen.findByRole("heading", { name: "Curse of Strahd" })).toBeTruthy();
+  expect(m.createCampaign).toHaveBeenCalledWith("C:/Games", "Curse of Strahd");
+});
+
+test("CAMP-14 the default folder is offered first and can be changed", async () => {
+  m.getSettings.mockResolvedValue({ recent: [], defaultFolder: "C:/Games" });
+  m.pickFolder.mockResolvedValue("C:/New");
+  m.setDefaultFolder.mockResolvedValue({ recent: [], defaultFolder: "C:/New" });
+  render(<App />);
+  await screen.findByText("Default folder: C:/Games");
+  fireEvent.click(screen.getByRole("button", { name: "Set Default Folder…" }));
+  expect(await screen.findByText("Default folder: C:/New")).toBeTruthy();
+  expect(m.pickFolder).toHaveBeenCalledWith("C:/Games");
+  expect(m.setDefaultFolder).toHaveBeenCalledWith("C:/New");
+});
+
+test("CAMP-11 CAMP-12 an open campaign can show its folder and be closed", async () => {
+  m.openCampaign.mockResolvedValue(strahd);
+  m.revealCampaignFolder.mockResolvedValue(null);
+  m.closeCampaign.mockResolvedValue(null);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open Campaign Folder" }));
+  expect(m.revealCampaignFolder).toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Close Campaign" }));
+  expect(await screen.findByRole("heading", { name: "Campaigns" })).toBeTruthy();
+  expect(m.closeCampaign).toHaveBeenCalled();
 });

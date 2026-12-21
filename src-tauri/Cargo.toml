@@ -21,6 +21,8 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 time = { version = "0.3.55", features = ["formatting", "macros"] }
 sha2 = "0.11.3"
+tauri-plugin-dialog = "2.9.0"
+ts-rs = "12.0.1"
 
 [profile.dev]
 debug = "line-tables-only"

@@ -1,0 +1,28 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import type { CampaignInfo } from "./bindings/CampaignInfo";
+import type { RecentCampaign } from "./bindings/RecentCampaign";
+import type { Settings } from "./bindings/Settings";
+
+export const checkCampaign = (path: string) => invoke<null>("campaign_check", { path });
+export const openCampaign = (path: string) => invoke<CampaignInfo>("campaign_open", { path });
+export const createCampaign = (parent: string, name: string) =>
+  invoke<CampaignInfo>("campaign_create", { parent, name });
+export const closeCampaign = () => invoke<null>("campaign_close");
+export const recentCampaigns = () => invoke<RecentCampaign[]>("campaign_recent");
+export const revealCampaignFolder = () => invoke<null>("campaign_reveal_folder");
+export const getSettings = () => invoke<Settings>("settings_get");
+export const setDefaultFolder = (defaultFolder: string) =>
+  invoke<Settings>("settings_set", { patch: { defaultFolder } });
+
+export async function pickFolder(defaultPath?: string): Promise<string | null> {
+  const picked = await open({ directory: true, defaultPath });
+  return typeof picked === "string" ? picked : null;
+}
+
+export function messageOf(error: unknown): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    return String(error.message);
+  }
+  return String(error);
+}

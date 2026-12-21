@@ -4,3 +4,9 @@ html,body,#root{height:100%}
 .app-book{flex:1;display:flex;padding:0 0 var(--space-4) var(--space-4)}
 .app-page{flex:1;border-radius:var(--radius-page)}
 .app-tabs{display:flex;flex-direction:column;gap:var(--space-1);padding-top:var(--space-8)}
+.app-campaign{font:400 13px var(--font-ui);color:var(--cover-muted)}
+.app-page{padding:var(--space-6) var(--space-7);overflow:auto}
+.app-page-title{margin:0 0 var(--space-2);font:700 34px/1.15 var(--font-display);color:var(--ink)}
+.app-actions{display:flex;gap:var(--space-4);align-items:center;flex-wrap:wrap;margin:var(--space-4) 0}
+.app-status{font-style:italic}
+.app-list{list-style:none;margin:0;padding:0}

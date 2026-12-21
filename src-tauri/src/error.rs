@@ -1,7 +1,9 @@
 use serde::Serialize;
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[ts(export, export_to = "../../src/api/bindings/")]
 pub enum ErrorCode {
     NotACampaign,
     ReadOnly,
@@ -14,7 +16,8 @@ pub enum ErrorCode {
     Io,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
 pub struct AppError {
     pub code: ErrorCode,
     pub message: String,
