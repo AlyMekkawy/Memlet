@@ -18,14 +18,19 @@ pub struct Stamp {
 pub struct FileTable {
     stamps: HashMap<String, Stamp>,
     revisions: HashMap<String, u64>,
+    built: bool,
 }
 
 impl Session {
     pub fn reconcile(&mut self) -> Result<Vec<(String, u64)>, AppError> {
-        let entries = self.path.join("entries");
-        let mut on_disk = BTreeSet::new();
-        let mut changed = Vec::new();
-        for item in fs::read_dir(&entries)? {
+        let mut query = self.db.prepare("SELECT id FROM entries ORDER BY id")?;
+        let listed: BTreeSet<String> = query
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        drop(query);
+        let mut stamps = HashMap::new();
+        let mut touched = Vec::new();
+        for item in fs::read_dir(self.path.join("entries"))? {
             let item = item?;
             let name = item.file_name().to_string_lossy().into_owned();
             let Some(id) = name.strip_suffix(".md").filter(|id| !id.contains('.')) else {
@@ -33,46 +38,41 @@ impl Session {
             };
             let meta = item.metadata()?;
             let (modified, size) = (meta.modified()?, meta.len());
-            on_disk.insert(id.to_string());
-            let table = &mut self.files;
-            match table.stamps.get(id) {
-                None => {
-                    table.stamps.insert(
-                        id.to_string(),
-                        Stamp {
-                            modified,
-                            size,
-                            hash: None,
-                        },
-                    );
-                }
-                Some(old) if old.modified == modified && old.size == size => {}
-                Some(old) => {
+            let old = self.files.stamps.get(id);
+            let stamp = match old {
+                None if !self.files.built => Stamp {
+                    modified,
+                    size,
+                    hash: None,
+                },
+                Some(old) if old.modified == modified && old.size == size => old.clone(),
+                _ => {
                     let hash: [u8; 32] = Sha256::digest(fs::read(item.path())?).into();
-                    let same = old.hash == Some(hash);
-                    table.stamps.insert(
-                        id.to_string(),
-                        Stamp {
-                            modified,
-                            size,
-                            hash: Some(hash),
-                        },
-                    );
-                    if !same {
-                        let revision = table.revisions.entry(id.to_string()).or_insert(0);
-                        *revision += 1;
-                        changed.push((id.to_string(), *revision));
+                    let differs = old.is_none_or(|old| old.hash != Some(hash));
+                    if differs && listed.contains(id) {
+                        touched.push(id.to_string());
+                    }
+                    Stamp {
+                        modified,
+                        size,
+                        hash: Some(hash),
                     }
                 }
-            }
+            };
+            stamps.insert(id.to_string(), stamp);
         }
-        let mut query = self.db.prepare("SELECT id FROM entries ORDER BY id")?;
-        let listed: BTreeSet<String> = query
-            .query_map([], |r| r.get(0))?
-            .collect::<Result<_, _>>()?;
-        self.files.stamps.retain(|id, _| on_disk.contains(id));
+        let on_disk: BTreeSet<String> = stamps.keys().cloned().collect();
+        self.files.stamps = stamps;
+        self.files.built = true;
         self.missing = listed.difference(&on_disk).cloned().collect();
         self.unlisted = on_disk.difference(&listed).cloned().collect();
-        Ok(changed)
+        Ok(touched
+            .into_iter()
+            .map(|id| {
+                let revision = self.files.revisions.entry(id.clone()).or_insert(0);
+                *revision += 1;
+                (id, *revision)
+            })
+            .collect())
     }
 }
