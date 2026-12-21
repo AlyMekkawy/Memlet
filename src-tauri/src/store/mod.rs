@@ -15,6 +15,13 @@ pub fn open(campaign: &Path) -> Result<Connection, AppError> {
     Ok(db)
 }
 
+pub fn open_read_only(campaign: &Path) -> Result<Connection, AppError> {
+    Ok(Connection::open_with_flags(
+        campaign.join("campaign.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?)
+}
+
 pub fn create(
     campaign: &Path,
     id: &str,

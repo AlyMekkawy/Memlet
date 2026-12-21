@@ -50,3 +50,34 @@ fn data_02_never_overwrites_a_different_existing_backup() {
     assert!(open(&campaign.path()).is_err());
     assert_eq!(fs::read(&backup).unwrap(), b"an older backup");
 }
+
+#[test]
+fn data_02_backs_up_unsaved_changes_left_in_a_wal_file_without_touching_them() {
+    let campaign = Campaign::copy();
+    make_version_2(&campaign);
+    let db_file = campaign.path().join("campaign.sqlite");
+    let wal_file = campaign.path().join("campaign.sqlite-wal");
+    let db = rusqlite::Connection::open(&db_file).unwrap();
+    db.pragma_update(None, "journal_mode", "WAL").unwrap();
+    db.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
+    db.execute("UPDATE campaigns SET name = 'Changed before a crash'", [])
+        .unwrap();
+    let main = fs::read(&db_file).unwrap();
+    let wal = fs::read(&wal_file).unwrap();
+    drop(db);
+    fs::write(&db_file, &main).unwrap();
+    fs::write(&wal_file, &wal).unwrap();
+    let _ = fs::remove_file(campaign.path().join("campaign.sqlite-shm"));
+
+    let err = open(&campaign.path()).err().unwrap();
+
+    assert_eq!(err.code, ErrorCode::UpgradeNotAvailable, "{}", err.message);
+    assert_eq!(fs::read(&db_file).unwrap(), main);
+    assert_eq!(fs::read(&wal_file).unwrap(), wal);
+    let backup = campaign.path().join("campaign.sqlite.bak-v2");
+    assert_eq!(fs::read(&backup).unwrap(), main);
+    assert_eq!(
+        fs::read(campaign.path().join("campaign.sqlite.bak-v2-wal")).unwrap(),
+        wal
+    );
+}

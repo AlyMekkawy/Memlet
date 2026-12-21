@@ -148,7 +148,7 @@ pub fn check(path: &Path) -> Result<i64, AppError> {
     if fs::metadata(&db_file)?.permissions().readonly() {
         return Err(read_only());
     }
-    let db = store::open(path)?;
+    let db = store::open_read_only(path)?;
     let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
     if tables == 0 {
         return Err(not_a_campaign());
@@ -165,12 +165,18 @@ pub fn check(path: &Path) -> Result<i64, AppError> {
 
 fn back_up(path: &Path, version: i64) -> Result<AppError, AppError> {
     let name = format!("campaign.sqlite.bak-v{version}");
-    let backup = path.join(&name);
-    let original = fs::read(path.join("campaign.sqlite"))?;
-    if !backup.exists() {
-        fs::copy(path.join("campaign.sqlite"), &backup)?;
+    let mut same = true;
+    for suffix in ["", "-wal", "-journal"] {
+        let source = path.join(format!("campaign.sqlite{suffix}"));
+        if suffix.is_empty() || source.exists() {
+            let copy = path.join(format!("{name}{suffix}"));
+            if !copy.exists() {
+                fs::copy(&source, &copy)?;
+            }
+            same &= fs::read(&copy)? == fs::read(&source)?;
+        }
     }
-    if fs::read(&backup)? != original {
+    if !same {
         return Err(AppError::new(
             ErrorCode::UpgradeNotAvailable,
             &format!(
