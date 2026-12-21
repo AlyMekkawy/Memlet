@@ -32,3 +32,24 @@ fn camp_15_refuses_a_second_open_until_the_first_closes() {
     drop(first);
     open(&campaign.path()).unwrap();
 }
+
+#[test]
+fn camp_13_a_copied_campaign_opens_with_its_content_intact() {
+    let campaign = Campaign::copy();
+    let moved = campaign.parent().join("Moved");
+    common::copy_dir(&campaign.path(), &moved);
+    let before = snapshot(&campaign.path());
+
+    let session = open(&moved).unwrap();
+    let entries: i64 = session
+        .db
+        .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+        .unwrap();
+    let files = fs::read_dir(moved.join("entries")).unwrap().count() as i64;
+    drop(session);
+
+    assert_eq!(entries, files);
+    let mut after = snapshot(&moved);
+    after.remove(&std::path::PathBuf::from(".atreya.lock"));
+    assert_eq!(after, before);
+}
