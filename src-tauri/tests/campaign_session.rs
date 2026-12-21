@@ -53,3 +53,14 @@ fn camp_13_a_copied_campaign_opens_with_its_content_intact() {
     after.remove(&std::path::PathBuf::from(".atreya.lock"));
     assert_eq!(after, before);
 }
+
+#[test]
+fn m1_budget_a_campaign_opens_in_under_one_second() {
+    let campaign = Campaign::copy();
+    let started = std::time::Instant::now();
+    let session = open(&campaign.path()).unwrap();
+    let elapsed = started.elapsed();
+    drop(session);
+    println!("open took {} ms", elapsed.as_millis());
+    assert!(elapsed.as_secs_f64() < 1.0, "{elapsed:?}");
+}
