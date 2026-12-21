@@ -25,3 +25,39 @@ fn camp_15_reopening_after_a_ui_reload_works_but_another_instance_is_refused() {
         ErrorCode::AlreadyOpen
     );
 }
+
+#[test]
+fn file_01_focus_reconcile_reports_missing_and_unlisted_files() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    assert!(app.reconcile().is_none());
+    app.open_campaign(&campaign.path()).unwrap();
+
+    let entry = std::fs::read_dir(campaign.path().join("entries"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let id = entry.file_stem().unwrap().to_string_lossy().into_owned();
+    std::fs::remove_file(&entry).unwrap();
+    std::fs::write(campaign.path().join("entries").join("stray.md"), "hi").unwrap();
+
+    let (changed, finished) = app.reconcile().unwrap();
+    assert!(changed.is_empty());
+    assert_eq!(finished.changed, 0);
+    assert_eq!(finished.missing, [id]);
+    assert_eq!(finished.unlisted, ["stray"]);
+    assert!(finished.error.is_none());
+}
+
+#[test]
+fn file_01_focus_reconcile_reports_a_failure_instead_of_hiding_it() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    app.open_campaign(&campaign.path()).unwrap();
+    std::fs::remove_dir_all(campaign.path().join("entries")).unwrap();
+
+    let (_, finished) = app.reconcile().unwrap();
+    assert_eq!(finished.error.unwrap().code, ErrorCode::Io);
+}

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, State, Window};
+use tauri::{Emitter, Manager, State, Window};
 use ts_rs::TS;
 
 use crate::campaign::{self, Session};
@@ -36,6 +36,26 @@ impl AppState {
         *self.session() = None;
         let session = campaign::create(parent, name)?;
         self.start(session)
+    }
+
+    pub fn reconcile(&self) -> Option<(Vec<EntryChanged>, ReconcileFinished)> {
+        let mut guard = self.session();
+        let session = guard.as_mut()?;
+        let (changed, error) = match session.reconcile() {
+            Ok(changed) => (changed, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let finished = ReconcileFinished {
+            changed: changed.len(),
+            missing: session.missing.clone(),
+            unlisted: session.unlisted.clone(),
+            error,
+        };
+        let changed = changed
+            .into_iter()
+            .map(|(id, revision)| EntryChanged { id, revision })
+            .collect();
+        Some((changed, finished))
     }
 
     fn start(&self, session: Session) -> Result<CampaignInfo, AppError> {
@@ -80,6 +100,9 @@ pub struct EntryChanged {
 #[ts(export, export_to = "../../src/api/bindings/")]
 pub struct ReconcileFinished {
     pub changed: usize,
+    pub missing: Vec<String>,
+    pub unlisted: Vec<String>,
+    pub error: Option<AppError>,
 }
 
 #[tauri::command]
@@ -139,23 +162,15 @@ pub fn settings_set(state: State<AppState>, patch: SettingsPatch) -> Result<Sett
     Ok(settings)
 }
 
-pub fn reconcile_on_focus(window: &Window, state: &AppState) {
-    let Some(Ok(changed)) = state.session().as_mut().map(Session::reconcile) else {
+pub fn reconcile_on_focus(window: &Window) {
+    let Some(state) = window.try_state::<AppState>() else {
         return;
     };
-    for (id, revision) in &changed {
-        let _ = window.emit(
-            "entry-changed",
-            EntryChanged {
-                id: id.clone(),
-                revision: *revision,
-            },
-        );
+    let Some((changed, finished)) = state.reconcile() else {
+        return;
+    };
+    for entry in changed {
+        let _ = window.emit("entry-changed", entry);
     }
-    let _ = window.emit(
-        "reconcile-finished",
-        ReconcileFinished {
-            changed: changed.len(),
-        },
-    );
+    let _ = window.emit("reconcile-finished", finished);
 }

@@ -20,7 +20,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(true) = event {
-                cmd::reconcile_on_focus(window, &window.state::<AppState>());
+                cmd::reconcile_on_focus(window);
             }
         })
         .invoke_handler(tauri::generate_handler![
