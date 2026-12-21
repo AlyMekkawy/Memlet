@@ -16,7 +16,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 }));
 
 const m = vi.mocked(api);
-const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd" };
+const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -86,6 +86,16 @@ test("CAMP-02 CAMP-15 a second press while creating sends nothing", async () => 
   expect(await screen.findByRole("heading", { name: "Curse of Strahd" })).toBeTruthy();
   expect(m.createCampaign).toHaveBeenCalledTimes(1);
   expect(m.openCampaign).not.toHaveBeenCalled();
+});
+
+test("CAMP-10 an open campaign says when its recents could not be saved", async () => {
+  m.openCampaign.mockResolvedValue({
+    ...strahd,
+    recentsError: { code: "IO", message: "Settings could not be saved.", detail: null },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  expect((await screen.findByRole("status")).textContent).toBe("Settings could not be saved.");
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {

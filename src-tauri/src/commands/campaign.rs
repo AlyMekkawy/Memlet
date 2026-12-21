@@ -71,13 +71,17 @@ impl AppState {
         let name: String = session
             .db
             .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
+        let recents_error = Settings::load(&self.settings_file)
+            .and_then(|mut settings| {
+                settings.add_recent(&session.path, &name);
+                settings.save(&self.settings_file)
+            })
+            .err();
         let info = CampaignInfo {
             path: session.path.clone(),
             name,
+            recents_error,
         };
-        let mut settings = Settings::load(&self.settings_file)?;
-        settings.add_recent(&info.path, &info.name);
-        settings.save(&self.settings_file)?;
         *self.session() = Some(session);
         Ok(info)
     }
@@ -89,6 +93,7 @@ impl AppState {
 pub struct CampaignInfo {
     pub path: PathBuf,
     pub name: String,
+    pub recents_error: Option<AppError>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]

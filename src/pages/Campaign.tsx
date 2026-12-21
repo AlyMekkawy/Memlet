@@ -5,7 +5,7 @@ import type { CampaignInfo } from "../api/bindings/CampaignInfo";
 type Props = { campaign: CampaignInfo; onClosed: () => void };
 
 export default function Campaign({ campaign, onClosed }: Props) {
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(campaign.recentsError?.message ?? "");
 
   async function run(action: () => Promise<void>) {
     setStatus("");

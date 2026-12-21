@@ -91,3 +91,25 @@ fn camp_15_a_failed_create_or_open_keeps_the_open_campaign_locked() {
         ErrorCode::AlreadyOpen
     );
 }
+
+#[test]
+fn camp_10_a_recents_save_failure_still_opens_the_campaign_and_says_so() {
+    let campaign = Campaign::copy();
+    let blocker = campaign.parent().join("not-a-folder");
+    std::fs::write(&blocker, "").unwrap();
+    let app = AppState::new(blocker.join("settings.json"));
+
+    let info = app
+        .create_campaign(&campaign.parent(), "Dragonflight")
+        .unwrap();
+
+    assert_eq!(info.recents_error.unwrap().code, ErrorCode::Io);
+    assert_eq!(
+        state(&campaign)
+            .open_campaign(&info.path)
+            .err()
+            .unwrap()
+            .code,
+        ErrorCode::AlreadyOpen
+    );
+}
