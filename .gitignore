@@ -1,0 +1,6 @@
+# Docs folder ignored until it is ready for public consumption
+docs/*
+# Destructible local campaign copy used by tests; personal data
+example/
+node_modules/
+dist/
