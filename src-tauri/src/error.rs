@@ -7,6 +7,8 @@ pub enum ErrorCode {
     ReadOnly,
     NewerVersion,
     AlreadyOpen,
+    TargetExists,
+    Validation,
     Database,
     Io,
 }

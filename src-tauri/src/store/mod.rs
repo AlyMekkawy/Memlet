@@ -1,3 +1,5 @@
+pub mod schema;
+
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags};
@@ -10,5 +12,28 @@ pub fn open(campaign: &Path) -> Result<Connection, AppError> {
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     db.pragma_update(None, "foreign_keys", true)?;
+    Ok(db)
+}
+
+pub fn create(
+    campaign: &Path,
+    id: &str,
+    name: &str,
+    created_at: &str,
+) -> Result<Connection, AppError> {
+    let mut db = Connection::open_with_flags(
+        campaign.join("campaign.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let tx = db.transaction()?;
+    tx.execute_batch(schema::SCHEMA)?;
+    tx.execute(
+        "INSERT INTO campaigns (id, name, created_at) VALUES (?1, ?2, ?3)",
+        (id, name, created_at),
+    )?;
+    tx.pragma_update(None, "user_version", crate::campaign::DATA_VERSION)?;
+    tx.commit()?;
     Ok(db)
 }

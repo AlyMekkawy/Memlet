@@ -39,6 +39,54 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
     })
 }
 
+pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "Give the campaign a name.",
+        ));
+    }
+    let folder = parent.join(folder_name(name));
+    if folder.exists() {
+        return Err(AppError::new(
+            ErrorCode::TargetExists,
+            "A folder with this name already exists there. Choose another name or place.",
+        ));
+    }
+    fs::create_dir(&folder)?;
+    let created_at = time::OffsetDateTime::now_utc()
+        .format(time::macros::format_description!(
+            "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+        ))
+        .map_err(|e| AppError {
+            detail: Some(e.to_string()),
+            ..AppError::new(ErrorCode::Io, "The creation time could not be recorded.")
+        })?;
+    drop(store::create(
+        &folder,
+        &uuid::Uuid::new_v4().to_string(),
+        name,
+        &created_at,
+    )?);
+    open(&folder)
+}
+
+pub fn folder_name(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let kept = safe.trim_end_matches(['.', ' ']);
+    format!("{kept}{}", "-".repeat(safe.len() - kept.len()))
+}
+
 fn take_lock(path: &Path) -> Result<File, AppError> {
     let file = OpenOptions::new()
         .create(true)
