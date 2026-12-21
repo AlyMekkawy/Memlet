@@ -100,6 +100,13 @@ fn camp_03_folder_name_avoids_names_windows_reserves() {
     assert_eq!(folder_name("LPT9"), "LPT9-");
     assert_eq!(folder_name("Console"), "Console");
     assert_eq!(folder_name("COM10"), "COM10");
+    assert_eq!(folder_name("com0"), "com0-");
+    assert_eq!(folder_name("LPT0"), "LPT0-");
+    assert_eq!(folder_name("COM¹"), "COM¹-");
+    assert_eq!(folder_name("lpt³"), "lpt³-");
+    assert_eq!(folder_name("CONIN$"), "CONIN$-");
+    assert_eq!(folder_name("conout$.log"), "conout$-.log");
+    assert_eq!(folder_name("nul .old"), "nul -.old");
 }
 
 #[test]

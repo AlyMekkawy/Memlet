@@ -107,11 +107,18 @@ pub fn folder_name(name: &str) -> String {
     let kept = safe.trim_end_matches(['.', ' ']);
     let safe = format!("{kept}{}", "-".repeat(safe.len() - kept.len()));
     let stem = safe.split('.').next().unwrap_or_default();
-    let upper = stem.to_ascii_uppercase();
-    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
-        || (upper.len() == 4
-            && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && matches!(upper.as_bytes()[3], b'1'..=b'9'));
+    let upper = stem.trim_end_matches(' ').to_ascii_uppercase();
+    let port = upper
+        .strip_prefix("COM")
+        .or_else(|| upper.strip_prefix("LPT"))
+        .is_some_and(|n| {
+            matches!(
+                n,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        });
+    let reserved =
+        port || ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&upper.as_str());
     if reserved {
         format!("{stem}-{}", &safe[stem.len()..])
     } else {
