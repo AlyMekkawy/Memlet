@@ -169,7 +169,6 @@ pub fn check(path: &Path) -> Result<i64, AppError> {
 
 fn back_up(path: &Path, version: i64) -> Result<AppError, AppError> {
     let name = format!("campaign.sqlite.bak-v{version}");
-    let mut same = true;
     for suffix in ["", "-wal", "-journal"] {
         let source = path.join(format!("campaign.sqlite{suffix}"));
         if suffix.is_empty() || source.exists() {
@@ -177,16 +176,15 @@ fn back_up(path: &Path, version: i64) -> Result<AppError, AppError> {
             if !copy.exists() {
                 fs::copy(&source, &copy)?;
             }
-            same &= fs::read(&copy)? == fs::read(&source)?;
+            if fs::read(&copy)? != fs::read(&source)? {
+                return Err(AppError::new(
+                    ErrorCode::UpgradeNotAvailable,
+                    &format!(
+                        "This campaign is from an older version of Memlet, and a different file named {name}{suffix} is already in its folder. Move that file somewhere safe, then try again."
+                    ),
+                ));
+            }
         }
-    }
-    if !same {
-        return Err(AppError::new(
-            ErrorCode::UpgradeNotAvailable,
-            &format!(
-                "This campaign is from an older version of Memlet, and a different file named {name} is already in its folder. Move that file somewhere safe, then try again."
-            ),
-        ));
     }
     Ok(AppError::new(
         ErrorCode::UpgradeNotAvailable,
