@@ -94,6 +94,15 @@ fn camp_03_folder_name_replaces_characters_windows_forbids() {
 }
 
 #[test]
+fn camp_03_folder_name_avoids_names_windows_reserves() {
+    assert_eq!(folder_name("Con"), "Con-");
+    assert_eq!(folder_name("aux.notes"), "aux-.notes");
+    assert_eq!(folder_name("LPT9"), "LPT9-");
+    assert_eq!(folder_name("Console"), "Console");
+    assert_eq!(folder_name("COM10"), "COM10");
+}
+
+#[test]
 fn camp_03_keeps_the_original_name_inside_the_campaign() {
     let example = Campaign::copy();
     let session = create(&example.parent(), "Dragons: Rise/Fall?").unwrap();

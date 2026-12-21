@@ -105,7 +105,18 @@ pub fn folder_name(name: &str) -> String {
         })
         .collect();
     let kept = safe.trim_end_matches(['.', ' ']);
-    format!("{kept}{}", "-".repeat(safe.len() - kept.len()))
+    let safe = format!("{kept}{}", "-".repeat(safe.len() - kept.len()));
+    let stem = safe.split('.').next().unwrap_or_default();
+    let upper = stem.to_ascii_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && matches!(upper.as_bytes()[3], b'1'..=b'9'));
+    if reserved {
+        format!("{stem}-{}", &safe[stem.len()..])
+    } else {
+        safe
+    }
 }
 
 fn take_lock(path: &Path) -> Result<File, AppError> {
