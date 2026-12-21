@@ -9,6 +9,7 @@ pub enum ErrorCode {
     AlreadyOpen,
     TargetExists,
     Validation,
+    UpgradeNotAvailable,
     Database,
     Io,
 }

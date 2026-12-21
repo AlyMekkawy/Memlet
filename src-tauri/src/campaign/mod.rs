@@ -34,8 +34,11 @@ pub struct Session {
 }
 
 pub fn open(path: &Path) -> Result<Session, AppError> {
-    check(path)?;
+    let version = check(path)?;
     let lock = take_lock(path)?;
+    if version < DATA_VERSION {
+        return Err(back_up(path, version)?);
+    }
     for dir in SUBFOLDERS {
         fs::create_dir_all(path.join(dir))?;
     }
@@ -120,7 +123,7 @@ fn take_lock(path: &Path) -> Result<File, AppError> {
     }
 }
 
-pub fn check(path: &Path) -> Result<(), AppError> {
+pub fn check(path: &Path) -> Result<i64, AppError> {
     let db_file = path.join("campaign.sqlite");
     if !db_file.is_file() {
         return Err(not_a_campaign());
@@ -140,7 +143,30 @@ pub fn check(path: &Path) -> Result<(), AppError> {
             "This campaign was made by a newer version of Memlet. Update Memlet to open it.",
         ));
     }
-    Ok(())
+    Ok(version)
+}
+
+fn back_up(path: &Path, version: i64) -> Result<AppError, AppError> {
+    let name = format!("campaign.sqlite.bak-v{version}");
+    let backup = path.join(&name);
+    let original = fs::read(path.join("campaign.sqlite"))?;
+    if !backup.exists() {
+        fs::copy(path.join("campaign.sqlite"), &backup)?;
+    }
+    if fs::read(&backup)? != original {
+        return Err(AppError::new(
+            ErrorCode::UpgradeNotAvailable,
+            &format!(
+                "This campaign is from an older version of Memlet, and a different file named {name} is already in its folder. Move that file somewhere safe, then try again."
+            ),
+        ));
+    }
+    Ok(AppError::new(
+        ErrorCode::UpgradeNotAvailable,
+        &format!(
+            "This campaign is from an older version of Memlet (version {version}). A backup was saved as {name} in its folder. Upgrading older campaigns isn't available yet, so it can't be opened."
+        ),
+    ))
 }
 
 fn read_only() -> AppError {
