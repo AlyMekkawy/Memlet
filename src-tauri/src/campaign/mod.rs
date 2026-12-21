@@ -1,10 +1,36 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use rusqlite::Connection;
 
 use crate::error::{AppError, ErrorCode};
 use crate::store;
 
 pub const DATA_VERSION: i64 = 3;
+
+const SUBFOLDERS: [&str; 5] = [
+    "entries",
+    "assets/portraits",
+    "assets/maps",
+    "assets/generated",
+    "map",
+];
+
+pub struct Session {
+    pub path: PathBuf,
+    pub db: Connection,
+}
+
+pub fn open(path: &Path) -> Result<Session, AppError> {
+    check(path)?;
+    for dir in SUBFOLDERS {
+        fs::create_dir_all(path.join(dir))?;
+    }
+    Ok(Session {
+        path: path.to_path_buf(),
+        db: store::open(path)?,
+    })
+}
 
 pub fn check(path: &Path) -> Result<(), AppError> {
     let db_file = path.join("campaign.sqlite");
