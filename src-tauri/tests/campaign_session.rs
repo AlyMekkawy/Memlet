@@ -19,3 +19,16 @@ fn camp_09_recreates_missing_subfolders_and_touches_no_file() {
     after.remove(&std::path::PathBuf::from(".atreya.lock"));
     assert_eq!(after, before);
 }
+
+#[test]
+fn camp_15_refuses_a_second_open_until_the_first_closes() {
+    let campaign = Campaign::copy();
+    let first = open(&campaign.path()).unwrap();
+
+    let second = open(&campaign.path()).err().unwrap();
+    assert_eq!(second.code, memlet_lib::error::ErrorCode::AlreadyOpen);
+    assert!(second.message.contains("already open"));
+
+    drop(first);
+    open(&campaign.path()).unwrap();
+}

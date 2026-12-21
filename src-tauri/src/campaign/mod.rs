@@ -1,4 +1,6 @@
-use std::fs;
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::ErrorKind;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
@@ -7,6 +9,8 @@ use crate::error::{AppError, ErrorCode};
 use crate::store;
 
 pub const DATA_VERSION: i64 = 3;
+
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 
 const SUBFOLDERS: [&str; 5] = [
     "entries",
@@ -19,17 +23,41 @@ const SUBFOLDERS: [&str; 5] = [
 pub struct Session {
     pub path: PathBuf,
     pub db: Connection,
+    _lock: File,
 }
 
 pub fn open(path: &Path) -> Result<Session, AppError> {
     check(path)?;
+    let lock = take_lock(path)?;
     for dir in SUBFOLDERS {
         fs::create_dir_all(path.join(dir))?;
     }
     Ok(Session {
         path: path.to_path_buf(),
         db: store::open(path)?,
+        _lock: lock,
     })
+}
+
+fn take_lock(path: &Path) -> Result<File, AppError> {
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .attributes(FILE_ATTRIBUTE_HIDDEN)
+        .open(path.join(".atreya.lock"))
+        .map_err(|e| match e.kind() {
+            ErrorKind::PermissionDenied => read_only(),
+            _ => e.into(),
+        })?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(AppError::new(
+            ErrorCode::AlreadyOpen,
+            "This campaign is already open in Memlet, in another window or another copy of the app. Close it there first.",
+        )),
+        Err(TryLockError::Error(e)) => Err(e.into()),
+    }
 }
 
 pub fn check(path: &Path) -> Result<(), AppError> {
@@ -38,10 +66,7 @@ pub fn check(path: &Path) -> Result<(), AppError> {
         return Err(not_a_campaign());
     }
     if fs::metadata(&db_file)?.permissions().readonly() {
-        return Err(AppError::new(
-            ErrorCode::ReadOnly,
-            "This campaign can't be changed because its files are read-only.",
-        ));
+        return Err(read_only());
     }
     let db = store::open(path)?;
     let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
@@ -56,6 +81,13 @@ pub fn check(path: &Path) -> Result<(), AppError> {
         ));
     }
     Ok(())
+}
+
+fn read_only() -> AppError {
+    AppError::new(
+        ErrorCode::ReadOnly,
+        "This campaign can't be changed because its files are read-only.",
+    )
 }
 
 fn not_a_campaign() -> AppError {

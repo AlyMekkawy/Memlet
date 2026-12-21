@@ -6,6 +6,7 @@ pub enum ErrorCode {
     NotACampaign,
     ReadOnly,
     NewerVersion,
+    AlreadyOpen,
     Database,
     Io,
 }
