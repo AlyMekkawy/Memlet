@@ -27,13 +27,22 @@ impl AppState {
     }
 
     pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
-        *self.session() = None;
+        let target = std::fs::canonicalize(path).ok();
+        let mut held = self.session();
+        if target.is_some()
+            && held
+                .as_ref()
+                .and_then(|s| std::fs::canonicalize(&s.path).ok())
+                == target
+        {
+            *held = None;
+        }
+        drop(held);
         let session = campaign::open(path)?;
         self.start(session)
     }
 
     pub fn create_campaign(&self, parent: &Path, name: &str) -> Result<CampaignInfo, AppError> {
-        *self.session() = None;
         let session = campaign::create(parent, name)?;
         self.start(session)
     }

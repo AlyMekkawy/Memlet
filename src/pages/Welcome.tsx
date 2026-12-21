@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createCampaign,
   getSettings,
@@ -20,6 +20,7 @@ export default function Welcome({ onOpened }: Props) {
   const [parent, setParent] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [status, setStatus] = useState("");
+  const busy = useRef(false);
 
   useEffect(() => {
     recentCampaigns().then(setRecent, (e) => setStatus(messageOf(e)));
@@ -29,11 +30,15 @@ export default function Welcome({ onOpened }: Props) {
   const defaultPath = settings?.defaultFolder ?? undefined;
 
   async function run(action: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
     setStatus("");
     try {
       await action();
     } catch (e) {
       setStatus(messageOf(e));
+    } finally {
+      busy.current = false;
     }
   }
 

@@ -61,3 +61,33 @@ fn file_01_focus_reconcile_reports_a_failure_instead_of_hiding_it() {
     let (_, finished) = app.reconcile().unwrap();
     assert_eq!(finished.error.unwrap().code, ErrorCode::Io);
 }
+
+#[test]
+fn camp_15_a_failed_create_or_open_keeps_the_open_campaign_locked() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let created = app
+        .create_campaign(&campaign.parent(), "Dragonflight")
+        .unwrap();
+
+    assert_eq!(
+        app.create_campaign(&campaign.parent(), "Dragonflight")
+            .err()
+            .unwrap()
+            .code,
+        ErrorCode::TargetExists
+    );
+    assert!(
+        app.open_campaign(&campaign.parent().join("nowhere"))
+            .is_err()
+    );
+
+    assert_eq!(
+        state(&campaign)
+            .open_campaign(&created.path)
+            .err()
+            .unwrap()
+            .code,
+        ErrorCode::AlreadyOpen
+    );
+}

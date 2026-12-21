@@ -71,6 +71,23 @@ test("CAMP-02 new campaign asks for a folder, then a name, then opens it", async
   expect(m.createCampaign).toHaveBeenCalledWith("C:/Games", "Curse of Strahd");
 });
 
+test("CAMP-02 CAMP-15 a second press while creating sends nothing", async () => {
+  m.pickFolder.mockResolvedValue("C:/Games");
+  let finish: (info: typeof strahd) => void = () => undefined;
+  m.createCampaign.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "New Campaign…" }));
+  const nameField = await screen.findByLabelText(/Campaign name/);
+  fireEvent.change(nameField, { target: { value: "Curse of Strahd" } });
+  fireEvent.submit(nameField);
+  fireEvent.submit(nameField);
+  fireEvent.click(screen.getByRole("button", { name: /Curse of Strahd/ }));
+  finish(strahd);
+  expect(await screen.findByRole("heading", { name: "Curse of Strahd" })).toBeTruthy();
+  expect(m.createCampaign).toHaveBeenCalledTimes(1);
+  expect(m.openCampaign).not.toHaveBeenCalled();
+});
+
 test("CAMP-14 the default folder is offered first and can be changed", async () => {
   m.getSettings.mockResolvedValue({ recent: [], defaultFolder: "C:/Games" });
   m.pickFolder.mockResolvedValue("C:/New");
