@@ -1,5 +1,6 @@
 pub mod campaign;
 pub mod error;
+pub mod files;
 pub mod store;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
