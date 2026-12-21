@@ -148,7 +148,11 @@ pub fn check(path: &Path) -> Result<i64, AppError> {
     if fs::metadata(&db_file)?.permissions().readonly() {
         return Err(read_only());
     }
-    let db = store::open_read_only(path)?;
+    let db = if path.join("campaign.sqlite-journal").exists() {
+        store::open(path)?
+    } else {
+        store::open_read_only(path)?
+    };
     let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
     if tables == 0 {
         return Err(not_a_campaign());

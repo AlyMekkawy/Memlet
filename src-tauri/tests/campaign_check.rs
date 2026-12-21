@@ -68,3 +68,31 @@ fn camp_07_refuses_a_newer_version() {
         ErrorCode::NewerVersion
     );
 }
+
+#[test]
+fn camp_05_a_campaign_left_mid_write_by_a_crash_still_opens() {
+    let campaign = Campaign::copy();
+    let db_file = campaign.path().join("campaign.sqlite");
+    let journal = campaign.path().join("campaign.sqlite-journal");
+    let db = rusqlite::Connection::open(&db_file).unwrap();
+    db.pragma_update(None, "cache_size", 1).unwrap();
+    db.execute_batch("BEGIN; CREATE TABLE crash_filler(x); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) INSERT INTO crash_filler SELECT randomblob(500) FROM n;")
+        .unwrap();
+    let main = std::fs::read(&db_file).unwrap();
+    let hot = std::fs::read(&journal).unwrap();
+    drop(db);
+    std::fs::write(&db_file, &main).unwrap();
+    std::fs::write(&journal, &hot).unwrap();
+
+    assert_eq!(check(&campaign.path()).unwrap(), 3);
+    let session = memlet_lib::campaign::open(&campaign.path()).unwrap();
+    let filler: i64 = session
+        .db
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE name = 'crash_filler'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(filler, 0);
+}
