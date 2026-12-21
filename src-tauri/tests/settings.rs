@@ -48,12 +48,28 @@ fn camp_10_marks_campaigns_that_are_gone() {
 fn camp_10_camp_14_survive_a_restart() {
     let campaign = Campaign::copy();
     let file = campaign.parent().join("app-data").join("settings.json");
-    assert_eq!(Settings::load(&file), Settings::default());
+    assert_eq!(Settings::load(&file).unwrap(), Settings::default());
 
     let mut settings = Settings::default();
     settings.add_recent(&campaign.path(), "Dragonflight");
     settings.default_folder = Some(campaign.parent());
     settings.save(&file).unwrap();
 
-    assert_eq!(Settings::load(&file), settings);
+    assert_eq!(Settings::load(&file).unwrap(), settings);
+}
+
+#[test]
+fn camp_10_a_damaged_settings_file_is_set_aside_not_overwritten() {
+    let campaign = Campaign::copy();
+    let dir = campaign.parent().join("app-data");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("settings.json");
+    std::fs::write(&file, b"{\"recent\": [trunc").unwrap();
+
+    assert_eq!(Settings::load(&file).unwrap(), Settings::default());
+    assert!(!file.exists());
+    assert_eq!(
+        std::fs::read(dir.join("settings.json.damaged")).unwrap(),
+        b"{\"recent\": [trunc"
+    );
 }

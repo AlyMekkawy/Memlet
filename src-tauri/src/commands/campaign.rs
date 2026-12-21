@@ -46,7 +46,7 @@ impl AppState {
             path: session.path.clone(),
             name,
         };
-        let mut settings = Settings::load(&self.settings_file);
+        let mut settings = Settings::load(&self.settings_file)?;
         settings.add_recent(&info.path, &info.name);
         settings.save(&self.settings_file)?;
         *self.session() = Some(session);
@@ -107,8 +107,8 @@ pub fn campaign_close(state: State<AppState>) {
 }
 
 #[tauri::command]
-pub fn campaign_recent(state: State<AppState>) -> Vec<RecentCampaign> {
-    Settings::load(&state.settings_file).recent_campaigns()
+pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, AppError> {
+    Ok(Settings::load(&state.settings_file)?.recent_campaigns())
 }
 
 #[tauri::command]
@@ -125,13 +125,13 @@ pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-pub fn settings_get(state: State<AppState>) -> Settings {
+pub fn settings_get(state: State<AppState>) -> Result<Settings, AppError> {
     Settings::load(&state.settings_file)
 }
 
 #[tauri::command]
 pub fn settings_set(state: State<AppState>, patch: SettingsPatch) -> Result<Settings, AppError> {
-    let mut settings = Settings::load(&state.settings_file);
+    let mut settings = Settings::load(&state.settings_file)?;
     if patch.default_folder.is_some() {
         settings.default_folder = patch.default_folder;
     }

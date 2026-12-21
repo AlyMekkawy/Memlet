@@ -33,11 +33,18 @@ pub struct RecentCampaign {
 }
 
 impl Settings {
-    pub fn load(file: &Path) -> Settings {
-        fs::read_to_string(file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+    pub fn load(file: &Path) -> Result<Settings, AppError> {
+        let bytes = match fs::read(file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
+            result => result?,
+        };
+        match serde_json::from_slice(&bytes) {
+            Ok(settings) => Ok(settings),
+            Err(_) => {
+                fs::rename(file, file.with_extension("json.damaged"))?;
+                Ok(Settings::default())
+            }
+        }
     }
 
     pub fn save(&self, file: &Path) -> Result<(), AppError> {
