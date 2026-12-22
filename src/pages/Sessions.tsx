@@ -17,13 +17,14 @@ type Props = {
 };
 
 export default function Sessions({ settings, onSettings, onOpen }: Props) {
-  const { entries, error } = useEntries();
+  const { entries, ready, error } = useEntries();
   const [mood, setMood] = useState<number | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   const sessions = entries.filter((e) => e.type === "session" && !e.deleted).sort(byPlayDate);
   const wanted = settings.reflections ? mood : null;
   const shown = sessions.filter((e) => wanted === null || e.mood === wanted);
+  const empty = ready && shown.length === 0;
   const latest = sessions[0]?.sessionDate;
   const month = picked ?? (latest ? monthOf(latest) : thisMonth());
 
@@ -54,8 +55,8 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
             <EntryRow key={e.id} entry={e} reflections={settings.reflections} onOpen={onOpen} />
           ))}
         </ul>
-        {shown.length === 0 && <Paige mood={error ? "worried" : "idle"} />}
-        {shown.length === 0 && !error && <p className="at-meta app-status">No sessions here.</p>}
+        {empty && <Paige mood={error ? "worried" : "idle"} />}
+        {empty && !error && <p className="at-meta app-status">No sessions here.</p>}
       </section>
       <section className="app-leaf at-leaf-right" aria-label="Calendar">
         <div className="at-month">

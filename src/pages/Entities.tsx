@@ -53,6 +53,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
       (e) => (deleted || !e.deleted) && (kind === "" || e.typeKey === kind) && e.name.toLowerCase().includes(wanted),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
+  const empty = (known.ready || error !== "") && shown.length === 0;
   const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
 
   return (
@@ -114,8 +115,8 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <Paige mood={error ? "worried" : "idle"} />}
-      {shown.length === 0 && !error && <p className="at-meta app-status">No entities here.</p>}
+      {empty && <Paige mood={error ? "worried" : "idle"} />}
+      {empty && !error && <p className="at-meta app-status">No entities here.</p>}
     </section>
   );
 }

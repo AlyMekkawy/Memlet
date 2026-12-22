@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
+import { listEntities } from "./api/entities";
 import { listEntries } from "./api/entries";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
@@ -137,10 +138,24 @@ test("THEME-05 Paige waits once on every empty page, worried when it could not b
   for (const page of ["Journal", "Entities", "Sessions"]) {
     fireEvent.click(screen.getByRole("button", { name: page }));
     await onPage(page);
-    expect(paige()).toEqual(["idle"]);
+    await waitFor(() => expect(paige()).toEqual(["idle"]));
   }
   vi.mocked(listEntries).mockRejectedValueOnce({ message: "Unreadable." });
   fireEvent.click(screen.getByRole("button", { name: "Journal" }));
   await screen.findByText("Unreadable.");
   expect(paige()).toEqual(["worried"]);
+});
+
+test("THEME-05 Paige shows at once on an empty page, but never while its list is still being read", async () => {
+  await openSettings();
+  for (const [page, list] of [["Home", listEntries], ["Sessions", listEntries], ["Entities", listEntities]] as const) {
+    let arrive: (list: []) => void = () => undefined;
+    vi.mocked(list).mockImplementationOnce(() => new Promise<[]>((done) => (arrive = done)));
+    fireEvent.click(screen.getByRole("button", { name: page }));
+    await onPage(page);
+    expect(document.querySelector(".at-paige"), page).toBeNull();
+    expect(screen.queryByText(/^No /), page).toBeNull();
+    arrive([]);
+    await waitFor(() => expect(document.querySelector(".at-paige"), page).toBeTruthy());
+  }
 });

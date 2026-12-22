@@ -19,12 +19,14 @@ type Props = {
 };
 
 export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
-  const { entries, error } = useEntries();
+  const { entries, ready, error } = useEntries();
   const [status, setStatus] = useState(campaign.recentsError?.message ?? "");
   const sessions = entries
     .filter((e) => e.type === "session" && !e.deleted)
     .sort(byPlayDate)
     .slice(0, MAX_SESSIONS);
+
+  const empty = ready && sessions.length === 0;
 
   async function run(action: () => Promise<unknown>) {
     setStatus("");
@@ -68,8 +70,8 @@ export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
           <EntryRow key={e.id} entry={e} reflections={settings.reflections} onOpen={onOpen} />
         ))}
       </ul>
-      {sessions.length === 0 && <Paige mood={error ? "worried" : entries.length === 0 ? "happy" : "idle"} />}
-      {sessions.length === 0 && !error && <p className="at-meta app-status">No sessions yet.</p>}
+      {empty && <Paige mood={error ? "worried" : entries.length === 0 ? "happy" : "idle"} />}
+      {empty && !error && <p className="at-meta app-status">No sessions yet.</p>}
     </section>
   );
 }
