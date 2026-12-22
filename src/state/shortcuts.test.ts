@@ -13,7 +13,7 @@ const press = (code: string, mods = "", key = code) =>
     }),
   );
 
-test("NAV-02 keys are named by their place on the keyboard, whatever the language", () => {
+test("NAV-02 keys keep their Latin name when another language is typed", () => {
   expect(press("KeyJ", "c", "j")).toBe("Ctrl+J");
   expect(press("KeyJ", "cs", "ت")).toBe("Ctrl+Shift+J");
   expect(press("Digit1", "c", "&")).toBe("Ctrl+1");
@@ -39,4 +39,15 @@ test("NAV-04 a key that is taken, kept for writing or too easy to type is refuse
   }
   expect(problemWith("Shift+F3", "Home", now)).toBe("");
   expect(problemWith("Ctrl+Alt+Q", "Home", now)).toBe("Ctrl and Alt together type symbols on some keyboards. Use one of them.");
+});
+
+test("NAV-02 on another Latin keyboard the letter you type counts, not where it sits", () => {
+  expect(press("KeyN", "c", "b")).toBe("Ctrl+B");
+  expect(press("KeyM", "c", ",")).toBe("Ctrl+,");
+  expect(press("KeyQ", "c", "a")).toBe("Ctrl+A");
+  expect(press("KeyB", "cs", "Z")).toBe("Ctrl+Shift+Z");
+  expect(press("Semicolon", "c", "m")).toBe("Ctrl+M");
+  expect(press("KeyM", "cs", "?")).toBeNull();
+  expect(press("BracketLeft", "cs", "{")).toBe("Ctrl+Shift+[");
+  expect(press("Digit6", "c", "-")).toBe("Ctrl+6");
 });

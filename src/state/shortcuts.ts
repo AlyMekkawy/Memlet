@@ -39,9 +39,18 @@ const SIGNS: Record<string, string> = {
 
 export const shortcutsOf = (saved: Saved): Shortcuts => ({ ...DEFAULTS, ...saved });
 
+function nameOf({ code, key }: KeyboardEvent) {
+  const fixed = /^(?:Digit(\d)|(F(?:[1-9]|1[0-2])))$/.exec(code);
+  if (fixed) return fixed[1] ?? fixed[2];
+  const typed = key.toUpperCase();
+  if (/^[A-Z]$/.test(typed) || Object.values(SIGNS).includes(typed)) return typed;
+  const letter = /^Key([A-Z])$/.exec(code)?.[1];
+  if (letter) return /^[ -~]$/.test(key) ? undefined : letter;
+  return SIGNS[code];
+}
+
 export function comboOf(e: KeyboardEvent) {
-  const key = /^(?:Key([A-Z])|Digit(\d)|(F(?:[1-9]|1[0-2])))$/.exec(e.code);
-  const name = key?.[1] ?? key?.[2] ?? key?.[3] ?? SIGNS[e.code];
+  const name = nameOf(e);
   if (!name || e.getModifierState("AltGraph")) return null;
   return [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", name].filter(Boolean).join("+");
 }
