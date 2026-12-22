@@ -6,13 +6,14 @@ import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, updateSettings } from "./api/campaign";
 import { closeWindow, onReconcileFinished } from "./api/entries";
 import Entities from "./pages/Entities";
+import Focus from "./pages/Focus";
 import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { back, PAGES, type Place, START, TABS, visit } from "./state/places";
+import { back, open, PAGES, type Place, START, TABS, visit } from "./state/places";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const DEFAULTS: Settings = {
@@ -93,15 +94,17 @@ export default function App() {
   const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
   const startNew = () => void go({ page: making, creating: true });
   const openPage = (page: Place["page"]) =>
-    void go(page === "Entities" && place.page === page ? { page, entityId: null } : { page });
+    void go({ page, focus: false, ...(page === "Entities" && place.page === page && { entityId: null }) });
+  const focusMode = () => void go({ focus: true });
+  const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
+  const spread = !focused && place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
     <div className="app">
-      <header className="at-cover">
-        {ready && (
+      {(!focused || message || stuck) && (<header className="at-cover">
+        {ready && !focused && (
           <button
             type="button"
             className="at-iconbtn"
@@ -150,16 +153,25 @@ export default function App() {
             Close Without Saving
           </button>
         )}
-        {ready && (
+        {ready && !focused && (
           <button type="button" className="at-btn app-new" title={NEW} onClick={startNew}>
             {making === "Entities" ? "New Entity" : "New Entry"}
           </button>
         )}
-      </header>
-      <div className="app-book">
+      </header>)}
+      <div className={focused ? "app-book app-focused" : "app-book"}>
         <main className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
           {!ready ? (
             <Welcome onOpened={opened} />
+          ) : focused ? (
+            <Focus
+              id={focused}
+              settings={settings}
+              onSettings={change}
+              onOpenEntity={openEntity}
+              onOpenEntry={openSummary}
+              onLeave={() => void go({ focus: false })}
+            />
           ) : place.page === "Home" ? (
             <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />
           ) : place.page === "Journal" ? (
@@ -171,6 +183,7 @@ export default function App() {
               onOpen={openEntry}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
+              onFocusMode={focusMode}
             />
           ) : place.page === "Entities" ? (
             <Entities
@@ -180,6 +193,7 @@ export default function App() {
               onSettings={change}
               onOpen={openEntity}
               onOpenEntry={openSummary}
+              onFocusMode={focusMode}
             />
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />
@@ -187,7 +201,7 @@ export default function App() {
             <Sessions settings={settings} onSettings={change} onOpen={openSummary} />
           )}
         </main>
-        {ready && (
+        {ready && !focused && (
           <nav className="app-tabs" aria-label="Pages">
             {TABS.map((page) => (
               <button

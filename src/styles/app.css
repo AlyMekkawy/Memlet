@@ -18,3 +18,15 @@ html,body,#root{height:100%}
 .app-new{margin-left:auto}
 .app-saving{margin-left:auto}
 .app-tabs .at-tab-tool{margin-top:auto}
+.app-focused{padding:var(--space-4)}
+.app-page:has(.app-focus){padding:0;overflow:hidden}
+.app-focus{height:100%;display:flex;flex-direction:column}
+.app-focus>*{padding:0 var(--space-6)}
+.app-focus-bar{margin:var(--space-2) 0}
+.app-focus>.app-focus-row{flex:1;min-height:0;display:flex;padding:0}
+.app-focus-row>*{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+.app-focus-list{flex:0 0 300px;padding:0 var(--space-4) var(--space-6) var(--space-6);border-right:1px solid var(--rule);animation:app-slide .16s ease-out}
+.app-focus-main{flex:1;min-width:0;padding:0 var(--space-6) var(--space-6)}
+.app-focus-main>*{max-width:46rem;margin:0 auto}
+.app-focus-list .app-list{margin-top:var(--space-3)}
+@keyframes app-slide{from{margin-left:-300px}}

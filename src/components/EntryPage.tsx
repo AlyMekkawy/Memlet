@@ -33,10 +33,11 @@ type Props = {
   onOpenEntity: (id: string) => void;
   onOpenEntry: (entry: EntrySummary) => void;
   onBack?: () => void;
-  layout: "page" | "book" | "stack";
+  onFocusMode?: () => void;
+  layout: "page" | "book" | "stack" | "focus";
 };
 
-export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, layout }: Props) {
+export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -126,6 +127,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   const { entity } = loaded;
   const taken = newKey !== null && nameTaken(newKey, known.entities, entity?.id);
   const noun = entity ? "Entity" : "Entry";
+  const bare = layout === "focus";
 
   function editFacts(part: { typeKey?: string; description?: string }) {
     if (!entity) return;
@@ -181,7 +183,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   const article = (
     <article className="at-entry" onBlur={flush}>
       <div className="app-actions">
-        {!entity && (<select
+        {!entity && !bare && (<select
           className="at-stamp"
           aria-label="Entry type"
           value={entry.type}
@@ -201,6 +203,19 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
         <span className="at-meta app-status app-saving" role="status">
           {saving}
         </span>
+        {onFocusMode && (
+          <button
+            type="button"
+            className="at-iconbtn"
+            aria-label="Focus Mode"
+            title="Focus Mode"
+            onClick={onFocusMode}
+          >
+            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+              <path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" />
+            </svg>
+          </button>
+        )}
       </div>
       <input
         className="at-field at-titlefield"
@@ -230,7 +245,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       <div className="at-orn">
         <i />
       </div>
-      {!entity && entry.type === "session" && (
+      {!entity && !bare && entry.type === "session" && (
         <div className="app-actions">
           <label className="at-check-label">
             Session number
@@ -265,7 +280,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
         </div>
       )}
       {problem.number && <Status text={`${problem.number} The last one is kept.`} />}
-      {!entity && entry.type === "theory" && (
+      {!entity && !bare && entry.type === "theory" && (
         <div className="app-actions">
           <label className="at-check-label">
             Status
@@ -299,7 +314,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           />
         </Suspense>
       </div>
-      {!entity && entry.type === "session" && settings.reflections && (
+      {!entity && !bare && entry.type === "session" && settings.reflections && (
         <section className="at-reflection">
           <h3 className="at-sechead">Reflection</h3>
           <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />
@@ -317,7 +332,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           ))}
         </section>
       )}
-      <div className="app-actions">
+      {!bare && (<div className="app-actions">
         <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
           Editor Appearance
         </button>
@@ -364,11 +379,11 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
             Delete {noun}
           </button>
         )}
-      </div>
+      </div>)}
       {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
     </article>
   );
-  if (!entity) return article;
+  if (!entity || bare) return article;
   const facts = (
     <EntityFacts
       entity={{ ...entity, deleted: entry.deleted }}

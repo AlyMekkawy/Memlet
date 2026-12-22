@@ -23,9 +23,10 @@ type Props = {
   onOpen: (id: string | null) => void;
   onOpenEntity: (id: string) => void;
   onOpenEntry: (entry: EntrySummary) => void;
+  onFocusMode: () => void;
 };
 
-export default function Journal({ entryId, creating, settings, onSettings, onOpen, onOpenEntity, onOpenEntry }: Props) {
+export default function Journal({ entryId, creating, settings, onSettings, onOpen, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState("");
@@ -134,6 +135,7 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
             onSettings={onSettings}
             known={known}
             layout="page"
+            onFocusMode={onFocusMode}
             onOpenEntity={onOpenEntity}
             onOpenEntry={onOpenEntry}
           />

@@ -14,9 +14,10 @@ type Props = {
   onSettings: (patch: SettingsPatch) => void;
   onOpen: (id: string | null) => void;
   onOpenEntry: (entry: EntrySummary) => void;
+  onFocusMode: () => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry }: Props) {
+export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry, onFocusMode }: Props) {
   const known = useEntities();
   const { entities, types, error } = known;
   const [query, setQuery] = useState("");
@@ -36,6 +37,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
         onSettings={onSettings}
         known={known}
         layout="book"
+        onFocusMode={onFocusMode}
         onOpenEntity={onOpen}
         onOpenEntry={onOpenEntry}
         onBack={() => onOpen(null)}
