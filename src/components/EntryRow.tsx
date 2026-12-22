@@ -1,0 +1,34 @@
+import type { EntrySummary } from "../api/bindings/EntrySummary";
+import { localDay } from "../state/dates";
+import { MoodFace } from "./Mood";
+
+function details(entry: EntrySummary) {
+  const session = entry.type === "session";
+  return [
+    entry.deleted && "Deleted",
+    session && entry.sessionNumber !== null && `No. ${entry.sessionNumber}`,
+    session && (entry.sessionDate ?? "No date"),
+    entry.type === "theory" && entry.status && entry.status[0].toUpperCase() + entry.status.slice(1),
+    !session && `Edited ${localDay(entry.updatedAt)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+type Props = {
+  entry: EntrySummary;
+  current?: boolean;
+  reflections: boolean;
+  onOpen: (id: string) => void;
+};
+
+export default function EntryRow({ entry, current, reflections, onOpen }: Props) {
+  return (
+    <li>
+      <button type="button" className="at-row" aria-current={current || undefined} onClick={() => onOpen(entry.id)}>
+        <span className="at-title">{entry.title}</span> <span className="at-sub">{details(entry)}</span>
+        {reflections && entry.type === "session" && <MoodFace mood={entry.mood} />}
+      </button>
+    </li>
+  );
+}

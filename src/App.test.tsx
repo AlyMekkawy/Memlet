@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import * as api from "./api/campaign";
@@ -12,7 +12,14 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   closeCampaign: vi.fn(),
   revealCampaignFolder: vi.fn(),
   setDefaultFolder: vi.fn(),
+  updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+}));
+
+vi.mock("./api/entries", () => ({
+  listEntries: vi.fn(async () => []),
+  onEntryChanged: () => () => undefined,
+  onReconcileFinished: () => () => undefined,
 }));
 
 const m = vi.mocked(api);
@@ -37,11 +44,11 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-test("cover shows the name Memlet and three inert main tabs", () => {
+test("the welcome screen has no page tabs or New Entry button", () => {
   render(<App />);
   expect(screen.getByRole("heading", { name: "Memlet" })).toBeTruthy();
-  const tabs = within(screen.getByRole("navigation", { name: "Pages" })).getAllByRole("button");
-  expect(tabs.map((t) => t.textContent)).toEqual(["Home", "Journal", "Entities"]);
+  expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
 });
 
 test("CAMP-01 CAMP-10 welcome lists recent campaigns newest first and marks missing ones", async () => {

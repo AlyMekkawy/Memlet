@@ -52,5 +52,9 @@
   --size-tool-tab-height: 34px;
   --font-display: "Alegreya", Georgia, serif;
   --font-body: "Alegreya", Georgia, serif;
+  --font-editor-alegreya: "Alegreya", Georgia, serif;
+  --font-editor-atkinson: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --font-editor-georgia: Georgia, serif;
+  --font-editor-consolas: Consolas, monospace;
   --font-ui: "Atkinson Hyperlegible", system-ui, sans-serif;
 }

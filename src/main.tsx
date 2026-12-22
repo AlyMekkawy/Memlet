@@ -11,6 +11,10 @@ import "./styles/tokens.css";
 import "./styles/bundle.css";
 import "./styles/app.css";
 import App from "./App";
+import { onCloseRequested } from "./api/entries";
+import { saveThenClose } from "./state/autosave";
+
+onCloseRequested(() => void saveThenClose());
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

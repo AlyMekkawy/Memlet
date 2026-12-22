@@ -12,7 +12,7 @@ import type { CampaignInfo } from "../api/bindings/CampaignInfo";
 import type { RecentCampaign } from "../api/bindings/RecentCampaign";
 import type { Settings } from "../api/bindings/Settings";
 
-type Props = { onOpened: (campaign: CampaignInfo) => void };
+type Props = { onOpened: (campaign: CampaignInfo) => Promise<void> };
 
 export default function Welcome({ onOpened }: Props) {
   const [recent, setRecent] = useState<RecentCampaign[]>([]);
@@ -49,12 +49,12 @@ export default function Welcome({ onOpened }: Props) {
     });
   const create = () =>
     run(async () => {
-      if (parent) onOpened(await createCampaign(parent, name));
+      if (parent) await onOpened(await createCampaign(parent, name));
     });
   const openOther = () =>
     run(async () => {
       const picked = await pickFolder(defaultPath);
-      if (picked) onOpened(await openCampaign(picked));
+      if (picked) await onOpened(await openCampaign(picked));
     });
   const chooseDefault = () =>
     run(async () => {
@@ -118,7 +118,11 @@ export default function Welcome({ onOpened }: Props) {
           <ul className="app-list">
             {recent.map((r) => (
               <li key={r.path}>
-                <button type="button" className="at-row" onClick={() => run(async () => onOpened(await openCampaign(r.path)))}>
+                <button
+                  type="button"
+                  className="at-row"
+                  onClick={() => run(async () => await onOpened(await openCampaign(r.path)))}
+                >
                   <span className="at-title">{r.name}</span>
                   <span className="at-sub">
                     {r.missing ? "Folder not found · " : ""}

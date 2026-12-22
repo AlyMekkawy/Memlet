@@ -1,0 +1,63 @@
+import { useState } from "react";
+import type { CampaignInfo } from "../api/bindings/CampaignInfo";
+import type { Settings } from "../api/bindings/Settings";
+import { closeCampaign, messageOf, revealCampaignFolder } from "../api/campaign";
+import EntryRow from "../components/EntryRow";
+import { byPlayDate, useEntries } from "../state/entries";
+
+const MAX_SESSIONS = 6;
+
+type Props = {
+  campaign: CampaignInfo;
+  settings: Settings;
+  onOpen: (id: string) => void;
+  onClosed: () => void;
+};
+
+export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
+  const { entries, error } = useEntries();
+  const [status, setStatus] = useState(campaign.recentsError?.message ?? "");
+  const sessions = entries
+    .filter((e) => e.type === "session" && !e.deleted)
+    .sort(byPlayDate)
+    .slice(0, MAX_SESSIONS);
+
+  async function run(action: () => Promise<unknown>) {
+    setStatus("");
+    try {
+      await action();
+    } catch (e) {
+      setStatus(messageOf(e));
+    }
+  }
+
+  return (
+    <section>
+      <h2 className="app-page-title">{campaign.name}</h2>
+      <div className="at-orn">
+        <i />
+      </div>
+      <p className="at-meta">{campaign.path}</p>
+      <div className="app-actions">
+        <button type="button" className="at-textlink" onClick={() => void run(revealCampaignFolder)}>
+          Open Campaign Folder
+        </button>
+        <button type="button" className="at-textlink" onClick={() => void run(() => closeCampaign().then(onClosed))}>
+          Close Campaign
+        </button>
+      </div>
+      {(status || error) && (
+        <p className="at-meta app-status" role="status">
+          {status || error}
+        </p>
+      )}
+      <h3 className="at-sechead">Recent Sessions</h3>
+      <ul className="app-list">
+        {sessions.map((e) => (
+          <EntryRow key={e.id} entry={e} reflections={settings.reflections} onOpen={onOpen} />
+        ))}
+      </ul>
+      {sessions.length === 0 && !error && <p className="at-meta app-status">No sessions yet.</p>}
+    </section>
+  );
+}
