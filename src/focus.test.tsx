@@ -32,6 +32,8 @@ vi.mock("./api/entries", () => ({
   onShowEntry: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
+  poppedOut: vi.fn(() => null),
+  onCloseRequested: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
@@ -277,4 +279,25 @@ test("FOCUS-05 a pane shows what was changed somewhere else", async () => {
   pages.set("s1", { ...(pages.get("s1") as EntryFull), text: "Changed elsewhere.", revision: 5 });
   act(() => changed.forEach((run) => run({ id: "s1", revision: 5 })));
   await textIn(pane("Left pane"), "Changed elsewhere.");
+});
+
+test("FOCUS-04 a file or web link dropped on the app never replaces it, but text fields still take a link", async () => {
+  document.body.innerHTML = `<div id="root"></div><p>page</p><input name="title"><input name="keys" readonly><input type="date"><div contenteditable="true"><b>text</b></div>`;
+  await act(async () => void (await import("./main")));
+  const drop = (selector: string, types: string[], type = "drop") => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { dataTransfer: { types, dropEffect: "copy" } });
+    document.querySelector(selector)?.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const link = ["text/uri-list", "text/html"];
+  for (const refused of ["p", "[name=keys]", "[type=date]"]) {
+    expect(drop(refused, link), refused).toBe(true);
+    expect(drop(refused, link, "dragover"), refused).toBe(true);
+  }
+  for (const taken of ["[name=title]", "b"]) {
+    expect(drop(taken, link), taken).toBe(false);
+    expect(drop(taken, ["Files", ...link]), taken).toBe(true);
+  }
+  expect(drop("p", ["application/x-memlet-entry"])).toBe(false);
 });

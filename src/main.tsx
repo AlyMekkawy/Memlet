@@ -18,11 +18,16 @@ import { saveThenClose } from "./state/autosave";
 const popout = poppedOut();
 onCloseRequested(() => void saveThenClose(popout ? undefined : closePopouts));
 
+const FIELD = `[contenteditable="true"], :is(textarea, input:not([type]), input[type="text"], input[type="search"]):not([readonly], :disabled)`;
+const refused = ({ dataTransfer, target }: DragEvent) =>
+  dataTransfer?.types.includes("Files") ||
+  (dataTransfer?.types.includes("text/uri-list") && !(target instanceof Element && target.closest(FIELD)));
+
 for (const type of ["dragover", "drop"] as const) {
   window.addEventListener(
     type,
     (e) => {
-      if (!e.dataTransfer?.types.includes("Files")) return;
+      if (!e.dataTransfer || !refused(e)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = "none";
