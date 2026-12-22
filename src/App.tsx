@@ -4,16 +4,18 @@ import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, updateSettings } from "./api/campaign";
 import { closeWindow, onReconcileFinished } from "./api/entries";
+import Entities from "./pages/Entities";
 import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import Sessions from "./pages/Sessions";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed } from "./state/autosave";
 
-const TABS = ["Home", "Journal", "Sessions"] as const;
+const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 type Place = {
   page: (typeof TABS)[number];
   entryId: string | null;
+  entityId: string | null;
   creating: boolean;
 };
 const DEFAULTS: Settings = {
@@ -23,7 +25,7 @@ const DEFAULTS: Settings = {
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
 };
-const START: Place = { page: "Home", entryId: null, creating: false };
+const START: Place = { page: "Home", entryId: null, entityId: null, creating: false };
 
 export default function App() {
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
@@ -65,6 +67,9 @@ export default function App() {
   }
 
   const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
+  const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
+  const making = place.page === "Entities" ? "Entities" : "Journal";
+  const spread = place.page !== "Home" && place.page !== "Entities";
   const ready = campaign !== null && settings !== null;
 
   return (
@@ -87,19 +92,33 @@ export default function App() {
           </button>
         )}
         {ready && (
-          <button type="button" className="at-btn app-new" onClick={() => void go({ page: "Journal", creating: true })}>
-            New Entry
+          <button type="button" className="at-btn app-new" onClick={() => void go({ page: making, creating: true })}>
+            {making === "Entities" ? "New Entity" : "New Entry"}
           </button>
         )}
       </header>
       <div className="app-book">
-        <main className={ready && place.page !== "Home" ? "at-page app-page app-spread" : "at-page app-page"}>
+        <main className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
           {!ready ? (
             <Welcome onOpened={opened} />
           ) : place.page === "Home" ? (
             <Home campaign={campaign} settings={settings} onOpen={openEntry} onClosed={() => setCampaign(null)} />
           ) : place.page === "Journal" ? (
-            <Journal {...place} settings={settings} onSettings={change} onOpen={openEntry} />
+            <Journal
+              entryId={place.entryId}
+              creating={place.creating}
+              settings={settings}
+              onSettings={change}
+              onOpen={openEntry}
+            />
+          ) : place.page === "Entities" ? (
+            <Entities
+              entryId={place.entityId}
+              creating={place.creating}
+              settings={settings}
+              onSettings={change}
+              onOpen={openEntity}
+            />
           ) : (
             <Sessions settings={settings} onSettings={change} onOpen={openEntry} />
           )}

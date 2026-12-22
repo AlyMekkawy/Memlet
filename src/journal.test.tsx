@@ -72,6 +72,7 @@ function add(id: string, type: EntryType, part: Partial<EntrySummary> = {}, text
       sessionNumber: null,
       sessionDate: null,
       mood: null,
+      isEntity: false,
       ...part,
     },
     reflection: {

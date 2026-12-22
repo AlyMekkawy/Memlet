@@ -49,6 +49,7 @@ pub struct EntrySummary {
     pub session_number: Option<i64>,
     pub session_date: Option<String>,
     pub mood: Option<u8>,
+    pub is_entity: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -62,7 +63,8 @@ pub struct Reflection {
 }
 
 const SUMMARY: &str = "SELECT e.id, e.title, e.type, e.deleted, e.updated_at, t.status,
-    s.session_number, s.session_date, r.mood
+    s.session_number, s.session_date, r.mood,
+    EXISTS (SELECT 1 FROM entities n WHERE n.entry_id = e.id)
   FROM entries e
   LEFT JOIN theories t ON t.entry_id = e.id
   LEFT JOIN sessions s ON s.entry_id = e.id
@@ -79,6 +81,7 @@ fn summary(r: &Row) -> rusqlite::Result<EntrySummary> {
         session_number: r.get(6)?,
         session_date: r.get(7)?,
         mood: r.get(8)?,
+        is_entity: r.get(9)?,
     })
 }
 

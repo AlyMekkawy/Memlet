@@ -59,6 +59,9 @@ fn ent_01_ent_04_creating_an_entity_makes_it_and_its_page() {
     assert_eq!(full.entry.title, "Elara Moon");
     assert_eq!(full.entry.entry_type, EntryType::Note);
     assert_eq!(full.text, "");
+    assert!(full.entry.is_entity);
+    let pages = session.list_entries().unwrap();
+    assert_eq!(pages.iter().filter(|e| e.is_entity).count(), 1);
     let made = find(&session, &full.entry.id);
     assert_eq!(
         (&*made.name, &*made.key, &*made.type_key, &*made.description),

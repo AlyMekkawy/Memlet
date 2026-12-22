@@ -48,6 +48,16 @@ button{cursor:pointer}
 .at-row[aria-current=true] .at-title{font-weight:700}
 .at-row[aria-current=true]::before{content:"";position:absolute;left:5px;top:-2px;width:10px;height:26px;background:var(--oxblood);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
 
+/* Entity cards: only on the Entities page */
+.at-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--space-4);margin-top:var(--space-4)}
+.at-card{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);padding:var(--space-3) var(--space-4);border:1px solid var(--rule);border-radius:0;background:transparent;text-align:left;overflow-wrap:anywhere}
+.at-card:hover{border-color:var(--ink-soft);background:var(--row-selected)}
+.at-card .at-title{font:700 20px/1.2 var(--font-display)}
+.at-card .at-sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:400 13px/1.45 var(--font-ui);color:var(--ink-soft)}
+.at-types{margin:0 0 var(--space-4);padding-left:var(--space-4);border-left:3px double var(--rule-double)}
+.at-types .app-actions{margin:var(--space-2) 0}
+.at-wide{display:block;width:100%}
+
 /* Version tabs: words on the page, not pills */
 .at-tabs{display:flex;gap:var(--space-5);font:italic 400 16px var(--font-body)}
 .at-tabs button{padding:var(--space-1) 0;border:0;border-bottom:2px solid transparent;background:transparent}

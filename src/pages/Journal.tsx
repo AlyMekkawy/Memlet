@@ -29,7 +29,11 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
 
   const wanted = query.trim().toLowerCase();
   const shown = entries.filter(
-    (e) => (deleted || !e.deleted) && (type === "" || e.type === type) && e.title.toLowerCase().includes(wanted),
+    (e) =>
+      !e.isEntity &&
+      (deleted || !e.deleted) &&
+      (type === "" || e.type === type) &&
+      e.title.toLowerCase().includes(wanted),
   );
   const collapsed = settings.collapsedGroups;
   const toggle = (group: string) =>
