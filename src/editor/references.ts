@@ -1,9 +1,10 @@
 import { autocompletion, type CompletionContext, pickedCompletion } from "@codemirror/autocomplete";
-import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import { type EditorState, type Extension, Prec, type Range, StateEffect, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
@@ -181,6 +182,22 @@ export function references({ entities, onFollow }: Links): Extension {
   return [
     known.init(() => know(entities)),
     preview,
+    Prec.highest(
+      keymap.of([
+        {
+          key: "Mod-Enter",
+          run({ state }) {
+            const at = state.selection.main.head;
+            const row = state.doc.lineAt(at);
+            const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at <= row.from + l.to + 2);
+            if (!link || !state.field(known)) return false;
+            const target = targetAt(state, row.from + link.from);
+            if (target) onFollow(target);
+            return true;
+          },
+        },
+      ]),
+    ),
     autocompletion({ override: [suggest], icons: false }),
     EditorView.domEventHandlers({
       mousedown(event, view) {

@@ -192,3 +192,40 @@ fn set_04_a_place_is_only_used_while_its_title_bar_is_on_a_screen() {
     assert!(!WindowPlace { width: 10, ..PLACE }.is_on(&one));
     assert!(!PLACE.is_on(&[]));
 }
+
+#[test]
+fn nav_03_changed_and_cleared_shortcuts_survive_a_restart_and_nonsense_is_refused() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    let patch = |page: &str, keys: Option<&str>| SettingsPatch {
+        shortcuts: Some([(page.to_string(), keys.map(String::from))].into()),
+        ..Default::default()
+    };
+    let mut settings = Settings::default();
+    for keys in [
+        None,
+        Some("Ctrl+,"),
+        Some("Alt+Shift+Q"),
+        Some("F12"),
+        Some("Shift+F1"),
+    ] {
+        settings.apply(patch("Journal", keys)).unwrap();
+        settings.save(&file).unwrap();
+        assert_eq!(Settings::load(&file).unwrap(), settings);
+    }
+    for (page, keys) in [
+        ("Nowhere", "Ctrl+J"),
+        ("Journal", "J"),
+        ("Journal", "F13"),
+        ("Journal", "Ctrl+Alt+J"),
+        ("Journal", "Ctrl+Enter"),
+        ("Journal", ""),
+    ] {
+        assert!(
+            settings.apply(patch(page, Some(keys))).is_err(),
+            "{page} {keys}"
+        );
+    }
+    assert_eq!(settings.shortcuts["Journal"].as_deref(), Some("Shift+F1"));
+}

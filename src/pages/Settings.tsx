@@ -3,6 +3,7 @@ import type { Settings as Saved } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { appVersion, messageOf, pickFolder } from "../api/campaign";
 import Appearance from "../components/Appearance";
+import ShortcutKeys from "../components/ShortcutKeys";
 
 type Props = { settings: Saved; onSettings: (patch: SettingsPatch) => void };
 
@@ -53,6 +54,8 @@ export default function Settings({ settings, onSettings }: Props) {
         Show reflections
       </label>
       <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />
+      <h3 className="at-sechead">Shortcuts</h3>
+      <ShortcutKeys saved={settings.shortcuts} onChange={(shortcuts) => onSettings({ shortcuts })} />
       {version && <p className="at-meta">Memlet {version}</p>}
     </section>
   );

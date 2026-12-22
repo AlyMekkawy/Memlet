@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -8,7 +9,13 @@ use crate::commands::campaign::SettingsPatch;
 use crate::error::{AppError, ErrorCode};
 use crate::files::write_atomic;
 
+pub type Shortcuts = BTreeMap<String, Option<String>>;
+
 const MAX_RECENT: usize = 12;
+
+const SHORTCUT_PAGES: [&str; 9] = [
+    "Home", "Journal", "Entities", "Sessions", "Settings", "Map", "Search", "Import", "Recovery",
+];
 
 const MIN_WIDTH: u32 = 400;
 const MIN_HEIGHT: u32 = 300;
@@ -26,6 +33,7 @@ pub struct Settings {
     pub reflections: bool,
     pub collapsed_groups: Vec<String>,
     pub editor: EditorAppearance,
+    pub shortcuts: Shortcuts,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -38,6 +46,7 @@ impl Default for Settings {
             reflections: true,
             collapsed_groups: Vec::new(),
             editor: EditorAppearance::default(),
+            shortcuts: Shortcuts::new(),
             window: None,
         }
     }
@@ -121,6 +130,19 @@ pub struct RecentCampaign {
     pub missing: bool,
 }
 
+fn is_shortcut(keys: &str) -> bool {
+    let (held, key) = keys.rsplit_once('+').unwrap_or(("", keys));
+    let function = key
+        .strip_prefix('F')
+        .and_then(|n| n.parse::<u8>().ok())
+        .is_some_and(|n| (1..=12).contains(&n));
+    match held {
+        "" | "Shift" => function,
+        "Ctrl" | "Alt" | "Ctrl+Shift" | "Alt+Shift" => function || key.chars().count() == 1,
+        _ => false,
+    }
+}
+
 impl Settings {
     pub fn load(file: &Path) -> Result<Settings, AppError> {
         let bytes = match fs::read(file) {
@@ -143,6 +165,15 @@ impl Settings {
                 "That editor appearance can't be used.",
             ));
         }
+        if patch.shortcuts.iter().flatten().any(|(page, keys)| {
+            !SHORTCUT_PAGES.contains(&page.as_str())
+                || keys.as_deref().is_some_and(|keys| !is_shortcut(keys))
+        }) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That shortcut can't be used.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -154,6 +185,9 @@ impl Settings {
         }
         if let Some(editor) = patch.editor {
             self.editor = editor;
+        }
+        if let Some(shortcuts) = patch.shortcuts {
+            self.shortcuts = shortcuts;
         }
         Ok(())
     }

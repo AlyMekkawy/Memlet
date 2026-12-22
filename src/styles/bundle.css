@@ -99,6 +99,9 @@ button{cursor:pointer}
 select.at-stamp{field-sizing:content}
 .at-titlefield{width:100%;height:auto;border-bottom-color:transparent;font:700 34px/1.15 var(--font-display)}
 .at-titlefield:hover,.at-titlefield:focus,.at-titlefield[aria-invalid=true]{border-bottom-color:var(--field-line)}
+.at-keys{margin:var(--space-3) 0}
+.at-keys li{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-1) 0}
+.at-keys label span{width:var(--size-tab-width)}
 .at-short{width:var(--size-tab-width)}
 .at-grow{flex:1;min-width:0}
 .at-lines{display:block;width:100%;height:auto;padding:var(--space-1) 2px;resize:vertical;field-sizing:content;color:var(--ink);line-height:1.5}

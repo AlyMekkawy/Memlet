@@ -35,12 +35,17 @@ beforeEach(() => {
     reflections: true,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
+    shortcuts: {},
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
 });
 
 afterEach(cleanup);
+
+const press = (code: string, mods: object = {}, target: Element = document.body) =>
+  fireEvent.keyDown(target, { code, ctrlKey: true, ...mods });
+const onPage = (name: string) => screen.findByRole("button", { name, current: "page" });
 
 async function openSettings() {
   render(<App />);
@@ -67,4 +72,55 @@ test("CAMP-14 SESS-08 EDIT-06 the folder, reflections and appearance can be chan
   fireEvent.click(screen.getByLabelText("Show reflections"));
   fireEvent.change(screen.getByLabelText("Size"), { target: { value: "20" } });
   await waitFor(() => expect(settings).toMatchObject({ defaultFolder: "C:/New", reflections: false, editor: { size: 20 } }));
+});
+
+test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold button does", async () => {
+  await openSettings();
+  for (const [code, mods, page] of [
+    ["KeyJ", {}, "Journal"],
+    ["Digit1", {}, "Home"],
+    ["KeyJ", { shiftKey: true }, "Sessions"],
+    ["Comma", {}, "Settings"],
+    ["KeyE", {}, "Entities"],
+  ] as const) {
+    press(code, mods);
+    await onPage(page);
+  }
+  press("KeyN");
+  expect(await screen.findByRole("heading", { name: "New Entity" })).toBeTruthy();
+  press("Digit1");
+  await onPage("Home");
+  press("KeyN");
+  expect(await screen.findByRole("button", { name: "Create Entry" })).toBeTruthy();
+  press("KeyM");
+  expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();
+});
+
+test("NAV-02 shortcuts wait until a campaign is open", async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: /Strahd/ });
+  expect(press("KeyJ")).toBe(true);
+  expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+});
+
+test("NAV-03 NAV-04 a shortcut can be changed, refused, cleared and reset", async () => {
+  await openSettings();
+  const field = screen.getByLabelText<HTMLInputElement>("Journal");
+  press("KeyE", {}, field);
+  expect(screen.getByRole("alert").textContent).toBe("Ctrl+E is already used by Entities.");
+  expect(field.value).toBe("Ctrl+J");
+  press("KeyG", {}, field);
+  await waitFor(() => expect(settings.shortcuts).toEqual({ Journal: "Ctrl+G" }));
+  expect(field.value).toBe("Ctrl+G");
+  expect(screen.queryByRole("alert")).toBeNull();
+  press("KeyG");
+  await onPage("Journal");
+  press("Comma");
+  await onPage("Settings");
+  fireEvent.click(screen.getByRole("button", { name: "Clear the Journal shortcut" }));
+  await waitFor(() => expect(settings.shortcuts).toEqual({ Journal: null }));
+  expect(press("KeyG")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Reset Shortcuts" }));
+  await waitFor(() => expect(settings.shortcuts).toEqual({}));
+  expect(screen.getByLabelText<HTMLInputElement>("Journal").value).toBe("Ctrl+J");
 });

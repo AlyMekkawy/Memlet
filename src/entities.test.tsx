@@ -21,6 +21,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     reflections: true,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
+    shortcuts: {},
   })),
   updateSettings: vi.fn(async () => ({})),
 }));

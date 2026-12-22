@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
-use crate::settings::{EditorAppearance, RecentCampaign, Settings};
+use crate::settings::{EditorAppearance, RecentCampaign, Settings, Shortcuts};
 
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
@@ -156,6 +156,7 @@ pub struct SettingsPatch {
     pub reflections: Option<bool>,
     pub collapsed_groups: Option<Vec<String>>,
     pub editor: Option<EditorAppearance>,
+    pub shortcuts: Option<Shortcuts>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

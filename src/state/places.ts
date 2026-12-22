@@ -1,7 +1,9 @@
 export const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 
+export const PAGES = [...TABS, "Settings"] as const;
+
 export type Place = {
-  page: (typeof TABS)[number] | "Settings";
+  page: (typeof PAGES)[number];
   entryId: string | null;
   entityId: string | null;
   creating: boolean;

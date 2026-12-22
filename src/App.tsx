@@ -12,7 +12,8 @@ import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { back, type Place, START, TABS, visit } from "./state/places";
+import { back, PAGES, type Place, START, TABS, visit } from "./state/places";
+import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const DEFAULTS: Settings = {
   recent: [],
@@ -20,6 +21,7 @@ const DEFAULTS: Settings = {
   reflections: true,
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
+  shortcuts: {},
 };
 
 export default function App() {
@@ -30,15 +32,26 @@ export default function App() {
   const [fileNotice, setFileNotice] = useState("");
   const [stuck, setStuck] = useState(false);
 
+  const place = trail.now;
+  const ready = campaign !== null && settings !== null;
+  const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
+
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
   useEffect(() => onCloseFailed(setStuck), []);
   useEffect(() => onRenameRefused(setNotice), []);
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if (!campaign || e.key !== "ArrowLeft" || !e.altKey || e.ctrlKey || e.shiftKey) return;
+      if (!ready || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
+      const combo = comboOf(e);
+      const page = PAGES.find((name) => combo && shortcuts[name] === combo);
+      const goBack = e.key === "ArrowLeft" && e.altKey && !e.ctrlKey && !e.shiftKey;
+      if (!page && !goBack && combo !== NEW) return;
       e.preventDefault();
       e.stopPropagation();
-      void move(back);
+      if (e.repeat) return;
+      if (goBack) void move(back);
+      else if (page) openPage(page);
+      else startNew();
     };
     window.addEventListener("keydown", press, true);
     return () => window.removeEventListener("keydown", press, true);
@@ -78,11 +91,12 @@ export default function App() {
   const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
   const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
   const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
-  const place = trail.now;
+  const startNew = () => void go({ page: making, creating: true });
+  const openPage = (page: Place["page"]) =>
+    void go(page === "Entities" && place.page === page ? { page, entityId: null } : { page });
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
   const spread = place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
-  const ready = campaign !== null && settings !== null;
 
   return (
     <div className="app">
@@ -137,7 +151,7 @@ export default function App() {
           </button>
         )}
         {ready && (
-          <button type="button" className="at-btn app-new" onClick={() => void go({ page: making, creating: true })}>
+          <button type="button" className="at-btn app-new" title={NEW} onClick={startNew}>
             {making === "Entities" ? "New Entity" : "New Entry"}
           </button>
         )}
@@ -181,7 +195,8 @@ export default function App() {
                 type="button"
                 className="at-tab-main"
                 aria-current={page === place.page ? "page" : undefined}
-                onClick={() => void go(page === "Entities" && place.page === page ? { page, entityId: null } : { page })}
+                title={shortcuts[page] ?? undefined}
+                onClick={() => openPage(page)}
               >
                 {page}
               </button>
@@ -190,7 +205,8 @@ export default function App() {
               type="button"
               className="at-tab-tool"
               aria-current={place.page === "Settings" ? "page" : undefined}
-              onClick={() => void go({ page: "Settings" })}
+              title={shortcuts.Settings ?? undefined}
+              onClick={() => openPage("Settings")}
             >
               Settings
             </button>

@@ -31,6 +31,7 @@ const settings = {
   reflections: true,
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
+  shortcuts: {},
 };
 
 beforeEach(() => {

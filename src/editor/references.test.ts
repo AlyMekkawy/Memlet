@@ -132,3 +132,25 @@ test("REF-06 picking a suggestion writes the lookup key and closes the link once
     view.destroy();
   }
 });
+
+test("REF-07 Ctrl+Enter follows the link at the cursor, and is an ordinary key elsewhere", () => {
+  const follow = vi.fn();
+  const enter = () =>
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  open("[[elara]] or [[Old Tom]] [[Twin]]", [elara, entity("Twin", "a"), entity("Twin", "b")], follow);
+  for (const at of [0, 4, 9]) {
+    view.dispatch({ selection: { anchor: at } });
+    enter();
+  }
+  expect(follow.mock.calls).toEqual(Array(3).fill([{ entryId: "p-elara" }]));
+  view.dispatch({ selection: { anchor: 16 } });
+  enter();
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  view.dispatch({ selection: { anchor: 30 } });
+  enter();
+  expect(follow).toHaveBeenCalledTimes(4);
+  expect(view.state.doc.lines).toBe(1);
+  view.dispatch({ selection: { anchor: 11 } });
+  enter();
+  expect(view.state.doc.lines).toBe(2);
+});
