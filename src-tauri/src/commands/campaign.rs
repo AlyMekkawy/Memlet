@@ -1,0 +1,190 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State, Window};
+use ts_rs::TS;
+
+use crate::campaign::{self, Session};
+use crate::error::{AppError, ErrorCode};
+use crate::settings::{RecentCampaign, Settings};
+
+pub struct AppState {
+    pub session: Mutex<Option<Session>>,
+    pub settings_file: PathBuf,
+}
+
+impl AppState {
+    pub fn new(settings_file: PathBuf) -> Self {
+        AppState {
+            session: Mutex::new(None),
+            settings_file,
+        }
+    }
+
+    fn session(&self) -> MutexGuard<'_, Option<Session>> {
+        self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
+        let target = std::fs::canonicalize(path).ok();
+        let mut held = self.session();
+        if target.is_some()
+            && held
+                .as_ref()
+                .and_then(|s| std::fs::canonicalize(&s.path).ok())
+                == target
+        {
+            *held = None;
+        }
+        drop(held);
+        let session = campaign::open(path)?;
+        self.start(session)
+    }
+
+    pub fn create_campaign(&self, parent: &Path, name: &str) -> Result<CampaignInfo, AppError> {
+        let session = campaign::create(parent, name)?;
+        self.start(session)
+    }
+
+    pub fn reconcile(&self) -> Option<(Vec<EntryChanged>, ReconcileFinished)> {
+        let mut guard = self.session();
+        let session = guard.as_mut()?;
+        let (changed, error) = match session.reconcile() {
+            Ok(changed) => (changed, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let finished = ReconcileFinished {
+            changed: changed.len(),
+            missing: session.missing.clone(),
+            unlisted: session.unlisted.clone(),
+            error,
+        };
+        let changed = changed
+            .into_iter()
+            .map(|(id, revision)| EntryChanged { id, revision })
+            .collect();
+        Some((changed, finished))
+    }
+
+    fn start(&self, session: Session) -> Result<CampaignInfo, AppError> {
+        let name: String = session
+            .db
+            .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
+        let recents_error = Settings::load(&self.settings_file)
+            .and_then(|mut settings| {
+                settings.add_recent(&session.path, &name);
+                settings.save(&self.settings_file)
+            })
+            .err();
+        let info = CampaignInfo {
+            path: session.path.clone(),
+            name,
+            recents_error,
+        };
+        *self.session() = Some(session);
+        Ok(info)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct CampaignInfo {
+    pub path: PathBuf,
+    pub name: String,
+    pub recents_error: Option<AppError>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct SettingsPatch {
+    pub default_folder: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct EntryChanged {
+    pub id: String,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct ReconcileFinished {
+    pub changed: usize,
+    pub missing: Vec<String>,
+    pub unlisted: Vec<String>,
+    pub error: Option<AppError>,
+}
+
+#[tauri::command]
+pub fn campaign_check(path: PathBuf) -> Result<(), AppError> {
+    campaign::check(&path).map(|_| ())
+}
+
+#[tauri::command]
+pub fn campaign_open(state: State<AppState>, path: PathBuf) -> Result<CampaignInfo, AppError> {
+    state.open_campaign(&path)
+}
+
+#[tauri::command]
+pub fn campaign_create(
+    state: State<AppState>,
+    parent: PathBuf,
+    name: String,
+) -> Result<CampaignInfo, AppError> {
+    state.create_campaign(&parent, &name)
+}
+
+#[tauri::command]
+pub fn campaign_close(state: State<AppState>) {
+    *state.session() = None;
+}
+
+#[tauri::command]
+pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, AppError> {
+    Ok(Settings::load(&state.settings_file)?.recent_campaigns())
+}
+
+#[tauri::command]
+pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
+    let path = state
+        .session()
+        .as_ref()
+        .map(|s| s.path.clone())
+        .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
+        detail: Some(e.to_string()),
+        ..AppError::new(ErrorCode::Io, "The campaign folder could not be shown.")
+    })
+}
+
+#[tauri::command]
+pub fn settings_get(state: State<AppState>) -> Result<Settings, AppError> {
+    Settings::load(&state.settings_file)
+}
+
+#[tauri::command]
+pub fn settings_set(state: State<AppState>, patch: SettingsPatch) -> Result<Settings, AppError> {
+    let mut settings = Settings::load(&state.settings_file)?;
+    if patch.default_folder.is_some() {
+        settings.default_folder = patch.default_folder;
+    }
+    settings.save(&state.settings_file)?;
+    Ok(settings)
+}
+
+pub fn reconcile_on_focus(window: &Window) {
+    let Some(state) = window.try_state::<AppState>() else {
+        return;
+    };
+    let Some((changed, finished)) = state.reconcile() else {
+        return;
+    };
+    for entry in changed {
+        let _ = window.emit("entry-changed", entry);
+    }
+    let _ = window.emit("reconcile-finished", finished);
+}

@@ -41,6 +41,10 @@ export function cargoDependencies(toml) {
   return names;
 }
 
+export const forbiddenPermissions = caps => (caps.permissions ?? [])
+  .map(p => (typeof p === 'string' ? p : p.identifier))
+  .filter(id => /^(fs|sql):/.test(id));
+
 function sourceFiles(dir, pattern) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true })
@@ -60,6 +64,8 @@ function main() {
       .map(n => `docs/dependencies.md: \`${n}\` is used but not listed`),
     ...codeViolations([...sourceFiles('src', WEB), ...sourceFiles('src-tauri/src', /\.rs$/)])
       .map(v => `${v.path}:${v.line}: ${v.rule}`),
+    ...sourceFiles('src-tauri/capabilities', /\.json$/)
+      .flatMap(f => forbiddenPermissions(JSON.parse(f.text)).map(id => `${f.path}: webview must not get ${id}`)),
   ];
   for (const p of problems) process.stderr.write(`${p}\n`);
   process.exit(problems.length ? 1 : 0);
