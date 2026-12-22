@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CampaignInfo } from "./bindings/CampaignInfo";
@@ -27,3 +28,5 @@ export function messageOf(error: unknown): string {
   }
   return String(error);
 }
+
+export const appVersion = () => getVersion();

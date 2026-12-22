@@ -74,6 +74,7 @@ button{cursor:pointer}
 .at-tab-main[aria-current=page]{width:84px;margin-left:-8px;padding-left:17px;border-left-color:var(--oxblood);background:var(--parchment);color:var(--ink);box-shadow:none;filter:none}
 .at-tab-tool{width:64px;height:var(--size-tool-tab-height);border:0;border-radius:0 var(--radius-tool) var(--radius-tool) 0;background:var(--leather-deep);color:var(--tool-text);font:400 12px var(--font-ui);text-align:left;padding:0 0 0 10px}
 .at-tab-tool:hover{filter:brightness(1.25)}
+.at-tab-tool[aria-current=page]{background:var(--parchment);color:var(--ink);filter:none}
 
 /* Reflection: faces */
 .at-mood{width:30px;height:26px;border:0;border-bottom:2px solid transparent;background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}

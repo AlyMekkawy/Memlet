@@ -10,6 +10,11 @@ use crate::files::write_atomic;
 
 const MAX_RECENT: usize = 12;
 
+const MIN_WIDTH: u32 = 400;
+const MIN_HEIGHT: u32 = 300;
+const REACHABLE: i64 = 80;
+const EDGE: i64 = 16;
+
 const EDITOR_FONTS: [&str; 4] = ["alegreya", "atkinson", "georgia", "consolas"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -21,6 +26,8 @@ pub struct Settings {
     pub reflections: bool,
     pub collapsed_groups: Vec<String>,
     pub editor: EditorAppearance,
+    #[ts(skip)]
+    pub window: Option<WindowPlace>,
 }
 
 impl Default for Settings {
@@ -31,7 +38,42 @@ impl Default for Settings {
             reflections: true,
             collapsed_groups: Vec::new(),
             editor: EditorAppearance::default(),
+            window: None,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowPlace {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
+}
+
+impl WindowPlace {
+    pub fn or_kept(self, kept: Option<WindowPlace>) -> WindowPlace {
+        match kept {
+            Some(kept) if self.maximized => WindowPlace {
+                maximized: true,
+                ..kept
+            },
+            _ => self,
+        }
+    }
+
+    pub fn is_on(&self, screens: &[(i32, i32, u32, u32)]) -> bool {
+        let (left, top) = (i64::from(self.x), i64::from(self.y));
+        let right = left + i64::from(self.width);
+        self.width >= MIN_WIDTH
+            && self.height >= MIN_HEIGHT
+            && screens.iter().any(|&(x, y, width, height)| {
+                let (x, y) = (i64::from(x), i64::from(y));
+                right.min(x + i64::from(width)) - left.max(x) >= REACHABLE
+                    && top >= y - EDGE
+                    && top <= y + i64::from(height) - REACHABLE
+            })
     }
 }
 

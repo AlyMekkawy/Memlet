@@ -3,7 +3,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::Campaign;
-use memlet_lib::settings::Settings;
+use memlet_lib::settings::{Settings, WindowPlace};
 
 #[test]
 fn camp_10_keeps_the_twelve_most_recent_newest_first() {
@@ -140,4 +140,55 @@ fn edit_06_refuses_a_bad_colour_font_or_size() {
         assert!(settings.apply(patch).is_err());
         assert_eq!(settings, Settings::default());
     }
+}
+
+const PLACE: WindowPlace = WindowPlace {
+    x: 100,
+    y: 50,
+    width: 1000,
+    height: 700,
+    maximized: false,
+};
+
+#[test]
+fn set_04_the_window_place_survives_a_restart_and_a_maximised_window_keeps_its_old_size() {
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    let mut settings = Settings::default();
+    assert_eq!(settings.window, None);
+    settings.window = Some(PLACE);
+    settings.save(&file).unwrap();
+    assert_eq!(Settings::load(&file).unwrap().window, Some(PLACE));
+
+    let full = WindowPlace {
+        x: -8,
+        y: -8,
+        width: 1920,
+        height: 1080,
+        maximized: true,
+    };
+    assert_eq!(
+        full.or_kept(Some(PLACE)),
+        WindowPlace {
+            maximized: true,
+            ..PLACE
+        }
+    );
+    assert_eq!(full.or_kept(None), full);
+    assert_eq!(PLACE.or_kept(Some(full)), PLACE);
+}
+
+#[test]
+fn set_04_a_place_is_only_used_while_its_title_bar_is_on_a_screen() {
+    let one = [(0, 0, 1920, 1080)];
+    let two = [(0, 0, 1920, 1080), (-1920, 0, 1920, 1080)];
+    let at = |x, y| WindowPlace { x, y, ..PLACE };
+    assert!(PLACE.is_on(&one));
+    assert!(at(-8, 0).is_on(&one));
+    assert!(at(-1800, 100).is_on(&two));
+    for lost in [at(-1800, 100), at(1900, 10), at(100, 1075), at(100, -500)] {
+        assert!(!lost.is_on(&one), "{lost:?}");
+    }
+    assert!(!WindowPlace { width: 10, ..PLACE }.is_on(&one));
+    assert!(!PLACE.is_on(&[]));
 }

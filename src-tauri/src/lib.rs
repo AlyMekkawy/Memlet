@@ -6,7 +6,7 @@ pub mod settings;
 pub mod store;
 
 use commands::campaign::{self as cmd, AppState};
-use commands::{entities, entries};
+use commands::{entities, entries, windows};
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -17,11 +17,15 @@ pub fn run() {
         .setup(|app| {
             let settings_file = app.path().app_data_dir()?.join("settings.json");
             app.manage(AppState::new(settings_file));
+            windows::show_main(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| match event {
             WindowEvent::Focused(true) => cmd::reconcile_on_focus(window),
-            WindowEvent::CloseRequested { api, .. } => cmd::close_after_saving(window, api),
+            WindowEvent::CloseRequested { api, .. } => {
+                windows::remember_place(window);
+                cmd::close_after_saving(window, api);
+            }
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![

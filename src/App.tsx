@@ -9,6 +9,7 @@ import Entities from "./pages/Entities";
 import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import Sessions from "./pages/Sessions";
+import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
 import { back, type Place, START, TABS, visit } from "./state/places";
@@ -80,7 +81,7 @@ export default function App() {
   const place = trail.now;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = place.page !== "Home" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
+  const spread = place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
   const ready = campaign !== null && settings !== null;
 
   return (
@@ -166,6 +167,8 @@ export default function App() {
               onOpen={openEntity}
               onOpenEntry={openSummary}
             />
+          ) : place.page === "Settings" ? (
+            <SettingsPage settings={settings} onSettings={change} />
           ) : (
             <Sessions settings={settings} onSettings={change} onOpen={openSummary} />
           )}
@@ -183,6 +186,14 @@ export default function App() {
                 {page}
               </button>
             ))}
+            <button
+              type="button"
+              className="at-tab-tool"
+              aria-current={place.page === "Settings" ? "page" : undefined}
+              onClick={() => void go({ page: "Settings" })}
+            >
+              Settings
+            </button>
           </nav>
         )}
       </div>
