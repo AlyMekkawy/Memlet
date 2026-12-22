@@ -23,7 +23,7 @@ const entity = (name: string, key: string, deleted = false): EntitySummary => ({
 });
 const elara = entity("Elara Moon", "elara");
 
-function open(text: string, entities: EntitySummary[] = [elara], onFollow: (target: Target) => void = () => undefined) {
+function open(text: string, entities: EntitySummary[] | null = [elara], onFollow: (target: Target) => void = () => undefined) {
   view = new EditorView({ state: editorState(text, () => undefined, { entities, onFollow }), parent: document.body });
   return view;
 }
@@ -153,4 +153,13 @@ test("REF-07 Ctrl+Enter follows the link at the cursor, and is an ordinary key e
   view.dispatch({ selection: { anchor: 11 } });
   enter();
   expect(view.state.doc.lines).toBe(2);
+});
+
+test("REF-07 Ctrl+Enter on a link never adds a line, even before the entities are known", () => {
+  const follow = vi.fn();
+  open("[[elara]]", null, follow);
+  view.dispatch({ selection: { anchor: 4 } });
+  view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  expect(textOf(view.state)).toBe("[[elara]]");
+  expect(follow).not.toHaveBeenCalled();
 });

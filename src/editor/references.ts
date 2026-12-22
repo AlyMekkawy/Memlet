@@ -190,8 +190,8 @@ export function references({ entities, onFollow }: Links): Extension {
             const at = state.selection.main.head;
             const row = state.doc.lineAt(at);
             const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at <= row.from + l.to + 2);
-            if (!link || !state.field(known)) return false;
-            const target = targetAt(state, row.from + link.from);
+            if (!link) return false;
+            const target = state.field(known) && targetAt(state, row.from + link.from);
             if (target) onFollow(target);
             return true;
           },
