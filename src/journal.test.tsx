@@ -381,7 +381,7 @@ test("two editors on one entry end up with the same text", async () => {
       id="A"
       settings={settings}
       onSettings={() => undefined}
-      known={{ entities: [], types: [] }}
+      known={{ entities: [], types: [], ready: true, error: "" }} layout="page" onOpenEntry={() => undefined}
       onOpenEntity={() => undefined}
     />
   );

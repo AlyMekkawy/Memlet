@@ -297,7 +297,8 @@ test("ENT-11 ENT-12 a refused type change says why and puts the name back", asyn
 });
 
 test("ENT-01 key suggestions skip taken keys and characters a link can't hold", () => {
-  const taken = (key: string, deleted = false) => ({ key, deleted }) as EntitySummary;
+  const taken = (key: string, deleted = false, name = key) => ({ key, name, deleted }) as EntitySummary;
+  expect(suggestKey("Elara Moon", [taken("elara", false, " elara MOON ")])).toBe("elara moon 2");
   expect(suggestKey(" [The] Harbor ", [])).toBe("the harbor");
   expect(suggestKey("Tom", [taken("tom"), taken("tom 2")])).toBe("tom 3");
   expect(suggestKey("Tom", [taken("tom", true)])).toBe("tom");
@@ -533,4 +534,66 @@ test("ENT-10 a change from elsewhere shows up without saving or losing a half-ty
   await waitFor(() => expect(editor().state.doc.toString()).toBe("from Notepad"));
   expect(e.saveEntry).not.toHaveBeenCalled();
   expect(name.value).toBe("Q");
+});
+
+test("ENT-03 a key that is another entity's name says whose links it takes, and still works", async () => {
+  entity("Elara Moon", "character", { key: "elara" });
+  entity("Gone", "character", { key: "g", deleted: true });
+  await openTab();
+  fireEvent.click(screen.getByRole("button", { name: "New Entity" }));
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Moon" } });
+  const key = screen.getByLabelText("Lookup key");
+  fireEvent.change(key, { target: { value: "gone" } });
+  expect(screen.queryByText(/will open this one/)).toBeNull();
+  fireEvent.change(key, { target: { value: " Elara Moon" } });
+  expect(screen.getByText("Links that use the name “Elara Moon” will open this one instead.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Create Entity" }));
+  await waitFor(() => expect(m.createEntity).toHaveBeenCalledWith("Moon", " Elara Moon", "character"));
+});
+
+test("ENT-03 changing a key to another entity's name warns too, but not for your own name", async () => {
+  entity("Elara Moon", "character", { key: "elara" });
+  entity("Tom", "character", { key: "t" });
+  await openCard("Tom");
+  const key = screen.getByLabelText("Lookup key");
+  fireEvent.change(key, { target: { value: "tom" } });
+  expect(screen.queryByText(/will open this one/)).toBeNull();
+  fireEvent.change(key, { target: { value: "elara moon" } });
+  expect(screen.getByText("Links that use the name “Elara Moon” will open this one instead.")).toBeTruthy();
+});
+
+test("ENT-06 the Entities tab leads back to the cards from an entity, even a broken one", async () => {
+  entity("Elara", "character");
+  e.getEntry.mockRejectedValue({ message: "This entry's text file is missing." });
+  await openTab();
+  fireEvent.click(await screen.findByRole("button", { name: /Elara/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("missing");
+  fireEvent.click(screen.getByRole("button", { name: "Entities" }));
+  expect(await screen.findByRole("heading", { name: "Entities" })).toBeTruthy();
+});
+
+test("ENT-08 an entity that was made a session opens as an entity from Home and Sessions", async () => {
+  for (const tab of ["Home", "Sessions"]) {
+    entity("Elara", "character");
+    (pages.get("p-elara") as EntryFull).entry.type = "session";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
+    fireEvent.click(await screen.findByRole("button", { name: tab }));
+    await screen.findByRole("button", { name: tab, current: "page" });
+    fireEvent.click(await screen.findByRole("button", { name: /Elara/ }));
+    expect(await screen.findByRole("region", { name: "Entity" })).toBeTruthy();
+    cleanup();
+  }
+});
+
+test("REF-07 links stay unmarked until the entities are known, and a failure to load them is shown", async () => {
+  entity("Elara Moon", "character", { key: "elara" });
+  m.listEntities.mockRejectedValue({ message: "The database is busy." });
+  await openText("[[Elara Moon]]");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The database is busy."));
+  expect(document.querySelector(".at-ref")).toBeNull();
+  m.listEntities.mockImplementation(async () => [...entities]);
+  tell("p-elara");
+  expect((await link("Elara Moon")).className).toBe("at-ref");
+  expect(screen.queryByRole("alert")).toBeNull();
 });

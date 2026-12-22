@@ -4,9 +4,10 @@ import { listEntities, listEntityTypes, onEntitiesChanged } from "../api/entitie
 import { onEntryChanged } from "../api/entries";
 import { useReloading } from "./entries";
 
-export type Entities = { entities: EntitySummary[]; types: EntityType[] };
+type Loaded = { entities: EntitySummary[]; types: EntityType[] };
+export type Entities = Loaded & { ready: boolean; error: string };
 
-const EMPTY: Entities = { entities: [], types: [] };
+const EMPTY: Loaded = { entities: [], types: [] };
 
 const load = async () => {
   const [entities, types] = await Promise.all([listEntities(), listEntityTypes()]);
@@ -18,9 +19,9 @@ const watch = (run: () => void) => {
   return () => stops.forEach((stop) => stop());
 };
 
-export function useEntities() {
+export function useEntities(): Entities {
   const { value, error } = useReloading(load, EMPTY, watch);
-  return { ...value, error };
+  return { ...value, ready: value !== EMPTY, error };
 }
 
 export function suggestKey(name: string, entities: EntitySummary[]) {
@@ -28,8 +29,14 @@ export function suggestKey(name: string, entities: EntitySummary[]) {
     .replace(/[[\]\r\n]/g, "")
     .trim()
     .toLowerCase();
-  const taken = new Set(entities.filter((e) => !e.deleted).map((e) => e.key));
+  const taken = new Set(entities.filter((e) => !e.deleted).flatMap((e) => [e.key, e.name.trim().toLowerCase()]));
   let key = base;
   for (let n = 2; base !== "" && taken.has(key); n += 1) key = `${base} ${n}`;
   return key;
+}
+
+export function nameTaken(key: string, entities: EntitySummary[], self?: string) {
+  const wanted = key.trim().toLowerCase();
+  const other = entities.find((e) => !e.deleted && e.id !== self && e.name.trim().toLowerCase() === wanted);
+  return other ? `Links that use the name “${other.name.trim()}” will open this one instead.` : "";
 }

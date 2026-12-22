@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
+import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, updateSettings } from "./api/campaign";
@@ -69,6 +70,7 @@ export default function App() {
 
   const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
   const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
+  const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
   const making = place.page === "Entities" ? "Entities" : "Journal";
   const spread = place.page !== "Home" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
   const ready = campaign !== null && settings !== null;
@@ -103,7 +105,7 @@ export default function App() {
           {!ready ? (
             <Welcome onOpened={opened} />
           ) : place.page === "Home" ? (
-            <Home campaign={campaign} settings={settings} onOpen={openEntry} onClosed={() => setCampaign(null)} />
+            <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />
           ) : place.page === "Journal" ? (
             <Journal
               entryId={place.entryId}
@@ -112,6 +114,7 @@ export default function App() {
               onSettings={change}
               onOpen={openEntry}
               onOpenEntity={openEntity}
+              onOpenEntry={openSummary}
             />
           ) : place.page === "Entities" ? (
             <Entities
@@ -120,10 +123,10 @@ export default function App() {
               settings={settings}
               onSettings={change}
               onOpen={openEntity}
-              onOpenEntry={openEntry}
+              onOpenEntry={openSummary}
             />
           ) : (
-            <Sessions settings={settings} onSettings={change} onOpen={openEntry} />
+            <Sessions settings={settings} onSettings={change} onOpen={openSummary} />
           )}
         </main>
         {ready && (
@@ -134,7 +137,7 @@ export default function App() {
                 type="button"
                 className="at-tab-main"
                 aria-current={page === place.page ? "page" : undefined}
-                onClick={() => void go({ page })}
+                onClick={() => void go(page === "Entities" && place.page === page ? { page, entityId: null } : { page })}
               >
                 {page}
               </button>

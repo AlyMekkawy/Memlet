@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryRow from "../components/EntryRow";
@@ -11,7 +12,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  onOpen: (id: string) => void;
+  onOpen: (entry: EntrySummary) => void;
 };
 
 export default function Sessions({ settings, onSettings, onOpen }: Props) {
@@ -100,7 +101,7 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
                       shown
                         .filter((e) => e.sessionDate === day)
                         .map((e) => (
-                          <button key={e.id} type="button" className="at-textlink" onClick={() => onOpen(e.id)}>
+                          <button key={e.id} type="button" className="at-textlink" onClick={() => onOpen(e)}>
                             {settings.reflections && <MoodFace mood={e.mood} />}
                             {e.title}
                           </button>

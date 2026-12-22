@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { CampaignInfo } from "../api/bindings/CampaignInfo";
+import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import { closeCampaign, messageOf, revealCampaignFolder } from "../api/campaign";
 import EntryRow from "../components/EntryRow";
@@ -10,7 +11,7 @@ const MAX_SESSIONS = 6;
 type Props = {
   campaign: CampaignInfo;
   settings: Settings;
-  onOpen: (id: string) => void;
+  onOpen: (entry: EntrySummary) => void;
   onClosed: () => void;
 };
 

@@ -10,7 +10,7 @@ import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
 import { convertEntry, deleteEntry, getEntry, onEntryChanged, restoreEntry } from "../api/entries";
 import { codeOf, EntryBuffer } from "../state/autosave";
-import { type Entities, suggestKey } from "../state/entities";
+import { type Entities, nameTaken, suggestKey } from "../state/entities";
 import Appearance, { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
 import EntityFacts from "./EntityFacts";
@@ -31,10 +31,12 @@ type Props = {
   onSettings: (patch: SettingsPatch) => void;
   known: Entities;
   onOpenEntity: (id: string) => void;
-  book?: { onOpen: (entry: EntrySummary) => void; onBack: () => void };
+  onOpenEntry: (entry: EntrySummary) => void;
+  onBack?: () => void;
+  layout: "page" | "book" | "stack";
 };
 
-export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, book }: Props) {
+export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, layout }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -121,7 +123,8 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
 
   if (!loaded || !reflection) return notice ? <Status text={notice} /> : null;
   const { entry } = loaded;
-  const entity = book ? loaded.entity : null;
+  const { entity } = loaded;
+  const taken = newKey !== null && nameTaken(newKey, known.entities, entity?.id);
   const noun = entity ? "Entity" : "Entry";
 
   function editFacts(part: { typeKey?: string; description?: string }) {
@@ -285,12 +288,13 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       )}
       {conflict && <Status text={conflict} />}
       {notice && <Status text={notice} />}
+      {known.error && <Status text={known.error} />}
       <div style={appearanceStyle(settings.editor)}>
         <Suspense fallback={null}>
           <Editor
             loaded={loaded}
             onChange={(text) => edit({ text })}
-            entities={known.entities}
+            entities={known.ready ? known.entities : null}
             onFollow={(target) => void follow(target)}
           />
         </Suspense>
@@ -332,6 +336,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
                 />
               </label>
             )}
+            {taken && <span className="at-meta app-status">{taken}</span>}
             <button type="button" className="at-textlink" onClick={() => void restore(newKey ?? undefined)}>
               Restore {noun}
             </button>
@@ -363,19 +368,32 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
     </article>
   );
-  if (!entity || !book) return article;
+  if (!entity) return article;
+  const facts = (
+    <EntityFacts
+      entity={{ ...entity, deleted: entry.deleted }}
+      known={known}
+      reflections={settings.reflections}
+      onEdit={editFacts}
+      onSave={async () => buffer.current?.flush()}
+      onOpen={onOpenEntry}
+      onBack={onBack}
+    />
+  );
+  if (layout !== "book") {
+    return (
+      <>
+        {article}
+        <section aria-label="Entity" onBlur={flush}>
+          {facts}
+        </section>
+      </>
+    );
+  }
   return (
     <>
       <section className="app-leaf at-leaf-left" aria-label="Entity" onBlur={flush}>
-        <EntityFacts
-          entity={{ ...entity, deleted: entry.deleted }}
-          types={known.types}
-          reflections={settings.reflections}
-          onEdit={editFacts}
-          onSave={async () => buffer.current?.flush()}
-          onOpen={book.onOpen}
-          onBack={book.onBack}
-        />
+        {facts}
       </section>
       <section className="app-leaf at-leaf-right" aria-label="Entity text">
         {article}

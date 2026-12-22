@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryType } from "../api/bindings/EntryType";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
@@ -21,9 +22,10 @@ type Props = {
   onSettings: (patch: SettingsPatch) => void;
   onOpen: (id: string | null) => void;
   onOpenEntity: (id: string) => void;
+  onOpenEntry: (entry: EntrySummary) => void;
 };
 
-export default function Journal({ entryId, creating, settings, onSettings, onOpen, onOpenEntity }: Props) {
+export default function Journal({ entryId, creating, settings, onSettings, onOpen, onOpenEntity, onOpenEntry }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState("");
@@ -111,7 +113,7 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
                       entry={e}
                       current={!creating && e.id === entryId}
                       reflections={settings.reflections}
-                      onOpen={onOpen}
+                      onOpen={onOpenEntry}
                     />
                   ))}
                 </ul>
@@ -131,7 +133,9 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
             settings={settings}
             onSettings={onSettings}
             known={known}
+            layout="page"
             onOpenEntity={onOpenEntity}
+            onOpenEntry={onOpenEntry}
           />
         ) : (
           <p className="at-meta app-status">Pick an entry on the left, or start a new one.</p>

@@ -19,13 +19,13 @@ type Props = {
   entry: EntrySummary;
   current?: boolean;
   reflections: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (entry: EntrySummary) => void;
 };
 
 export default function EntryRow({ entry, current, reflections, onOpen }: Props) {
   return (
     <li>
-      <button type="button" className="at-row" aria-current={current || undefined} onClick={() => onOpen(entry.id)}>
+      <button type="button" className="at-row" aria-current={current || undefined} onClick={() => onOpen(entry)}>
         <span className="at-title">{entry.title}</span> <span className="at-sub">{details(entry)}</span>
         {reflections && entry.type === "session" && <MoodFace mood={entry.mood} />}
       </button>
