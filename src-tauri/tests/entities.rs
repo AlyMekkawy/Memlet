@@ -195,3 +195,104 @@ fn ent_05_restoring_an_ordinary_entry_needs_no_key() {
             .any(|e| e.id == id && !e.deleted)
     );
 }
+
+fn types(session: &Session) -> Vec<(String, String, bool)> {
+    session
+        .list_entity_types()
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.key, t.name, t.built_in))
+        .collect()
+}
+
+fn row(key: &str, name: &str, built_in: bool) -> (String, String, bool) {
+    (key.into(), name.into(), built_in)
+}
+
+#[test]
+fn ent_02_ent_11_ent_13_types_can_be_added_and_renamed() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let built_in = [
+        row("character", "Character", true),
+        row("place", "Place", true),
+        row("item", "Item", true),
+        row("faction", "Faction", true),
+        row("other", "Other", true),
+    ];
+    assert_eq!(types(&session), built_in);
+
+    let ship = session.save_entity_type(None, " Air Ship! ").unwrap();
+    assert_eq!(ship, "air-ship");
+    assert_eq!(session.save_entity_type(None, "Бог").unwrap(), "бог");
+    assert_eq!(session.save_entity_type(None, "!!!").unwrap(), "type");
+    assert_eq!(
+        session.save_entity_type(None, "Air-Ship").unwrap(),
+        "air-ship-2"
+    );
+    session
+        .save_entity_type(Some("air-ship"), "Sky Ship")
+        .unwrap();
+    session
+        .save_entity_type(Some("air-ship"), "SKY Ship")
+        .unwrap();
+    assert_eq!(
+        types(&session)[5..],
+        [
+            row("type", "!!!", false),
+            row("air-ship-2", "Air-Ship", false),
+            row("air-ship", "SKY Ship", false),
+            row("бог", "Бог", false),
+        ]
+    );
+    session.create_entity("Swift", "swift", "air-ship").unwrap();
+}
+
+#[test]
+fn ent_11_built_in_types_and_repeated_names_are_refused() {
+    let campaign = Campaign::copy();
+    let session = open(&campaign.path()).unwrap();
+    session.save_entity_type(None, "Ship").unwrap();
+    let before = types(&session);
+    for refused in [
+        session.save_entity_type(None, " "),
+        session.save_entity_type(None, " SHIP "),
+        session.save_entity_type(None, "place"),
+        session.save_entity_type(Some("ship"), "Place"),
+        session.save_entity_type(Some("place"), "Town"),
+        session.save_entity_type(Some("ghost"), "Ghost"),
+        session.delete_entity_type("place").map(|()| String::new()),
+        session.delete_entity_type("ghost").map(|()| String::new()),
+    ] {
+        assert_eq!(refused.err().unwrap().code, ErrorCode::Validation);
+    }
+    assert_eq!(types(&session), before);
+}
+
+#[test]
+fn ent_12_a_type_in_use_stays_and_a_deleted_one_can_come_back() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    session.save_entity_type(None, "Ship").unwrap();
+    let swift = session
+        .create_entity("Swift", "swift", "ship")
+        .unwrap()
+        .entry
+        .id;
+    let refused = session.delete_entity_type("ship").err().unwrap();
+    assert_eq!(refused.code, ErrorCode::Validation);
+    assert!(refused.message.contains("1 entity"), "{}", refused.message);
+
+    session.delete_entry(&swift).unwrap();
+    session.delete_entity_type("ship").unwrap();
+    assert_eq!(types(&session).len(), 5);
+    assert!(session.create_entity("Gull", "gull", "ship").is_err());
+
+    session.restore_entry(&swift, None).unwrap();
+    assert_eq!(types(&session)[5], row("ship", "Ship", false));
+
+    session.delete_entry(&swift).unwrap();
+    session.delete_entity_type("ship").unwrap();
+    assert_eq!(session.save_entity_type(None, "SHIP").unwrap(), "ship");
+    assert_eq!(types(&session)[5], row("ship", "SHIP", false));
+}

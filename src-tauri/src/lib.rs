@@ -44,6 +44,9 @@ pub fn run() {
             entries::entry_restore,
             entities::entity_list,
             entities::entity_create,
+            entities::entity_type_list,
+            entities::entity_type_save,
+            entities::entity_type_delete,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

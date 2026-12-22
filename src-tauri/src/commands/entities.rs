@@ -1,10 +1,10 @@
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use super::campaign::AppState;
 use super::entries::changed;
 use crate::campaign::save::EntryFull;
 use crate::error::AppError;
-use crate::store::entities::EntitySummary;
+use crate::store::entities::{EntitySummary, EntityType};
 
 #[tauri::command(async)]
 pub fn entity_list(state: State<AppState>) -> Result<Vec<EntitySummary>, AppError> {
@@ -22,4 +22,32 @@ pub fn entity_create(
     let made = state.with_session(|s| s.create_entity(&name, &key, &type_key))?;
     changed(&app, made.entry.id.clone(), made.revision);
     Ok(made)
+}
+
+#[tauri::command(async)]
+pub fn entity_type_list(state: State<AppState>) -> Result<Vec<EntityType>, AppError> {
+    state.with_session(|s| s.list_entity_types())
+}
+
+#[tauri::command(async)]
+pub fn entity_type_save(
+    app: AppHandle,
+    state: State<AppState>,
+    key: Option<String>,
+    name: String,
+) -> Result<(), AppError> {
+    state.with_session(|s| s.save_entity_type(key.as_deref(), &name))?;
+    let _ = app.emit("entities-changed", ());
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn entity_type_delete(
+    app: AppHandle,
+    state: State<AppState>,
+    key: String,
+) -> Result<(), AppError> {
+    state.with_session(|s| s.delete_entity_type(&key))?;
+    let _ = app.emit("entities-changed", ());
+    Ok(())
 }

@@ -37,6 +37,15 @@ fn summary(r: &rusqlite::Row) -> rusqlite::Result<EntitySummary> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct EntityType {
+    pub key: String,
+    pub name: String,
+    pub built_in: bool,
+}
+
 fn freed(key: &str, id: &str) -> String {
     format!("{key}#{id}")
 }
@@ -118,5 +127,98 @@ pub fn insert(
          VALUES (?1, ?2, ?3, ?4, ?5)",
         (uuid::Uuid::new_v4().to_string(), name, key, type_key, entry),
     )?;
+    Ok(())
+}
+
+pub fn types(db: &Connection) -> Result<Vec<EntityType>, AppError> {
+    let mut query = db.prepare(
+        "SELECT key, name, built_in FROM entity_types WHERE deleted = 0
+         ORDER BY built_in DESC, CASE built_in WHEN 1 THEN rowid END, name COLLATE NOCASE",
+    )?;
+    let rows = query
+        .query_map([], |r| {
+            Ok(EntityType {
+                key: r.get(0)?,
+                name: r.get(1)?,
+                built_in: r.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+fn custom_type(db: &Connection, key: &str) -> Result<(), AppError> {
+    match types(db)?.into_iter().find(|t| t.key == key) {
+        Some(found) if !found.built_in => Ok(()),
+        Some(_) => Err(invalid("The built-in types can't be changed.")),
+        None => Err(invalid("That entity type doesn't exist any more.")),
+    }
+}
+
+pub fn save_type(db: &Connection, key: Option<&str>, name: &str) -> Result<String, AppError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(invalid("Give the type a name."));
+    }
+    if let Some(key) = key {
+        custom_type(db, key)?;
+    }
+    let live = types(db)?;
+    let same = |t: &EntityType| t.name.to_lowercase() == name.to_lowercase();
+    if live.iter().any(|t| Some(t.key.as_str()) != key && same(t)) {
+        return Err(invalid("There is already a type with this name."));
+    }
+    let key = key.map(String::from).unwrap_or_else(|| {
+        let base = type_key(name);
+        let mut key = base.clone();
+        let mut n = 2;
+        while live.iter().any(|t| t.key == key) {
+            key = format!("{base}-{n}");
+            n += 1;
+        }
+        key
+    });
+    db.execute(
+        "INSERT INTO entity_types (key, name) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET name = excluded.name, deleted = 0",
+        (&key, name),
+    )?;
+    Ok(key)
+}
+
+fn type_key(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+        .collect();
+    match words.join("-").to_lowercase() {
+        key if key.is_empty() => "type".into(),
+        key => key,
+    }
+}
+
+pub fn delete_type(db: &Connection, key: &str) -> Result<(), AppError> {
+    custom_type(db, key)?;
+    let users: i64 = db.query_row(
+        "SELECT count(*) FROM entities WHERE type_key = ?1 AND deleted = 0",
+        [key],
+        |r| r.get(0),
+    )?;
+    if users > 0 {
+        let entities = if users == 1 {
+            "entity uses"
+        } else {
+            "entities use"
+        };
+        return Err(invalid(&format!(
+            "{users} {entities} this type. Give them another type first."
+        )));
+    }
+    db.execute("UPDATE entity_types SET deleted = 1 WHERE key = ?1", [key])?;
+    Ok(())
+}
+
+pub fn revive_type(db: &Connection, key: &str) -> Result<(), AppError> {
+    db.execute("UPDATE entity_types SET deleted = 0 WHERE key = ?1", [key])?;
     Ok(())
 }

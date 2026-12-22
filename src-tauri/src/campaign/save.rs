@@ -10,7 +10,7 @@ use super::reconcile::{Stamp, hash};
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic};
-use crate::store::entities::{self, EntitySummary};
+use crate::store::entities::{self, EntitySummary, EntityType};
 use crate::store::entries::{self, EntrySummary, EntryType, Reflection};
 use crate::store::index::{reindex, relabel, relink};
 
@@ -142,6 +142,18 @@ impl Session {
         })
     }
 
+    pub fn list_entity_types(&self) -> Result<Vec<EntityType>, AppError> {
+        entities::types(&self.db)
+    }
+
+    pub fn save_entity_type(&self, key: Option<&str>, name: &str) -> Result<String, AppError> {
+        entities::save_type(&self.db, key, name)
+    }
+
+    pub fn delete_entity_type(&self, key: &str) -> Result<(), AppError> {
+        entities::delete_type(&self.db, key)
+    }
+
     fn add_page(
         &mut self,
         entry_type: EntryType,
@@ -205,6 +217,7 @@ impl Session {
                     .unwrap_or_else(|| Ok(entity.key.clone()))?;
                 entities::claim_key(&tx, &key, Some(&entity.id))?;
                 entities::set_key(&tx, &entity.id, &key)?;
+                entities::revive_type(&tx, &entity.type_key)?;
             }
             entries::set_deleted(&tx, id, false)
         })?;
