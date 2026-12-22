@@ -60,15 +60,22 @@ impl Session {
     }
 
     pub fn get_entry(&mut self, id: &str) -> Result<EntryFull, AppError> {
-        let entry = entries::get(&self.db, id)?;
+        entries::get(&self.db, id)?;
         let (stamp, text) = self.read_entry(id)?;
         if self.files.edited_outside(id, &stamp) {
-            reindex(&self.db, id, &text)?;
+            let tx = self.db.transaction()?;
+            let reworded = reindex(&tx, id, &text)?;
+            if (reworded || self.files.has_read(id))
+                && let Some(edited) = stamp.edited_at()
+            {
+                entries::touch_outside(&tx, id, &edited)?;
+            }
+            tx.commit()?;
             self.files.bump(id, true);
         }
         self.files.stamps.insert(id.to_string(), stamp);
         Ok(EntryFull {
-            entry,
+            entry: entries::get(&self.db, id)?,
             reflection: entries::reflection(&self.db, id)?,
             text,
             revision: self.files.revision(id),
@@ -120,6 +127,8 @@ impl Session {
             let _ = fs::remove_file(&file);
             return Err(e);
         }
+        let (stamp, _) = self.read_entry(&id)?;
+        self.files.stamps.insert(id.clone(), stamp);
         self.get_entry(&id)
     }
 
@@ -130,7 +139,7 @@ impl Session {
         let tx = self.db.transaction()?;
         entries::set_type(&tx, id, entry_type, &now)?;
         match text {
-            Some(text) => reindex(&tx, id, &text)?,
+            Some(text) => _ = reindex(&tx, id, &text)?,
             None => relabel(&tx, id)?,
         }
         tx.commit()?;
@@ -215,7 +224,7 @@ impl Session {
             entries::set_reflection(&tx, id, reflection, &now)?;
         }
         match &text {
-            Some(text) => reindex(&tx, id, text)?,
+            Some(text) => _ = reindex(&tx, id, text)?,
             None => relabel(&tx, id)?,
         }
         tx.commit()?;

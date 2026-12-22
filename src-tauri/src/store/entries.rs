@@ -229,6 +229,14 @@ pub fn touch(db: &Connection, id: &str, now: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+pub fn touch_outside(db: &Connection, id: &str, edited: &str) -> Result<(), AppError> {
+    db.execute(
+        "UPDATE entries SET updated_at = ?2 WHERE id = ?1 AND updated_at < ?2",
+        (id, edited),
+    )?;
+    Ok(())
+}
+
 pub fn set_title(db: &Connection, id: &str, title: &str) -> Result<(), AppError> {
     db.execute("UPDATE entries SET title = ?2 WHERE id = ?1", (id, title))?;
     db.execute(

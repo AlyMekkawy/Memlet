@@ -1,15 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
 use super::{Session, timestamp};
 use crate::error::AppError;
+use crate::store::entries::touch_outside;
 use crate::store::index::{reindex_row, search_rows};
 
-const CLOCK_SLACK: Duration = Duration::from_secs(2);
+const CLOCK_SLACK: time::Duration = time::Duration::seconds(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
@@ -22,6 +23,14 @@ pub fn hash(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
+fn moment(at: SystemTime) -> Option<time::OffsetDateTime> {
+    let epoch = time::OffsetDateTime::UNIX_EPOCH;
+    match at.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => epoch.checked_add(after.try_into().ok()?),
+        Err(before) => epoch.checked_sub(before.duration().try_into().ok()?),
+    }
+}
+
 impl Stamp {
     pub fn of(file: &Path) -> std::io::Result<Stamp> {
         let meta = fs::metadata(file)?;
@@ -30,6 +39,17 @@ impl Stamp {
             size: meta.len(),
             hash: None,
         })
+    }
+
+    pub fn edited_at(&self) -> Option<String> {
+        timestamp(moment(self.modified)?).ok()
+    }
+
+    fn edited_after(&self, saved: &str) -> bool {
+        moment(self.modified)
+            .and_then(|at| at.checked_sub(CLOCK_SLACK))
+            .and_then(|at| timestamp(at).ok())
+            .is_some_and(|edited| *edited > *saved)
     }
 
     fn same_file(&self, other: &Stamp) -> bool {
@@ -64,10 +84,16 @@ impl FileTable {
         revision
     }
 
+    pub fn has_read(&self, id: &str) -> bool {
+        self.stamps
+            .get(id)
+            .is_some_and(|known| known.hash.is_some())
+    }
+
     pub fn edited_outside(&self, id: &str, now: &Stamp) -> bool {
         self.stamps
             .get(id)
-            .is_some_and(|known| !known.same_file(now) && known.hash != now.hash)
+            .is_none_or(|known| !known.same_file(now) && known.hash != now.hash)
     }
 }
 
@@ -79,6 +105,7 @@ impl Session {
             .collect::<Result<_, _>>()?;
         drop(query);
         let listed: BTreeSet<String> = saved_at.keys().cloned().collect();
+        let mut on_disk = BTreeSet::new();
         let mut stamps = HashMap::new();
         let mut touched = Vec::new();
         for item in fs::read_dir(self.path.join("entries"))? {
@@ -87,6 +114,7 @@ impl Session {
             let Some(id) = name.strip_suffix(".md").filter(|id| !id.contains('.')) else {
                 continue;
             };
+            on_disk.insert(id.to_string());
             let meta = item.metadata()?;
             let (modified, size) = (meta.modified()?, meta.len());
             let old = self.files.stamps.get(id);
@@ -97,17 +125,23 @@ impl Session {
             };
             match old {
                 None if !self.files.built => {
-                    let edited = timestamp((modified - CLOCK_SLACK).into())?;
-                    if saved_at.get(id).is_some_and(|saved| edited > *saved)
-                        && let Ok(bytes) = fs::read(item.path())
+                    if saved_at
+                        .get(id)
+                        .is_some_and(|saved| stamp.edited_after(saved))
                     {
+                        let Ok(bytes) = fs::read(item.path()) else {
+                            continue;
+                        };
                         stamp.hash = Some(hash(&bytes));
                         touched.push((id.to_string(), bytes));
                     }
                 }
                 Some(old) if old.same_file(&stamp) => stamp.hash = old.hash,
                 _ => {
-                    let bytes = fs::read(item.path())?;
+                    let Ok(bytes) = fs::read(item.path()) else {
+                        stamps.extend(old.map(|old| (id.to_string(), old.clone())));
+                        continue;
+                    };
                     stamp.hash = Some(hash(&bytes));
                     if old.is_none_or(|old| old.hash != stamp.hash) && listed.contains(id) {
                         touched.push((id.to_string(), bytes));
@@ -121,12 +155,16 @@ impl Session {
             let rows = search_rows(&tx)?;
             for (id, bytes) in &touched {
                 if let Ok(text) = std::str::from_utf8(bytes) {
-                    reindex_row(&tx, id, text, rows.get(id).copied())?;
+                    let reworded = reindex_row(&tx, id, text, rows.get(id).copied())?;
+                    if (reworded || self.files.has_read(id))
+                        && let Some(edited) = stamps.get(id).and_then(Stamp::edited_at)
+                    {
+                        touch_outside(&tx, id, &edited)?;
+                    }
                 }
             }
             tx.commit()?;
         }
-        let on_disk: BTreeSet<String> = stamps.keys().cloned().collect();
         self.files.stamps = stamps;
         self.files.built = true;
         self.missing = listed.difference(&on_disk).cloned().collect();

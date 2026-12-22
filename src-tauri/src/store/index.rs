@@ -15,7 +15,7 @@ pub fn search_rows(db: &Connection) -> Result<HashMap<String, i64>, AppError> {
     Ok(rows)
 }
 
-pub fn reindex(db: &Connection, id: &str, text: &str) -> Result<(), AppError> {
+pub fn reindex(db: &Connection, id: &str, text: &str) -> Result<bool, AppError> {
     let row = db
         .query_row(
             "SELECT rowid FROM entry_search WHERE entry_id = ?1",
@@ -40,7 +40,7 @@ pub fn reindex_row(
     id: &str,
     text: &str,
     rowid: Option<i64>,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let entry = entries::get(db, id)?;
     let body = body(db, id, text)?;
     let row = (entry.title, body, entry.entry_type.as_str().to_string());
@@ -85,7 +85,7 @@ pub fn reindex_row(
             )?;
         }
     }
-    Ok(())
+    Ok(old.as_ref() != Some(&row) || known != found)
 }
 
 fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
