@@ -89,8 +89,9 @@ impl AppState {
     pub fn reconcile(&self) -> Option<(Vec<EntryChanged>, ReconcileFinished)> {
         let mut guard = self.session();
         let session = guard.as_mut()?;
+        let unfinished = session.finish_renames().err();
         let (changed, error) = match session.reconcile() {
-            Ok(changed) => (changed, None),
+            Ok(changed) => (changed, unfinished),
             Err(e) => (Vec::new(), Some(e)),
         };
         let finished = ReconcileFinished {

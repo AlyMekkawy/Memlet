@@ -17,6 +17,7 @@ pub enum ErrorCode {
     Encoding,
     NotFound,
     KeyTaken,
+    RenameBlocked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

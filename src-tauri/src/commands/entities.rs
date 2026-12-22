@@ -5,6 +5,7 @@ use super::entries::changed;
 use crate::campaign::save::EntryFull;
 use crate::error::AppError;
 use crate::store::entities::{EntitySummary, EntityType};
+use crate::store::entries::EntrySummary;
 
 #[tauri::command(async)]
 pub fn entity_list(state: State<AppState>) -> Result<Vec<EntitySummary>, AppError> {
@@ -50,4 +51,27 @@ pub fn entity_type_delete(
     state.with_session(|s| s.delete_entity_type(&key))?;
     let _ = app.emit("entities-changed", ());
     Ok(())
+}
+
+#[tauri::command(async)]
+pub fn entity_rename_key(
+    app: AppHandle,
+    state: State<AppState>,
+    entry_id: String,
+    key: String,
+    dry_run: bool,
+) -> Result<Vec<EntrySummary>, AppError> {
+    let (users, renamed) = state.with_session(|s| {
+        let users = s.key_users(&entry_id)?;
+        let renamed = if dry_run {
+            Vec::new()
+        } else {
+            s.rename_key(&entry_id, &key)?
+        };
+        Ok((users, renamed))
+    })?;
+    for (id, revision) in renamed {
+        changed(&app, id, revision);
+    }
+    Ok(users)
 }

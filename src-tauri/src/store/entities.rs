@@ -88,7 +88,18 @@ pub fn valid_type(db: &Connection, key: &str) -> Result<(), AppError> {
         .ok_or_else(|| invalid("Pick one of the listed entity types."))
 }
 
+pub fn check_key(db: &Connection, key: &str, owner: Option<&str>) -> Result<(), AppError> {
+    holder(db, key, owner).map(|_| ())
+}
+
 pub fn claim_key(db: &Connection, key: &str, owner: Option<&str>) -> Result<(), AppError> {
+    match holder(db, key, owner)? {
+        Some(id) => set_key(db, &id, &freed(key, &id)),
+        None => Ok(()),
+    }
+}
+
+fn holder(db: &Connection, key: &str, owner: Option<&str>) -> Result<Option<String>, AppError> {
     let holder: Option<(String, String, bool)> = db
         .query_row(
             "SELECT id, display_name, deleted FROM entities WHERE lookup_key = ?1",
@@ -97,13 +108,13 @@ pub fn claim_key(db: &Connection, key: &str, owner: Option<&str>) -> Result<(), 
         )
         .optional()?;
     match holder {
-        Some((id, ..)) if owner == Some(id.as_str()) => Ok(()),
+        Some((id, ..)) if owner == Some(id.as_str()) => Ok(None),
         Some((_, name, false)) => Err(AppError::new(
             ErrorCode::KeyTaken,
             &format!("The lookup key “{key}” already belongs to {name}. Choose another."),
         )),
-        Some((id, _, true)) => set_key(db, &id, &freed(key, &id)),
-        None => Ok(()),
+        Some((id, _, true)) => Ok(Some(id)),
+        None => Ok(None),
     }
 }
 

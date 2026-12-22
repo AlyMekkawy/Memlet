@@ -50,10 +50,12 @@ pub struct EntrySaved {
     pub revision: u64,
     pub changed: bool,
     pub conflict_copy: Option<String>,
+    #[serde(skip)]
+    pub others: Vec<(String, u64)>,
 }
 
 impl Session {
-    fn entry_file(&self, id: &str) -> PathBuf {
+    pub(super) fn entry_file(&self, id: &str) -> PathBuf {
         self.path.join("entries").join(format!("{id}.md"))
     }
 
@@ -84,7 +86,7 @@ impl Session {
         })
     }
 
-    fn read_entry(&self, id: &str) -> Result<(Stamp, String), AppError> {
+    pub(super) fn read_entry(&self, id: &str) -> Result<(Stamp, String), AppError> {
         let file = self.entry_file(id);
         let mut stamp = Stamp::of(&file).map_err(|e| match e.kind() {
             ErrorKind::NotFound => AppError::new(
@@ -98,7 +100,7 @@ impl Session {
         Ok((stamp, text))
     }
 
-    fn text_if_present(&mut self, id: &str) -> Result<Option<String>, AppError> {
+    pub(super) fn text_if_present(&mut self, id: &str) -> Result<Option<String>, AppError> {
         match self.read_entry(id) {
             Ok((_, text)) => Ok(Some(text)),
             Err(e) if e.code == ErrorCode::NotFound => {
@@ -263,6 +265,17 @@ impl Session {
             ));
         }
 
+        let mut others = Vec::new();
+        let mut title = title;
+        if let Some(name) = title
+            && let Some(entity) = entities::of_entry(&self.db, id)?
+        {
+            others = self.rename_entity(entity, name)?;
+            title = None;
+        }
+        let renamed = !others.is_empty();
+        others.retain(|(other, _)| other != id);
+
         let now = now()?;
         if let Some(text) = &patch.text {
             self.write_entry(id, text, base_revision, &now)?;
@@ -272,8 +285,9 @@ impl Session {
         if !edited && reflection.is_none() {
             return Ok(EntrySaved {
                 revision: self.files.revision(id),
-                changed: false,
+                changed: renamed,
                 conflict_copy: None,
+                others,
             });
         }
 
@@ -307,6 +321,7 @@ impl Session {
             revision: self.files.bump(id, text_changed),
             changed: true,
             conflict_copy: self.files.unfinished.remove(id).flatten(),
+            others,
         })
     }
 

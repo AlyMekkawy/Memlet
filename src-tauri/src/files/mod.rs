@@ -13,15 +13,16 @@ pub fn read_text(path: &Path) -> Result<String, AppError> {
     })
 }
 
+pub fn write_synced(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), AppError> {
     let mut temp = path.as_os_str().to_owned();
     temp.push(".tmp");
-    let result = File::create(&temp)
-        .and_then(|mut f| {
-            f.write_all(text.as_bytes())?;
-            f.sync_all()
-        })
-        .and_then(|()| fs::rename(&temp, path));
+    let result = write_synced(Path::new(&temp), text).and_then(|()| fs::rename(&temp, path));
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
