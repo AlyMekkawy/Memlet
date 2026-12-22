@@ -120,6 +120,9 @@ test("REF-06 picking a suggestion writes the lookup key and closes the link once
   for (const [before, after] of [
     ["[[El|", "[[elara]]|"],
     ["[[El|]] x", "[[elara]]| x"],
+    ["[[Ela|ra Moon]] x", "[[elara]]| x"],
+    ["[[El| and [[tom]]", "[[elara]]| and [[tom]]"],
+    ["[[El| left", "[[elara]]| left"],
   ]) {
     await suggest(before, [elara]);
     expect(acceptCompletion(view)).toBe(true);

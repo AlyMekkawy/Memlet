@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
@@ -148,6 +149,7 @@ beforeEach(() => {
     await Promise.resolve();
     const full = pages.get(id) as EntryFull;
     if (patch.title) full.entry = { ...full.entry, title: patch.title };
+    if (patch.text !== undefined) full.text = patch.text;
     update(id, {
       name: patch.title ?? full.entity?.name,
       typeKey: patch.entity?.typeKey ?? full.entity?.typeKey,
@@ -168,7 +170,7 @@ beforeEach(() => {
     return () => void entryChanged.delete(run);
   });
   e.listEntries.mockImplementation(async () => [...pages.values()].map((p) => p.entry));
-  e.getEntry.mockImplementation(async (id) => pages.get(id) as EntryFull);
+  e.getEntry.mockImplementation(async (id) => structuredClone(pages.get(id) as EntryFull));
 });
 
 afterEach(cleanup);
@@ -487,4 +489,48 @@ test("ENT-10 a blocked rename is still explained after you move to another page"
   fireEvent.click(screen.getByRole("button", { name: "Home" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Home", current: "page" })).toBeTruthy());
   expect(screen.getByRole("alert").textContent).toBe("The new name wasn't saved. “Ledger” links here.");
+});
+
+const editor = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement) as EditorView;
+const type = (text: string) => editor().dispatch({ changes: { from: editor().state.doc.length, insert: text } });
+
+test("ENTRY-08 changing a fact keeps what was typed since the page opened", async () => {
+  entity("Elara", "character");
+  e.onEntryChanged.mockImplementation(() => () => undefined);
+  await openCard("Elara");
+  await waitFor(() => expect(document.querySelector(".cm-content")).toBeTruthy());
+  type("She rules");
+  await waitFor(() => expect(pages.get("p-elara")?.text).toBe("She rules"), { timeout: 2000 });
+  fireEvent.change(screen.getByLabelText("Visual description"), { target: { value: "t" } });
+  expect(editor().state.doc.toString()).toBe("She rules");
+  type("!");
+  await waitFor(() => expect(pages.get("p-elara")?.text).toBe("She rules!"), { timeout: 2000 });
+});
+
+test("ENT-10 a blocked rename goes back to the last saved name, not the first one", async () => {
+  entity("Elara", "character");
+  e.onEntryChanged.mockImplementation(() => () => undefined);
+  await openCard("Elara");
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  fireEvent.change(name, { target: { value: "Queen" } });
+  fireEvent.blur(name);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+  e.saveEntry.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "“Ledger” links here." });
+  fireEvent.change(name, { target: { value: "Empress" } });
+  fireEvent.blur(name);
+  await waitFor(() => expect(name.value).toBe("Queen"));
+});
+
+test("ENT-10 a change from elsewhere shows up without saving or losing a half-typed name", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  await waitFor(() => expect(document.querySelector(".cm-content")).toBeTruthy());
+  fireEvent.change(name, { target: { value: "Q" } });
+  const full = pages.get("p-elara") as EntryFull;
+  pages.set("p-elara", { ...full, text: "from Notepad", revision: 5 });
+  tell("p-elara");
+  await waitFor(() => expect(editor().state.doc.toString()).toBe("from Notepad"));
+  expect(e.saveEntry).not.toHaveBeenCalled();
+  expect(name.value).toBe("Q");
 });

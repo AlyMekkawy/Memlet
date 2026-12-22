@@ -40,7 +40,7 @@ export default function Editor({ loaded, onChange, entities, onFollow }: Props) 
         }),
       );
     }
-  }, [loaded]);
+  }, [loaded.text, loaded.revision]);
 
   useEffect(() => {
     known.current = entities;

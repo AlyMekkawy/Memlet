@@ -163,7 +163,8 @@ function suggest(context: CompletionContext) {
 }
 
 const pick = (key: string) => (view: EditorView, option: object, from: number, to: number) => {
-  const end = view.state.sliceDoc(to, to + 2) === "]]" ? to + 2 : to;
+  const rest = view.state.sliceDoc(to, view.state.doc.lineAt(to).to);
+  const end = to + (/^[^[\]]*\]\]/.exec(rest)?.[0].length ?? 0);
   view.dispatch({
     changes: { from, to: end, insert: `${key}]]` },
     selection: { anchor: from + key.length + 2 },

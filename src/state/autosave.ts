@@ -9,6 +9,7 @@ type Hooks = {
   onConflict: (file: string) => void;
   onStale: () => void;
   onBlocked: () => void;
+  onSaved: (patch: EntryPatch) => void;
 };
 
 const open = new Set<EntryBuffer>();
@@ -46,7 +47,11 @@ export class EntryBuffer {
   }
 
   get dirty() {
-    return this.running !== null || Object.keys({ ...this.patch, ...this.held }).length > 0;
+    return this.running !== null || Object.keys(this.patch).length > 0;
+  }
+
+  get holding() {
+    return Object.keys(this.held).length > 0;
   }
 
   loaded(revision: number) {
@@ -72,7 +77,7 @@ export class EntryBuffer {
     return this.send();
   }
 
-  private send(): Promise<void> {
+  send(): Promise<void> {
     clearTimeout(this.timer);
     if (!this.running && Object.keys(this.patch).length === 0) return Promise.resolve();
     this.running ??= this.save().finally(() => (this.running = null));
@@ -96,6 +101,7 @@ export class EntryBuffer {
         this.revision = result.revision;
         if (sending.text !== undefined) this.textRevision = result.revision;
         saved = true;
+        this.hooks.onSaved(sending);
         this.stale ||= result.revision > base + (result.changed ? 1 : 0);
         if (result.conflictCopy) this.hooks.onConflict(result.conflictCopy);
       } catch (e) {

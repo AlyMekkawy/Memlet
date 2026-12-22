@@ -62,16 +62,19 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
         if (!alive || entry.dirty || full.revision < entry.revision) return;
         entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
-        goodTitle.current = full.entry.title;
         savedTitle.current = full.entry.title;
         setNotice("");
         setLoaded(full);
-        setTitle(full.entry.title);
+        if (!entry.holding) {
+          goodTitle.current = full.entry.title;
+          setTitle(full.entry.title);
+          setProblem((p) => ({ ...p, title: "" }));
+        }
         setNumber(full.entry.sessionNumber?.toString() ?? "");
         setDate(full.entry.sessionDate ?? "");
         setStatus(full.entry.status ?? "open");
         setReflection(full.reflection);
-        setProblem({ title: "", number: "" });
+        setProblem((p) => ({ ...p, number: "" }));
       } catch (e) {
         if (alive) setNotice(messageOf(e));
       }
@@ -82,12 +85,15 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
         setConflict(`This entry was also changed outside Memlet. That version is kept in the entries folder as ${file}.`),
       onStale: () => void load(),
       onBlocked: () => setTitle(savedTitle.current),
+      onSaved: (patch) => {
+        savedTitle.current = patch.title ?? savedTitle.current;
+      },
     });
     buffer.current = entry;
     void load();
     const stop = onEntryChanged((change) => {
       if (change.id !== id || change.revision <= entry.revision) return;
-      if (entry.dirty) void entry.flush().catch(() => undefined);
+      if (entry.dirty) void entry.send().catch(() => undefined);
       else {
         entry.stale = true;
         void load();

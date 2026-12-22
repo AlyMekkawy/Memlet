@@ -6,7 +6,7 @@ vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), clo
 
 const save = vi.mocked(api.saveEntry);
 const close = vi.mocked(api.closeWindow);
-const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn(), onBlocked: vi.fn() };
+const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn(), onBlocked: vi.fn(), onSaved: vi.fn() };
 let buffer: EntryBuffer;
 
 beforeEach(() => {
@@ -134,7 +134,8 @@ test("ENTRY-10 the page says it heard the close before the save finishes", async
 
 test("ENT-10 a held name waits for a flush, even when other typing is saved", async () => {
   buffer.hold({ title: "Que" });
-  expect(buffer.dirty).toBe(true);
+  expect(buffer.holding).toBe(true);
+  expect(buffer.dirty).toBe(false);
   buffer.edit({ entity: { description: "tall" } });
   await vi.advanceTimersByTimeAsync(SAVE_DELAY);
   expect(save).toHaveBeenCalledExactlyOnceWith("e1", { entity: { description: "tall" } }, 3);
@@ -153,4 +154,15 @@ test("ENT-10 a blocked name is given up, so the text can still be saved", async 
   expect(hooks.onStatus).toHaveBeenLastCalledWith("Not saved. Ledger is locked.");
   await flushAll();
   expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
+});
+
+test("ENT-10 sending what is due leaves a half-typed name alone, and a saved name is reported", async () => {
+  buffer.hold({ title: "Q" });
+  buffer.edit({ text: "a" });
+  await buffer.send();
+  expect(save).toHaveBeenCalledExactlyOnceWith("e1", { text: "a" }, 3);
+  expect(buffer.holding).toBe(true);
+  await buffer.flush();
+  expect(hooks.onSaved).toHaveBeenLastCalledWith({ title: "Q" });
+  expect(buffer.holding).toBe(false);
 });
