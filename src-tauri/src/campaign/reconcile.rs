@@ -42,6 +42,7 @@ pub struct FileTable {
     pub stamps: HashMap<String, Stamp>,
     revisions: HashMap<String, u64>,
     text_revisions: HashMap<String, u64>,
+    pub unfinished: HashMap<String, Option<String>>,
     built: bool,
 }
 

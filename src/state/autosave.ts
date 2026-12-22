@@ -14,6 +14,8 @@ const open = new Set<EntryBuffer>();
 
 export class EntryBuffer {
   revision = 0;
+  stale = false;
+  private textRevision = 0;
   private patch: EntryPatch = {};
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | null = null;
@@ -27,6 +29,12 @@ export class EntryBuffer {
 
   get dirty() {
     return this.running !== null || Object.keys(this.patch).length > 0;
+  }
+
+  loaded(revision: number) {
+    this.revision = revision;
+    this.textRevision = revision;
+    this.stale = false;
   }
 
   edit(part: EntryPatch) {
@@ -51,16 +59,16 @@ export class EntryBuffer {
 
   private async save() {
     let saved = false;
-    let stale = false;
     while (Object.keys(this.patch).length > 0) {
       const sending = this.patch;
       this.patch = {};
       try {
         const base = this.revision;
-        const result = await saveEntry(this.id, sending, base);
+        const result = await saveEntry(this.id, sending, this.textRevision);
         this.revision = result.revision;
+        if (sending.text !== undefined) this.textRevision = result.revision;
         saved = true;
-        stale ||= result.revision > base + 1;
+        this.stale ||= result.revision > base + (result.changed ? 1 : 0);
         if (result.conflictCopy) this.hooks.onConflict(result.conflictCopy);
       } catch (e) {
         this.patch = { ...sending, ...this.patch };
@@ -69,7 +77,7 @@ export class EntryBuffer {
       }
     }
     if (saved) this.hooks.onStatus("Saved");
-    if (stale) queueMicrotask(this.hooks.onStale);
+    if (this.stale) queueMicrotask(this.hooks.onStale);
   }
 }
 

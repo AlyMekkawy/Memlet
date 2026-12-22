@@ -268,6 +268,89 @@ fn a_failed_database_step_can_simply_be_retried() {
     assert_eq!(session.get_entry(&id).unwrap().text, "typed");
 }
 
+const FAIL: &str =
+    "CREATE TEMP TRIGGER fail BEFORE UPDATE ON entries BEGIN SELECT raise(ABORT, 'no'); END";
+
+#[test]
+fn entry_09_typing_on_after_a_failed_database_step_makes_no_conflict_copy() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let (id, _, revision) = first(&mut session);
+    session.db.execute_batch(FAIL).unwrap();
+    assert!(session.save_entry(&id, text("abc"), revision).is_err());
+    session.db.execute_batch("DROP TRIGGER fail").unwrap();
+
+    let saved = session.save_entry(&id, text("abcd"), revision).unwrap();
+    assert_eq!(saved.conflict_copy, None);
+    assert!(conflicts(&campaign).is_empty());
+}
+
+#[test]
+fn entry_09_a_retried_save_still_updates_search_and_names_the_kept_copy() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let (id, _, revision) = first(&mut session);
+    fs::write(file(&campaign, &id), "from Notepad").unwrap();
+    session.db.execute_batch(FAIL).unwrap();
+    let typed = text("quixotic");
+    assert!(session.save_entry(&id, typed.clone(), revision).is_err());
+    session.db.execute_batch("DROP TRIGGER fail").unwrap();
+
+    let saved = session.save_entry(&id, typed.clone(), revision).unwrap();
+    let copies = conflicts(&campaign);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(
+        saved.conflict_copy.as_deref(),
+        copies[0].file_name().and_then(|n| n.to_str())
+    );
+    assert!(saved.changed);
+    let hits: i64 = session
+        .db
+        .query_row(
+            "SELECT count(*) FROM entry_search WHERE entry_search MATCH 'quixotic'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(hits, 1);
+    let again = session.save_entry(&id, typed, saved.revision).unwrap();
+    assert_eq!((again.changed, again.conflict_copy), (false, None));
+}
+
+#[test]
+fn entry_03_entry_09_title_and_type_can_change_while_the_text_file_is_missing() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let id = session
+        .create_entry(EntryType::Note, "Harbor")
+        .unwrap()
+        .entry
+        .id;
+    session.save_entry(&id, text("quixotic"), 0).unwrap();
+    let kept = file(&campaign, &id).with_extension("bak");
+    fs::rename(file(&campaign, &id), &kept).unwrap();
+
+    session.save_entry(&id, title("Zanzibar"), 1).unwrap();
+    session.convert_entry(&id, EntryType::Theory).unwrap();
+    let row: (String, String) = session
+        .db
+        .query_row(
+            "SELECT title, type FROM entry_search WHERE entry_search MATCH 'quixotic'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(row, ("Zanzibar".into(), "theory".into()));
+    assert!(!file(&campaign, &id).exists());
+
+    fs::rename(&kept, file(&campaign, &id)).unwrap();
+    let full = session.get_entry(&id).unwrap();
+    assert_eq!(
+        (full.entry.title, full.text),
+        ("Zanzibar".into(), "quixotic".into())
+    );
+}
+
 #[test]
 fn sess_03_sess_05_reflections_are_stored_apart_and_keep_the_old_rating() {
     let campaign = Campaign::copy();

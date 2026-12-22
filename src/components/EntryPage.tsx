@@ -47,7 +47,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
       try {
         const full = await getEntry(id);
         if (!alive || entry.dirty || full.revision < entry.revision) return;
-        entry.revision = full.revision;
+        entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
         setLoaded(full);
         setTitle(full.entry.title);
@@ -71,7 +71,10 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
     const stop = onEntryChanged((change) => {
       if (change.id !== id || change.revision <= entry.revision) return;
       if (entry.dirty) void entry.flush().catch(() => undefined);
-      else void load();
+      else {
+        entry.stale = true;
+        void load();
+      }
     });
     return () => {
       alive = false;
@@ -122,7 +125,10 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           value={entry.type}
           onChange={(e) => {
             const type = e.currentTarget.value as EntryType;
-            void act(() => convertEntry(id, type));
+            void act(async () => {
+              await convertEntry(id, type);
+              setLoaded((now) => now && { ...now, entry: { ...now.entry, type } });
+            });
           }}
         >
           <option value="note">Note</option>

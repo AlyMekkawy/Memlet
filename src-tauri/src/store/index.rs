@@ -26,6 +26,15 @@ pub fn reindex(db: &Connection, id: &str, text: &str) -> Result<(), AppError> {
     reindex_row(db, id, text, row)
 }
 
+pub fn relabel(db: &Connection, id: &str) -> Result<(), AppError> {
+    let entry = entries::get(db, id)?;
+    db.execute(
+        "UPDATE entry_search SET title = ?2, type = ?3 WHERE entry_id = ?1",
+        (id, entry.title, entry.entry_type.as_str()),
+    )?;
+    Ok(())
+}
+
 pub fn reindex_row(
     db: &Connection,
     id: &str,

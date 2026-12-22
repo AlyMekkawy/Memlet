@@ -10,7 +10,7 @@ use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic};
 use crate::store::entries::{self, EntrySummary, EntryType, Reflection};
-use crate::store::index::reindex;
+use crate::store::index::{reindex, relabel};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../src/api/bindings/")]
@@ -46,6 +46,7 @@ pub struct SessionPatch {
 pub struct EntrySaved {
     #[ts(type = "number")]
     pub revision: u64,
+    pub changed: bool,
     pub conflict_copy: Option<String>,
 }
 
@@ -88,6 +89,17 @@ impl Session {
         Ok((stamp, text))
     }
 
+    fn text_if_present(&mut self, id: &str) -> Result<Option<String>, AppError> {
+        match self.read_entry(id) {
+            Ok((_, text)) => Ok(Some(text)),
+            Err(e) if e.code == ErrorCode::NotFound => {
+                self.files.stamps.remove(id);
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn create_entry(
         &mut self,
         entry_type: EntryType,
@@ -113,11 +125,14 @@ impl Session {
 
     pub fn convert_entry(&mut self, id: &str, entry_type: EntryType) -> Result<u64, AppError> {
         entries::get(&self.db, id)?;
-        let (_, text) = self.read_entry(id)?;
+        let text = self.text_if_present(id)?;
         let now = now()?;
         let tx = self.db.transaction()?;
         entries::set_type(&tx, id, entry_type, &now)?;
-        reindex(&tx, id, &text)?;
+        match text {
+            Some(text) => reindex(&tx, id, &text)?,
+            None => relabel(&tx, id)?,
+        }
         tx.commit()?;
         Ok(self.files.bump(id, false))
     }
@@ -166,22 +181,22 @@ impl Session {
         }
 
         let now = now()?;
-        let mut conflict_copy = None;
-        let text_changed = match &patch.text {
-            Some(text) => self.write_entry(id, text, base_revision, &now, &mut conflict_copy)?,
-            None => false,
-        };
+        if let Some(text) = &patch.text {
+            self.write_entry(id, text, base_revision, &now)?;
+        }
+        let text_changed = self.files.unfinished.contains_key(id);
         let edited = text_changed || title.is_some() || status.is_some() || details.is_some();
         if !edited && reflection.is_none() {
             return Ok(EntrySaved {
                 revision: self.files.revision(id),
-                conflict_copy,
+                changed: false,
+                conflict_copy: None,
             });
         }
 
         let text = match patch.text {
-            Some(text) => text,
-            None => self.read_entry(id)?.1,
+            Some(text) => Some(text),
+            None => self.text_if_present(id)?,
         };
         let tx = self.db.transaction()?;
         if edited {
@@ -199,28 +214,26 @@ impl Session {
         if let Some(reflection) = &reflection {
             entries::set_reflection(&tx, id, reflection, &now)?;
         }
-        reindex(&tx, id, &text)?;
+        match &text {
+            Some(text) => reindex(&tx, id, text)?,
+            None => relabel(&tx, id)?,
+        }
         tx.commit()?;
 
-        if text_changed {
-            let mut stamp = Stamp::of(&self.entry_file(id))?;
-            stamp.hash = Some(hash(text.as_bytes()));
-            self.files.stamps.insert(id.to_string(), stamp);
-        }
         Ok(EntrySaved {
             revision: self.files.bump(id, text_changed),
-            conflict_copy,
+            changed: true,
+            conflict_copy: self.files.unfinished.remove(id).flatten(),
         })
     }
 
     fn write_entry(
-        &self,
+        &mut self,
         id: &str,
         text: &str,
         base_revision: u64,
         now: &str,
-        conflict_copy: &mut Option<String>,
-    ) -> Result<bool, AppError> {
+    ) -> Result<(), AppError> {
         let file = self.entry_file(id);
         let on_disk = match fs::read(&file) {
             Ok(bytes) => Some(hash(&bytes)),
@@ -228,15 +241,27 @@ impl Session {
             Err(e) => return Err(e.into()),
         };
         let known = self.files.stamps.get(id).and_then(|stamp| stamp.hash);
-        if on_disk == Some(hash(text.as_bytes())) {
-            return Ok(on_disk != known);
+        let wanted = Some(hash(text.as_bytes()));
+        if on_disk == wanted && on_disk == known {
+            return Ok(());
         }
-        if on_disk.is_some() && (on_disk != known || base_revision < self.files.text_revision(id)) {
+        let mut conflict_copy = None;
+        if on_disk != wanted
+            && on_disk.is_some()
+            && (on_disk != known || base_revision < self.files.text_revision(id))
+        {
             let name = format!("{id}.conflict-{}.md", now.replace(':', "-"));
             fs::copy(&file, file.with_file_name(&name))?;
-            *conflict_copy = Some(name);
+            conflict_copy = Some(name);
         }
-        write_atomic(&file, text)?;
-        Ok(true)
+        if on_disk != wanted {
+            write_atomic(&file, text)?;
+        }
+        let kept = self.files.unfinished.entry(id.to_string()).or_default();
+        *kept = conflict_copy.or(kept.take());
+        let mut stamp = Stamp::of(&file)?;
+        stamp.hash = wanted;
+        self.files.stamps.insert(id.to_string(), stamp);
+        Ok(())
     }
 }

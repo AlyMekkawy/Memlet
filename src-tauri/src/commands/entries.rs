@@ -40,7 +40,7 @@ pub fn entry_save(
     base_revision: u64,
 ) -> Result<EntrySaved, AppError> {
     let saved = state.with_session(|s| s.save_entry(&id, patch, base_revision))?;
-    if saved.revision != base_revision {
+    if saved.changed {
         changed(&app, id, saved.revision);
     }
     Ok(saved)

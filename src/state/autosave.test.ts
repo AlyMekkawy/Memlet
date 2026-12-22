@@ -14,10 +14,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   save.mockImplementation(async (_id, _patch, base) => ({
     revision: base + 1,
+    changed: true,
     conflictCopy: null,
   }));
   buffer = new EntryBuffer("e1", hooks);
-  buffer.revision = 3;
+  buffer.loaded(3);
 });
 
 afterEach(() => {
@@ -50,12 +51,12 @@ test("a flush with nothing to save never makes the entry look busy", () => {
 });
 
 test("typing during a save is saved after it, on the new revision", async () => {
-  let finish: (r: { revision: number; conflictCopy: null }) => void = () => undefined;
+  let finish: (r: { revision: number; changed: boolean; conflictCopy: null }) => void = () => undefined;
   save.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   buffer.edit({ text: "one" });
   const flushed = flushAll();
   buffer.edit({ text: "two" });
-  finish({ revision: 4, conflictCopy: null });
+  finish({ revision: 4, changed: true, conflictCopy: null });
   await flushed;
   expect(save.mock.calls).toEqual([
     ["e1", { text: "one" }, 3],
@@ -75,11 +76,36 @@ test("a failed save keeps the text, says so, and the next flush retries with new
 });
 
 test("a save that lands on top of someone else's change asks for a reload", async () => {
-  save.mockResolvedValueOnce({ revision: 6, conflictCopy: "e1.conflict-x.md" });
+  save.mockResolvedValueOnce({ revision: 6, changed: true, conflictCopy: "e1.conflict-x.md" });
   buffer.edit({ text: "a" });
   await flushAll();
   expect(hooks.onConflict).toHaveBeenCalledWith("e1.conflict-x.md");
   expect(hooks.onStale).toHaveBeenCalledOnce();
+});
+
+test("a save without text never claims to have seen newer text", async () => {
+  save.mockResolvedValueOnce({ revision: 4, changed: false, conflictCopy: null });
+  buffer.edit({ title: "T" });
+  await flushAll();
+  expect(hooks.onStale).toHaveBeenCalledOnce();
+  buffer.edit({ text: "typed on the old text" });
+  await flushAll();
+  expect(save).toHaveBeenLastCalledWith("e1", { text: "typed on the old text" }, 3);
+});
+
+test("a needed reload is asked for again until it happens", async () => {
+  save.mockResolvedValueOnce({ revision: 6, changed: true, conflictCopy: null });
+  buffer.edit({ title: "T" });
+  await flushAll();
+  save.mockResolvedValueOnce({ revision: 7, changed: true, conflictCopy: null });
+  buffer.edit({ title: "Tx" });
+  await flushAll();
+  expect(hooks.onStale).toHaveBeenCalledTimes(2);
+  buffer.loaded(7);
+  save.mockResolvedValueOnce({ revision: 8, changed: true, conflictCopy: null });
+  buffer.edit({ title: "Txy" });
+  await flushAll();
+  expect(hooks.onStale).toHaveBeenCalledTimes(2);
 });
 
 test("the window closes only once everything is saved", async () => {

@@ -140,6 +140,7 @@ beforeEach(() => {
   m.saveEntry.mockReset();
   m.saveEntry.mockImplementation(async (id, patch) => ({
     revision: change(id, (full) => patched(full, patch)),
+    changed: true,
     conflictCopy: null,
   }));
   m.createEntry.mockReset();
@@ -310,6 +311,7 @@ test("a failed save keeps you on the page with the text and the reason, and the 
   expect((await editors())[0].state.doc.toString()).toBe("precious");
   m.saveEntry.mockImplementation(async (id, patch) => ({
     revision: change(id, (full) => patched(full, patch)),
+    changed: true,
     conflictCopy: null,
   }));
   await act(saveThenClose);
@@ -336,11 +338,37 @@ test("two editors on one entry end up with the same text", async () => {
   expect(store.get("A")?.text).toBe("from the right");
 });
 
+test("ENTRY-09 an outside edit that arrives during another change is shown, not overwritten", async () => {
+  add("A", "note", {}, "old");
+  await openEntry("A");
+  m.saveEntry.mockImplementationOnce(async (id) => ({
+    revision: store.get(id)?.revision ?? 0,
+    changed: false,
+    conflictCopy: null,
+  }));
+  const title = screen.getByLabelText("Title");
+  fireEvent.change(title, { target: { value: "Ax" } });
+  fireEvent.change(title, { target: { value: "A" } });
+  act(() => void change("A", (full) => ({ ...full, text: "from Notepad" })));
+  await act(flushAll);
+  const [view] = await editors();
+  await waitFor(() => expect(view.state.doc.toString()).toBe("from Notepad"));
+});
+
+test("ENTRY-03 the new type shows even while the text file is missing", async () => {
+  add("A", "note");
+  await openEntry("A");
+  m.getEntry.mockRejectedValue({ message: "This entry's text file is missing." });
+  fireEvent.change(screen.getByLabelText("Entry type"), { target: { value: "theory" } });
+  expect(await screen.findByLabelText("Status")).toBeTruthy();
+});
+
 test("a conflict names the file that was kept", async () => {
   add("A", "note");
   await openEntry("A");
   m.saveEntry.mockResolvedValueOnce({
     revision: 1,
+    changed: true,
     conflictCopy: "A.conflict-x.md",
   });
   typeText((await editors())[0], "mine");
