@@ -11,18 +11,14 @@ use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic, write_synced};
 use crate::store::entities::{self, EntitySummary};
 use crate::store::entries::{self, EntrySummary};
-use crate::store::index::{links, reindex_row, relink, search_rows};
+use crate::store::index::{links, reindex_row, relabel, relink, search_rows};
 
 const WRITE_AND_REPLACE: u32 = 0x4000_0000 | 0x0001_0000;
-
-type Changed = Vec<(String, u64)>;
 
 #[derive(Serialize, Deserialize)]
 pub struct Rename {
     #[serde(skip)]
     entry: String,
-    #[serde(skip)]
-    outside: Changed,
     entity: String,
     key: String,
     name: String,
@@ -31,7 +27,7 @@ pub struct Rename {
     files: Vec<(String, [u8; 32])>,
 }
 
-fn replace_links(text: &str, from: &str, to: &str) -> Option<String> {
+pub(super) fn replace_links(text: &str, from: &str, to: &str) -> Option<String> {
     let mut out = String::new();
     let mut kept = 0;
     for link in links(text) {
@@ -103,9 +99,13 @@ impl Session {
         ids.iter().map(|id| entries::get(&self.db, id)).collect()
     }
 
-    pub fn rename_key(&mut self, entry: &str, key: &str) -> Result<Changed, AppError> {
+    pub fn take_changed(&mut self) -> Vec<(String, u64)> {
+        std::mem::take(&mut self.changed)
+    }
+
+    pub fn rename_key(&mut self, entry: &str, key: &str) -> Result<(), AppError> {
         if entities::valid_key(key)? == self.entity(entry)?.key {
-            return Ok(Vec::new());
+            return Ok(());
         }
         let plan = self.prepare_key(entry, key)?;
         self.run(plan)
@@ -117,7 +117,6 @@ impl Session {
         entities::check_key(&self.db, &key, Some(&old.id))?;
         self.prepare(Rename {
             entry: entry.into(),
-            outside: Vec::new(),
             entity: old.id,
             key: key.clone(),
             name: old.name,
@@ -127,16 +126,11 @@ impl Session {
         })
     }
 
-    pub fn rename_entity(
-        &mut self,
-        entity: EntitySummary,
-        name: &str,
-    ) -> Result<Changed, AppError> {
+    pub fn rename_entity(&mut self, entity: EntitySummary, name: &str) -> Result<(), AppError> {
         let from = entity.name.trim().to_lowercase();
         let same = from == entity.key || from == name.to_lowercase();
         let plan = Rename {
             entry: entity.entry_id,
-            outside: Vec::new(),
             entity: entity.id,
             from: if same { String::new() } else { from },
             to: entity.key.clone(),
@@ -150,7 +144,8 @@ impl Session {
 
     fn prepare(&mut self, mut plan: Rename) -> Result<Rename, AppError> {
         self.finish_renames()?;
-        plan.outside = self.reconcile()?;
+        let outside = self.reconcile()?;
+        self.changed.extend(outside);
         let mut texts = Vec::new();
         for entry in self.linking(&plan.entity, &plan.from)? {
             let file = self.entry_file(&entry.id);
@@ -199,11 +194,15 @@ impl Session {
         {
             texts.push((plan.entry.clone(), text));
         }
+        let has_text = texts.iter().any(|(id, _)| *id == plan.entry);
+        let new_key = self.entity(&plan.entry)?.key != plan.key;
         let now = now()?;
         let tx = self.db.transaction()?;
         relink(&tx, &plan.entry, || {
-            entities::claim_key(&tx, &plan.key, Some(&plan.entity))?;
-            entities::set_key(&tx, &plan.entity, &plan.key)?;
+            if new_key {
+                entities::claim_key(&tx, &plan.key, Some(&plan.entity))?;
+                entities::set_key(&tx, &plan.entity, &plan.key)?;
+            }
             entries::set_title(&tx, &plan.entry, &plan.name)
         })?;
         entries::touch(&tx, &plan.entry, &now)?;
@@ -211,32 +210,32 @@ impl Session {
         for (id, text) in &texts {
             reindex_row(&tx, id, text, rows.get(id).copied())?;
         }
+        if !has_text {
+            relabel(&tx, &plan.entry)?;
+        }
         Ok(tx.commit()?)
     }
 
-    fn run(&mut self, mut plan: Rename) -> Result<Changed, AppError> {
+    fn run(&mut self, plan: Rename) -> Result<(), AppError> {
         let applied = self.apply(&plan);
         let finished = self.finish_renames();
         applied?;
         if finished.is_ok() {
             for (id, _) in &plan.files {
-                let (stamp, _) = self.read_entry(id)?;
-                self.files.stamps.insert(id.clone(), stamp);
+                if let Ok((stamp, _)) = self.read_entry(id) {
+                    self.files.stamps.insert(id.clone(), stamp);
+                }
             }
         }
-        let mut changed: Changed = plan
-            .files
-            .into_iter()
-            .map(|(id, _)| {
-                let revision = self.files.bump(&id, true);
-                (id, revision)
-            })
-            .collect();
+        for (id, _) in plan.files {
+            let revision = self.files.bump_rewritten(&id, &plan.from, &plan.to);
+            if id != plan.entry {
+                self.changed.push((id, revision));
+            }
+        }
         let revision = self.files.bump(&plan.entry, false);
-        changed.retain(|(id, _)| *id != plan.entry);
-        changed.push((plan.entry, revision));
-        plan.outside.append(&mut changed);
-        Ok(plan.outside)
+        self.changed.push((plan.entry, revision));
+        Ok(())
     }
 
     pub fn finish_renames(&self) -> Result<(), AppError> {

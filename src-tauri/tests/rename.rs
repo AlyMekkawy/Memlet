@@ -119,7 +119,8 @@ fn ref_05_changing_a_key_updates_every_link_and_nothing_else() {
     listed.sort();
     assert_eq!(listed, ["Harbor", "Ledger"]);
 
-    let changed = session.rename_key(&elara, " MOON ").unwrap();
+    session.rename_key(&elara, " MOON ").unwrap();
+    let changed = session.take_changed();
     let mut ids: Vec<&String> = changed.iter().map(|(id, _)| id).collect();
     ids.sort();
     let mut expected = [&one, &two, &elara];
@@ -156,7 +157,8 @@ fn ref_05_a_bad_or_taken_key_changes_nothing() {
         assert_eq!(session.key_users(&elara, new).err().unwrap().code, code);
         assert_eq!(session.rename_key(&elara, new).err().unwrap().code, code);
     }
-    assert!(session.rename_key(&elara, "ELARA").unwrap().is_empty());
+    session.rename_key(&elara, "ELARA").unwrap();
+    assert!(session.take_changed().is_empty());
     assert_eq!(snapshot(&campaign.path().join("entries")), files);
     assert_eq!(rows(&session), table);
     assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
@@ -202,7 +204,8 @@ fn ent_10_renaming_an_entity_turns_name_links_into_key_links() {
     let (mut session, elara, [one, two]) = setup(&campaign);
     let saved = session.save_entry(&elara, title("Queen Elara"), 1).unwrap();
     assert!(saved.changed);
-    let mut others: Vec<&String> = saved.others.iter().map(|(id, _)| id).collect();
+    let told = session.take_changed();
+    let mut others: Vec<&String> = told.iter().map(|(id, _)| id).collect();
     others.sort();
     let mut expected = [&one, &two];
     expected.sort();
@@ -248,6 +251,161 @@ fn ent_10_a_page_that_links_to_itself_is_reloaded_after_a_rename() {
     let saved = session.save_entry(&id, title("Queen"), base).unwrap();
     assert!(saved.revision > base + 1);
     assert_eq!(session.get_entry(&id).unwrap().text, "I am [[elara]]");
+}
+
+fn text(text: &str) -> EntryPatch {
+    EntryPatch {
+        text: Some(text.into()),
+        ..Default::default()
+    }
+}
+
+fn hold(path: &PathBuf) -> fs::File {
+    OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(path)
+        .unwrap()
+}
+
+#[test]
+fn ent_10_a_deleted_entity_can_be_renamed_after_its_key_was_taken() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, _) = setup(&campaign);
+    session.delete_entry(&elara).unwrap();
+    let new = session.create_entity("Elara", "elara", "other").unwrap();
+    session.save_entry(&elara, title("Old Elara"), 9).unwrap();
+    assert_eq!(session.get_entry(&elara).unwrap().entry.title, "Old Elara");
+    assert_eq!(key(&session, &new.entry.id), "elara");
+    let refused = session.restore_entry(&elara, None).err().unwrap();
+    assert_eq!(refused.code, ErrorCode::KeyTaken);
+    session.restore_entry(&elara, Some("elara 2")).unwrap();
+    assert_eq!(key(&session, &elara), "elara 2");
+}
+
+#[test]
+fn ent_10_text_typed_before_a_rename_came_back_gets_the_new_links() {
+    for by_key in [false, true] {
+        let campaign = Campaign::copy();
+        let mut session = open(&campaign.path()).unwrap();
+        let full = session
+            .create_entity("Elara Moon", "elara", "other")
+            .unwrap();
+        let id = full.entry.id;
+        let link = if by_key {
+            "[[elara]]"
+        } else {
+            "[[Elara Moon]]"
+        };
+        let base = session
+            .save_entry(&id, text(link), full.revision)
+            .unwrap()
+            .revision;
+        if by_key {
+            session.rename_key(&id, "moon").unwrap();
+            session.rename_key(&id, "sun").unwrap();
+        } else {
+            session.save_entry(&id, title("Queen"), base).unwrap();
+        }
+        let typed = format!("{link} typed");
+        let saved = session.save_entry(&id, text(&typed), base).unwrap();
+        assert_eq!(saved.conflict_copy, None);
+        let expected = if by_key {
+            "[[sun]] typed"
+        } else {
+            "[[elara]] typed"
+        };
+        assert_eq!(session.get_entry(&id).unwrap().text, expected);
+        assert_eq!(matched(&session, &id), 1);
+
+        session
+            .save_entry(&id, text("other window"), saved.revision)
+            .unwrap();
+        let late = session.save_entry(&id, text("late"), base).unwrap();
+        assert!(late.conflict_copy.is_some());
+    }
+}
+
+#[test]
+fn ent_10_a_name_and_text_saved_together_agree() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let full = session
+        .create_entity("Elara Moon", "elara", "other")
+        .unwrap();
+    let id = full.entry.id;
+    let base = session
+        .save_entry(&id, text("[[Elara Moon]]"), full.revision)
+        .unwrap()
+        .revision;
+    let patch = EntryPatch {
+        title: Some("Queen".into()),
+        ..text("[[Elara Moon]] now")
+    };
+    let saved = session.save_entry(&id, patch, base).unwrap();
+    assert_eq!(saved.conflict_copy, None);
+    assert_eq!(session.get_entry(&id).unwrap().text, "[[elara]] now");
+}
+
+#[test]
+fn ref_05_changes_found_before_a_refused_rename_are_still_told() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, [one, two]) = setup(&campaign);
+    fs::write(file(&campaign, &one), "from Notepad").unwrap();
+    let held = hold(&file(&campaign, &two));
+    let refused = session.rename_key(&elara, "moon").err().unwrap();
+    assert_eq!(refused.code, ErrorCode::RenameBlocked);
+    drop(held);
+    let told: Vec<String> = session
+        .take_changed()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(told, [one]);
+    assert!(session.take_changed().is_empty());
+}
+
+#[test]
+fn ent_10_a_save_that_fails_after_the_rename_still_tells_what_changed() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, [one, two]) = setup(&campaign);
+    let held = hold(&file(&campaign, &elara));
+    let patch = || EntryPatch {
+        title: Some("Queen".into()),
+        ..text("new text")
+    };
+    assert!(session.save_entry(&elara, patch(), 1).is_err());
+    drop(held);
+    let mut told: Vec<String> = session
+        .take_changed()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    told.sort();
+    let mut expected = vec![one, two, elara.clone()];
+    expected.sort();
+    assert_eq!(told, expected);
+    let saved = session.save_entry(&elara, patch(), 1).unwrap();
+    assert_eq!(saved.conflict_copy, None);
+    let full = session.get_entry(&elara).unwrap();
+    assert_eq!((&*full.entry.title, &*full.text), ("Queen", "new text"));
+}
+
+#[test]
+fn ent_10_renaming_with_a_missing_file_updates_search() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, _) = setup(&campaign);
+    fs::remove_file(file(&campaign, &elara)).unwrap();
+    session.save_entry(&elara, title("Queen"), 1).unwrap();
+    let found: String = session
+        .db
+        .query_row(
+            "SELECT title FROM entry_search WHERE entry_id = ?1",
+            [&elara],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(found, "Queen");
 }
 
 #[test]
@@ -385,7 +543,8 @@ fn ref_05_changing_a_key_used_by_two_hundred_entries_is_quick() {
         write(&mut session, &format!("Note {n}"), "[[elara]]");
     }
     let start = Instant::now();
-    assert_eq!(session.rename_key(&elara, "moon").unwrap().len(), 201);
+    session.rename_key(&elara, "moon").unwrap();
+    assert_eq!(session.take_changed().len(), 201);
     let took = start.elapsed();
     println!("200 entries: {took:?}");
     assert!(took < Duration::from_secs(5), "{took:?}");

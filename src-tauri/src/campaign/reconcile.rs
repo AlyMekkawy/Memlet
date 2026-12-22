@@ -57,11 +57,20 @@ impl Stamp {
     }
 }
 
+#[derive(Debug)]
+pub struct Rewrite {
+    pub before: u64,
+    pub after: u64,
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Debug, Default)]
 pub struct FileTable {
     pub stamps: HashMap<String, Stamp>,
     revisions: HashMap<String, u64>,
     text_revisions: HashMap<String, u64>,
+    rewrites: HashMap<String, Vec<Rewrite>>,
     pub unfinished: HashMap<String, Option<String>>,
     built: bool,
 }
@@ -80,8 +89,33 @@ impl FileTable {
         self.revisions.insert(id.to_string(), revision);
         if text_changed {
             self.text_revisions.insert(id.to_string(), revision);
+            self.rewrites.remove(id);
         }
         revision
+    }
+
+    pub fn bump_rewritten(&mut self, id: &str, from: &str, to: &str) -> u64 {
+        let before = self.text_revision(id);
+        let mut rewrites = self.rewrites.remove(id).unwrap_or_default();
+        let after = self.bump(id, true);
+        rewrites.push(Rewrite {
+            before,
+            after,
+            from: from.into(),
+            to: to.into(),
+        });
+        self.rewrites.insert(id.into(), rewrites);
+        after
+    }
+
+    pub fn rewrites_since(&self, id: &str, base: u64) -> &[Rewrite] {
+        let all = self.rewrites.get(id).map_or(&[][..], Vec::as_slice);
+        match all.first() {
+            Some(first) if base >= first.before => {
+                &all[all.partition_point(|rewrite| rewrite.after <= base)..]
+            }
+            _ => &[],
+        }
     }
 
     pub fn has_read(&self, id: &str) -> bool {

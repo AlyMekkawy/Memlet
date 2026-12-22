@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{CloseRequestApi, Emitter, Manager, State, Window};
+use tauri::{AppHandle, CloseRequestApi, Emitter, Manager, State, Window};
 use ts_rs::TS;
 
 use crate::campaign::{self, Session};
@@ -59,6 +59,18 @@ impl AppState {
             .as_mut()
             .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
         run(session)
+    }
+
+    pub fn changing<T>(
+        &self,
+        app: &AppHandle,
+        run: impl FnOnce(&mut Session) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let (result, changed) = self.with_session(|s| Ok((run(s), s.take_changed())))?;
+        for (id, revision) in changed {
+            super::entries::changed(app, id, revision);
+        }
+        result
     }
 
     pub fn has_campaign(&self) -> bool {

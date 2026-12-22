@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::reconcile::{Stamp, hash};
+use super::rename::replace_links;
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic};
@@ -60,8 +61,6 @@ pub struct EntrySaved {
     pub revision: u64,
     pub changed: bool,
     pub conflict_copy: Option<String>,
-    #[serde(skip)]
-    pub others: Vec<(String, u64)>,
 }
 
 impl Session {
@@ -300,19 +299,26 @@ impl Session {
             }
         };
 
-        let mut others = Vec::new();
+        let mut renamed = false;
         let mut title = title;
         if let Some(name) = title
             && let Some(entity) = entity
         {
-            others = self.rename_entity(entity, name)?;
+            self.rename_entity(entity, name)?;
+            renamed = true;
             title = None;
         }
-        let renamed = !others.is_empty();
-        others.retain(|(other, _)| other != id);
 
         let now = now()?;
-        if let Some(text) = &patch.text {
+        let mut base_revision = base_revision;
+        let typed = patch.text.map(|mut text| {
+            for rewrite in self.files.rewrites_since(id, base_revision) {
+                text = replace_links(&text, &rewrite.from, &rewrite.to).unwrap_or(text);
+                base_revision = rewrite.after;
+            }
+            text
+        });
+        if let Some(text) = &typed {
             self.write_entry(id, text, base_revision, &now)?;
         }
         let text_changed = self.files.unfinished.contains_key(id);
@@ -322,15 +328,15 @@ impl Session {
             || details.is_some()
             || facts.is_some();
         if !edited && reflection.is_none() {
+            self.changed.retain(|(other, _)| other != id);
             return Ok(EntrySaved {
                 revision: self.files.revision(id),
                 changed: renamed,
                 conflict_copy: None,
-                others,
             });
         }
 
-        let text = match patch.text {
+        let text = match typed {
             Some(text) => Some(text),
             None => self.text_if_present(id)?,
         };
@@ -358,12 +364,12 @@ impl Session {
             None => relabel(&tx, id)?,
         }
         tx.commit()?;
+        self.changed.retain(|(other, _)| other != id);
 
         Ok(EntrySaved {
             revision: self.files.bump(id, text_changed),
             changed: true,
             conflict_copy: self.files.unfinished.remove(id).flatten(),
-            others,
         })
     }
 

@@ -39,10 +39,7 @@ pub fn entry_save(
     patch: EntryPatch,
     base_revision: u64,
 ) -> Result<EntrySaved, AppError> {
-    let mut saved = state.with_session(|s| s.save_entry(&id, patch, base_revision))?;
-    for (other, revision) in saved.others.drain(..) {
-        changed(&app, other, revision);
-    }
+    let saved = state.changing(&app, |s| s.save_entry(&id, patch, base_revision))?;
     if saved.changed {
         changed(&app, id, saved.revision);
     }
