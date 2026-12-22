@@ -123,3 +123,40 @@ fn ref_01_references_follow_an_entity_page_that_is_renamed_deleted_or_restored()
     rename(&mut session, &twin, "elara sun");
     assert_eq!(linked(&session), [true, false, false, false]);
 }
+
+#[test]
+fn ref_01_ref_07_links_match_the_same_way_in_the_core_and_in_the_editor() {
+    let shared: serde_json::Value =
+        serde_json::from_str(include_str!("../../src/editor/links.cases.json")).unwrap();
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    for entity in shared["entities"].as_array().unwrap() {
+        let (name, key) = (&entity["name"], &entity["key"]);
+        let made = session
+            .create_entity(name.as_str().unwrap(), key.as_str().unwrap(), "other")
+            .unwrap();
+        if entity["deleted"] == true {
+            session.delete_entry(&made.entry.id).unwrap();
+        }
+    }
+    let note = session
+        .create_entry(EntryType::Note, "Note")
+        .unwrap()
+        .entry
+        .id;
+    let keys: std::collections::HashMap<String, String> = session
+        .list_entities()
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.id, e.key))
+        .collect();
+    for case in shared["cases"].as_array().unwrap() {
+        let text = case["text"].as_str().unwrap();
+        reindex(&session.db, &note, text).unwrap();
+        let found: Vec<serde_json::Value> = references(&session, &note)
+            .into_iter()
+            .map(|(_, raw, _, target)| serde_json::json!([raw, target.map(|id| &keys[&id])]))
+            .collect();
+        assert_eq!(serde_json::Value::from(found), case["links"], "{text}");
+    }
+}

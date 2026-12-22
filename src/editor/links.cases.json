@@ -1,0 +1,23 @@
+{
+  "entities": [
+    { "name": "Elara Moon", "key": "elara" },
+    { "name": "Harbor", "key": "docks" },
+    { "name": "Wharf", "key": "harbor" },
+    { "name": "Twin", "key": "twin a" },
+    { "name": "Twin", "key": "twin b" },
+    { "name": "Элара", "key": "элара" },
+    { "name": "Old Tom", "key": "tom", "deleted": true }
+  ],
+  "cases": [
+    { "text": "[[elara]]", "links": [["elara", "elara"]] },
+    { "text": "[[ ELARA ]] and [[elara moon]]", "links": [[" ELARA ", "elara"], ["elara moon", "elara"]] },
+    { "text": "key beats name: [[Harbor]] [[docks]]", "links": [["Harbor", "harbor"], ["docks", "docks"]] },
+    { "text": "[[Twin]] [[twin a]]", "links": [["Twin", null], ["twin a", "twin a"]] },
+    { "text": "[[ЭЛАРА]]", "links": [["ЭЛАРА", "элара"]] },
+    { "text": "[[tom]] [[Old Tom]] [[nobody]]", "links": [["tom", null], ["Old Tom", null], ["nobody", null]] },
+    { "text": "![[elara]] ! [[elara]]", "links": [["elara", "elara"]] },
+    { "text": "[[]] [[  ]] [[open [[elara]]", "links": [["elara", "elara"]] },
+    { "text": "[[[elara]]] [[a]b]] [[a\nb]]", "links": [["elara", "elara"]] },
+    { "text": "[[elara]]![[elara]][[elara]]", "links": [["elara", "elara"], ["elara", "elara"]] }
+  ]
+}

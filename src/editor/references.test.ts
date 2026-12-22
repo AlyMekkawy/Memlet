@@ -1,0 +1,131 @@
+import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import { EditorView } from "@codemirror/view";
+import { afterEach, expect, test, vi } from "vitest";
+import type { EntitySummary } from "../api/bindings/EntitySummary";
+import cases from "./links.cases.json";
+import { editorState, textOf } from "./markdown";
+import { findLinks, matcher, setEntities, type Target } from "./references";
+
+let view: EditorView;
+
+const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) };
+Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => rect;
+
+const entity = (name: string, key: string, deleted = false): EntitySummary => ({
+  id: key,
+  entryId: `p-${key}`,
+  name,
+  key,
+  typeKey: "other",
+  description: "",
+  deleted,
+});
+const elara = entity("Elara Moon", "elara");
+
+function open(text: string, entities: EntitySummary[] = [elara], onFollow: (target: Target) => void = () => undefined) {
+  view = new EditorView({ state: editorState(text, () => undefined, { entities, onFollow }), parent: document.body });
+  return view;
+}
+
+afterEach(() => view?.destroy());
+
+const shown = () => view.contentDOM.querySelector(".cm-line")?.textContent;
+const ref = (n = 0) => view.contentDOM.querySelectorAll<HTMLElement>(".at-ref")[n];
+const press = (el: HTMLElement, ctrlKey: boolean) =>
+  el.dispatchEvent(new MouseEvent("mousedown", { ctrlKey, bubbles: true, cancelable: true, button: 0 }));
+
+test("REF-01 REF-07 links match the same way in the editor and in the core", () => {
+  const match = matcher(cases.entities.map((e) => entity(e.name, e.key, e.deleted)));
+  for (const { text, links } of cases.cases) {
+    const found = findLinks(text).map(({ from, to }) => {
+      const raw = text.slice(from, to);
+      return [raw, match(raw).entity?.key ?? null];
+    });
+    expect(found, text).toEqual(links);
+  }
+});
+
+test("REF-07 a known link shows the entity's name until the cursor touches it", () => {
+  open("met [[ELARA]] today");
+  expect(shown()).toBe("met Elara Moon today");
+  expect(ref().className).toBe("at-ref");
+  view.focus();
+  view.dispatch({ selection: { anchor: 6 } });
+  expect(shown()).toBe("met [[ELARA]] today");
+  expect(textOf(view.state)).toBe("met [[ELARA]] today");
+});
+
+test("REF-07 unknown and shared names are marked and say what to do", () => {
+  open("[[Old Tom]] [[Twin]] ![[map.png]]", [entity("Twin", "a"), entity("Twin", "b")]);
+  expect(shown()).toBe("Old Tom Twin ![[map.png]]");
+  expect(ref(0).className).toBe("at-ref at-ref-new");
+  expect(ref(0).title).toBe("No entity has this name or key. Ctrl+click to create it.");
+  expect(ref(1).className).toBe("at-ref at-ref-new");
+  expect(ref(1).title).toBe("More than one entity has this name. Use a lookup key.");
+});
+
+test("REF-04 REF-07 links change when the entities do, and the cursor and undo stay", () => {
+  open("[[Tom]] x", []);
+  view.dispatch({ changes: { from: 9, insert: "y" }, selection: { anchor: 10 } });
+  view.dispatch({ effects: setEntities.of([entity("Tom", "tom")]) });
+  expect(ref().className).toBe("at-ref");
+  expect(view.state.selection.main.head).toBe(10);
+});
+
+test("REF-07 REF-08 Ctrl+click follows a link, a plain click doesn't", () => {
+  const follow = vi.fn();
+  open("[[elara]] [[ Old Tom ]] [[Twin]]", [elara, entity("Twin", "a"), entity("Twin", "b")], follow);
+  press(ref(0), false);
+  expect(follow).not.toHaveBeenCalled();
+  press(ref(0), true);
+  expect(follow).toHaveBeenLastCalledWith({ entryId: "p-elara" });
+  press(ref(1), true);
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  press(ref(2), true);
+  expect(follow).toHaveBeenCalledTimes(2);
+});
+
+async function suggest(text: string, entities: EntitySummary[]) {
+  const at = text.indexOf("|");
+  open(text.replace("|", ""), entities);
+  view.focus();
+  view.dispatch({ selection: { anchor: at } });
+  startCompletion(view);
+  await vi.waitFor(() => expect(completionStatus(view.state)).not.toBe("pending"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  return currentCompletions(view.state).map((c) => `${c.label} ${c.detail}`);
+}
+
+test("REF-06 [[ suggests by name or key, best first, without deleted ones", async () => {
+  const all = [entity("Queen Moon", "queen"), entity("Moon Gate", "gate"), elara, entity("Tom", "moonless")];
+  expect(await suggest("see [[moo|", [...all, entity("Moon", "gone", true)])).toEqual([
+    "Moon Gate gate",
+    "Tom moonless",
+    "Elara Moon elara",
+    "Queen Moon queen",
+  ]);
+  view.destroy();
+  const many = Array.from({ length: 20 }, (_, n) => entity(`E${n}`, `e${n}`));
+  expect(await suggest("[[|]]", many)).toHaveLength(8);
+  view.destroy();
+  expect(await suggest("[[zzz|", all)).toEqual([]);
+  view.destroy();
+  expect(await suggest("![[moo|", all)).toEqual([]);
+  view.destroy();
+  expect(await suggest("moo|", all)).toEqual([]);
+});
+
+test("REF-06 picking a suggestion writes the lookup key and closes the link once", async () => {
+  for (const [before, after] of [
+    ["[[El|", "[[elara]]|"],
+    ["[[El|]] x", "[[elara]]| x"],
+  ]) {
+    await suggest(before, [elara]);
+    expect(acceptCompletion(view)).toBe(true);
+    const { head } = view.state.selection.main;
+    const text = textOf(view.state);
+    expect(`${text.slice(0, head)}|${text.slice(head)}`).toBe(after);
+    view.destroy();
+  }
+});

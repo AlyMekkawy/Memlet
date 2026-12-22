@@ -7,10 +7,12 @@ import type { Reflection } from "../api/bindings/Reflection";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { messageOf } from "../api/campaign";
+import { createEntity } from "../api/entities";
 import { convertEntry, deleteEntry, getEntry, onEntryChanged, restoreEntry } from "../api/entries";
 import { codeOf, EntryBuffer } from "../state/autosave";
 import { type Entities, suggestKey } from "../state/entities";
 import Appearance, { appearanceStyle } from "./Appearance";
+import type { Target } from "../editor/references";
 import EntityFacts from "./EntityFacts";
 import { MoodPicker } from "./Mood";
 
@@ -27,10 +29,12 @@ type Props = {
   id: string;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  book?: Entities & { onOpen: (entry: EntrySummary) => void; onBack: () => void };
+  known: Entities;
+  onOpenEntity: (id: string) => void;
+  book?: { onOpen: (entry: EntrySummary) => void; onBack: () => void };
 };
 
-export default function EntryPage({ id, settings, onSettings, book }: Props) {
+export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, book }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -48,6 +52,7 @@ export default function EntryPage({ id, settings, onSettings, book }: Props) {
   const goodNumber = useRef<number | null>(null);
   const goodTitle = useRef("");
   const savedTitle = useRef("");
+  const creating = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -120,13 +125,27 @@ export default function EntryPage({ id, settings, onSettings, book }: Props) {
     edit({ entity: { typeKey: next.typeKey, description: next.description } });
   }
 
+  async function follow(target: Target) {
+    if ("entryId" in target) {
+      onOpenEntity(target.entryId);
+      return;
+    }
+    if (creating.current) return;
+    creating.current = true;
+    await act(async () => {
+      const made = await createEntity(target.create, target.create.toLowerCase(), "other");
+      onOpenEntity(made.entry.id);
+    });
+    creating.current = false;
+  }
+
   const restore = (key?: string) =>
     act(async () => {
       try {
         await restoreEntry(id, key);
         setNewKey(null);
       } catch (e) {
-        if (entity && codeOf(e) === "KEY_TAKEN") setNewKey(suggestKey(key ?? entity.key, book?.entities ?? []));
+        if (entity && codeOf(e) === "KEY_TAKEN") setNewKey(suggestKey(key ?? entity.key, known.entities));
         throw e;
       }
     });
@@ -262,7 +281,12 @@ export default function EntryPage({ id, settings, onSettings, book }: Props) {
       {notice && <Status text={notice} />}
       <div style={appearanceStyle(settings.editor)}>
         <Suspense fallback={null}>
-          <Editor loaded={loaded} onChange={(text) => edit({ text })} />
+          <Editor
+            loaded={loaded}
+            onChange={(text) => edit({ text })}
+            entities={known.entities}
+            onFollow={(target) => void follow(target)}
+          />
         </Suspense>
       </div>
       {!entity && entry.type === "session" && settings.reflections && (
@@ -339,7 +363,7 @@ export default function EntryPage({ id, settings, onSettings, book }: Props) {
       <section className="app-leaf at-leaf-left" aria-label="Entity" onBlur={flush}>
         <EntityFacts
           entity={{ ...entity, deleted: entry.deleted }}
-          types={book.types}
+          types={known.types}
           reflections={settings.reflections}
           onEdit={editFacts}
           onSave={async () => buffer.current?.flush()}

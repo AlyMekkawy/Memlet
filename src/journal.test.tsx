@@ -39,6 +39,12 @@ vi.mock("./api/entries", () => ({
   onReconcileFinished: () => () => undefined,
 }));
 
+vi.mock("./api/entities", () => ({
+  listEntities: vi.fn(async () => []),
+  listEntityTypes: vi.fn(async () => []),
+  onEntitiesChanged: () => () => undefined,
+}));
+
 const m = vi.mocked(api);
 const c = vi.mocked(campaignApi);
 
@@ -370,7 +376,15 @@ test("ENTRY-09 closing without saving is offered only after closing failed, unti
 
 test("two editors on one entry end up with the same text", async () => {
   add("A", "note", {}, "start");
-  const page = <EntryPage id="A" settings={settings} onSettings={() => undefined} />;
+  const page = (
+    <EntryPage
+      id="A"
+      settings={settings}
+      onSettings={() => undefined}
+      known={{ entities: [], types: [] }}
+      onOpenEntity={() => undefined}
+    />
+  );
   render(
     <>
       {page}

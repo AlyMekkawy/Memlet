@@ -110,6 +110,7 @@ export default function App() {
               settings={settings}
               onSettings={change}
               onOpen={openEntry}
+              onOpenEntity={openEntity}
             />
           ) : place.page === "Entities" ? (
             <Entities

@@ -66,7 +66,9 @@ export default function EntityFacts({ entity, types, reflections, onEdit, onSave
         ))}
       </ul>
       {mentions.length === 0 && !error && (
-        <p className="at-meta app-status">No entry links here yet. Type [[{entity.key}]] in one.</p>
+        <p className="at-meta app-status">
+          {entity.deleted ? "Links to a deleted entity are unknown." : `No entry links here yet. Type [[${entity.key}]] in one.`}
+        </p>
       )}
       {error && (
         <p className="at-meta app-status" role="alert">

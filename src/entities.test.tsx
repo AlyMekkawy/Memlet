@@ -428,3 +428,50 @@ test("ENT-05 restoring asks for a new key when the old one is taken", async () =
   await waitFor(() => expect(e.restoreEntry).toHaveBeenLastCalledWith("p-elara", "elara 2"));
   await waitFor(() => expect(screen.queryByLabelText("New lookup key")).toBeNull());
 });
+
+async function openText(text: string) {
+  page("n1", "Harbor notes", false, text);
+  await openTab("Journal");
+  fireEvent.click(await screen.findByRole("button", { name: /Harbor notes/ }));
+  await waitFor(() => expect(document.querySelector(".cm-content")).toBeTruthy());
+}
+
+const link = (name: string) =>
+  waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>(".at-ref")].find((el) => el.textContent === name);
+    expect(found).toBeTruthy();
+    return found as HTMLElement;
+  });
+
+test("REF-07 Ctrl+click on a link opens the entity on the Entities page", async () => {
+  entity("Elara Moon", "character", { key: "elara" });
+  await openText("met [[elara]]");
+  fireEvent.mouseDown(await link("Elara Moon"), { ctrlKey: true, button: 0 });
+  expect(await screen.findByRole("region", { name: "Entity" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Entities", current: "page" })).toBeTruthy();
+});
+
+test("REF-08 Ctrl+click on an unknown link creates it as Other and opens it", async () => {
+  await openText("met [[ Old Tom ]]");
+  const unknown = await link(" Old Tom ");
+  fireEvent.mouseDown(unknown, { ctrlKey: true, button: 0 });
+  fireEvent.mouseDown(unknown, { ctrlKey: true, button: 0 });
+  expect(await screen.findByDisplayValue("Old Tom")).toBeTruthy();
+  expect(m.createEntity).toHaveBeenCalledExactlyOnceWith("Old Tom", "old tom", "other");
+});
+
+test("REF-08 when an entity can't be created you stay on the page and see why", async () => {
+  await openText("[[Tom]]");
+  m.createEntity.mockRejectedValueOnce({ message: "The disk is full." });
+  fireEvent.mouseDown(await link("Tom"), { ctrlKey: true, button: 0 });
+  expect((await screen.findByRole("alert")).textContent).toBe("The disk is full.");
+  expect(screen.getByDisplayValue("Harbor notes")).toBeTruthy();
+});
+
+test("REF-04 an open entry's link comes alive when its entity appears", async () => {
+  await openText("[[tom]]");
+  expect((await link("tom")).className).toContain("at-ref-new");
+  const made = entity("Tom", "other");
+  tell(made.entryId);
+  expect((await link("Tom")).className).toBe("at-ref");
+});

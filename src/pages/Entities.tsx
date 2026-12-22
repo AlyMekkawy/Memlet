@@ -32,9 +32,9 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
         id={entryId}
         settings={settings}
         onSettings={onSettings}
+        known={{ entities, types }}
+        onOpenEntity={onOpen}
         book={{
-          entities,
-          types,
           onOpen: (entry) => (entry.isEntity ? onOpen(entry.id) : onOpenEntry(entry.id)),
           onBack: () => onOpen(null),
         }}

@@ -5,6 +5,7 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import NewEntry from "../components/NewEntry";
+import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
 
 const GROUPS: [EntryType, string][] = [
@@ -19,10 +20,12 @@ type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   onOpen: (id: string | null) => void;
+  onOpenEntity: (id: string) => void;
 };
 
-export default function Journal({ entryId, creating, settings, onSettings, onOpen }: Props) {
+export default function Journal({ entryId, creating, settings, onSettings, onOpen, onOpenEntity }: Props) {
   const { entries, error } = useEntries();
+  const known = useEntities();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [deleted, setDeleted] = useState(false);
@@ -122,7 +125,14 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
         {creating ? (
           <NewEntry onCreated={onOpen} onCancel={() => onOpen(entryId)} />
         ) : entryId ? (
-          <EntryPage key={entryId} id={entryId} settings={settings} onSettings={onSettings} />
+          <EntryPage
+            key={entryId}
+            id={entryId}
+            settings={settings}
+            onSettings={onSettings}
+            known={known}
+            onOpenEntity={onOpenEntity}
+          />
         ) : (
           <p className="at-meta app-status">Pick an entry on the left, or start a new one.</p>
         )}
