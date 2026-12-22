@@ -286,8 +286,8 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           </label>
         </div>
       )}
-      {conflict && <Status text={conflict} />}
-      {notice && <Status text={notice} />}
+      {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
+      {notice && <Status text={notice} onDismiss={() => setNotice("")} />}
       {known.error && <Status text={known.error} />}
       <div style={appearanceStyle(settings.editor)}>
         <Suspense fallback={null}>
@@ -402,8 +402,16 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   );
 }
 
-const Status = ({ text }: { text: string }) => (
-  <p className="at-meta app-status" role="alert">
-    {text}
+const Status = ({ text, onDismiss }: { text: string; onDismiss?: () => void }) => (
+  <p className="at-meta app-status">
+    <span role="alert">{text}</span>
+    {onDismiss && (
+      <>
+        {" "}
+        <button type="button" className="at-textlink" onClick={onDismiss}>
+          Dismiss
+        </button>
+      </>
+    )}
   </p>
 );

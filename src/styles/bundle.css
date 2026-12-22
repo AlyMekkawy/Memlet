@@ -17,6 +17,7 @@ button{cursor:pointer}
 .at-cover .at-iconbtn{color:var(--cover-text)}
 .at-iconbtn:hover{color:var(--oxblood)}
 .at-cover .at-iconbtn:hover{color:var(--cover-ink)}
+.at-cover .at-iconbtn:disabled{color:var(--cover-faint);cursor:default}
 .at-textlink{border:0;background:transparent;padding:0;color:var(--oxblood);font:700 13px var(--font-ui);text-decoration:underline;text-underline-offset:3px}
 
 /* Fields: a ruled line, never a box */

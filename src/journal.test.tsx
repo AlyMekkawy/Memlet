@@ -667,3 +667,14 @@ test("EDIT-06 appearance applies to the editor, is remembered and resets", async
   fireEvent.click(screen.getByRole("button", { name: "Reset Appearance" }));
   await waitFor(() => expect(style()).toBe(""));
 });
+
+test("NAV-09 a conflict message can be dismissed", async () => {
+  add("A", "note");
+  await openEntry("A");
+  m.saveEntry.mockResolvedValueOnce({ revision: 1, changed: true, conflictCopy: "A.conflict-1.md" });
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "B" } });
+  await flushAll();
+  await screen.findByText(/A\.conflict-1\.md/);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/A\.conflict-1\.md/)).toBeNull();
+});

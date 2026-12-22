@@ -1,10 +1,11 @@
 import { EditorView } from "@codemirror/view";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntityType } from "./api/bindings/EntityType";
 import type { EntryFull } from "./api/bindings/EntryFull";
+import type { ReconcileFinished } from "./api/bindings/ReconcileFinished";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import * as api from "./api/entities";
 import * as entriesApi from "./api/entries";
@@ -30,7 +31,7 @@ vi.mock("./api/entries", () => ({
   deleteEntry: vi.fn(),
   restoreEntry: vi.fn(),
   onEntryChanged: vi.fn(),
-  onReconcileFinished: () => () => undefined,
+  onReconcileFinished: vi.fn(),
 }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
@@ -56,6 +57,7 @@ let types: EntityType[];
 let mentions: EntrySummary[];
 let pages: Map<string, EntryFull>;
 let typesChanged: Set<() => void>;
+let reconciled: Set<(result: ReconcileFinished) => void>;
 let entryChanged: Set<(change: { id: string; revision: number }) => void>;
 
 const tell = (id: string) => {
@@ -110,6 +112,11 @@ beforeEach(() => {
   entities = [];
   pages = new Map();
   typesChanged = new Set();
+  reconciled = new Set();
+  e.onReconcileFinished.mockImplementation((run) => {
+    reconciled.add(run);
+    return () => void reconciled.delete(run);
+  });
   entryChanged = new Set();
   types = [
     { key: "character", name: "Character", builtIn: true },
@@ -582,6 +589,7 @@ test("ENT-08 an entity that was made a session opens as an entity from Home and 
     await screen.findByRole("button", { name: tab, current: "page" });
     fireEvent.click(await screen.findByRole("button", { name: /Elara/ }));
     expect(await screen.findByRole("region", { name: "Entity" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Entities", current: "page" })).toBeTruthy();
     cleanup();
   }
 });
@@ -596,4 +604,68 @@ test("REF-07 links stay unmarked until the entities are known, and a failure to 
   tell("p-elara");
   expect((await link("Elara Moon")).className).toBe("at-ref");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+const back = () => screen.getByRole<HTMLButtonElement>("button", { name: "Back" });
+const onPage = (name: string) => screen.findByRole("button", { name, current: "page" });
+
+test("NAV-05 Back and Alt+Left return to the page, entity and entry you came from", async () => {
+  entity("Elara", "character");
+  mentions = [page("s4", "Session 4", false).entry];
+  await openTab();
+  fireEvent.click(await screen.findByRole("button", { name: /Elara/ }));
+  fireEvent.click(await within(await screen.findByRole("region", { name: "Entity" })).findByRole("button", { name: /Session 4/ }));
+  await screen.findByDisplayValue("Session 4");
+  fireEvent.click(back());
+  expect(await screen.findByDisplayValue("Elara")).toBeTruthy();
+  fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
+  expect(await screen.findByRole("list", { name: "Entities" })).toBeTruthy();
+  fireEvent.click(back());
+  await onPage("Home");
+  expect(back().disabled).toBe(true);
+});
+
+test("NAV-05 going Back saves first, and stays when that fails", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  await screen.findByLabelText("Name");
+  e.saveEntry.mockRejectedValueOnce({ message: "The disk is full." });
+  fireEvent.change(screen.getByLabelText("Visual description"), { target: { value: "tall" } });
+  fireEvent.click(back());
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("disk is full"));
+  expect(screen.getByRole("region", { name: "Entity" })).toBeTruthy();
+  fireEvent.click(back());
+  expect(await screen.findByRole("list", { name: "Entities" })).toBeTruthy();
+  expect(pages.get("p-elara")?.entity?.description).toBe("tall");
+});
+
+test("NAV-07 the top of the window names the campaign and the page", async () => {
+  await openTab("Journal");
+  expect(screen.getByRole("banner").textContent).toContain("Strahd · Journal");
+});
+
+test("NAV-08 changing page clears the filters", async () => {
+  await openTab("Journal");
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "x" } });
+  fireEvent.change(screen.getByLabelText("Filter by type"), { target: { value: "theory" } });
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  await onPage("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Journal" }));
+  expect((await screen.findByLabelText<HTMLInputElement>("Filter by title")).value).toBe("");
+  expect(screen.getByLabelText<HTMLSelectElement>("Filter by type").value).toBe("");
+});
+
+test("NAV-09 a message stays until you dismiss it, and coming back to the window doesn't hide it", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  e.saveEntry.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "“Ledger” links here." });
+  fireEvent.change(name, { target: { value: "Queen" } });
+  fireEvent.blur(name);
+  const header = within(screen.getByRole("banner"));
+  expect((await header.findByRole("alert")).textContent).toContain("Ledger");
+  act(() => reconciled.forEach((run) => run({ changed: 0, missing: [], unlisted: [], error: null })));
+  expect(header.getByRole("alert").textContent).toContain("Ledger");
+  fireEvent.click(header.getByRole("button", { name: "Dismiss" }));
+  expect(header.queryByRole("alert")).toBeNull();
 });
