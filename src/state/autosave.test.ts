@@ -184,3 +184,13 @@ test("POP-03 the main window closes last, and stays when another window can't sa
   expect(close).toHaveBeenCalledOnce();
   stop();
 });
+
+test("POP-03 text typed while the other windows close is saved before the main one goes", async () => {
+  await saveThenClose(async () => buffer.edit({ text: "one more line" }));
+  expect(save).toHaveBeenCalledExactlyOnceWith("e1", { text: "one more line" }, 3);
+  expect(close).toHaveBeenCalledOnce();
+  save.mockRejectedValueOnce({ message: "no" });
+  await saveThenClose(async () => buffer.edit({ text: "and another" }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(api.closeRefused).toHaveBeenCalledOnce();
+});

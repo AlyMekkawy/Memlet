@@ -7,6 +7,7 @@ import EntryPage from "../components/EntryPage";
 import { onCloseFailed } from "../state/autosave";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
+import { DEFAULT_SETTINGS } from "../state/settings";
 
 export default function PopOut({ id }: { id: string }) {
   const known = useEntities();
@@ -21,7 +22,12 @@ export default function PopOut({ id }: { id: string }) {
 
   useEffect(() => onSettingsChanged(setSettings), []);
   useEffect(() => onCloseFailed(setStuck), []);
-  useEffect(() => run(getSettings().then(setSettings)), []);
+  useEffect(() => {
+    getSettings().then(setSettings, (e) => {
+      setNotice(messageOf(e));
+      setSettings((now) => now ?? DEFAULT_SETTINGS);
+    });
+  }, []);
   useEffect(() => {
     if (title) run(nameWindow(title));
   }, [title]);

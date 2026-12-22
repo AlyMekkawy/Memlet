@@ -128,20 +128,25 @@ export async function flushAll() {
   await Promise.all([...open].map((buffer) => buffer.flush()));
 }
 
-export async function saveThenClose(closeOthers?: () => Promise<unknown>) {
-  void closeHeard().catch(() => undefined);
+async function allSaved() {
   try {
     await flushAll();
+    return true;
   } catch {
     closeFailed(true);
     void closeRefused().catch(() => undefined);
-    return;
+    return false;
   }
+}
+
+export async function saveThenClose(closeOthers?: () => Promise<unknown>) {
+  void closeHeard().catch(() => undefined);
+  if (!(await allSaved())) return;
   try {
     await closeOthers?.();
   } catch (e) {
     closeFailed(true, messageOf(e));
     return;
   }
-  await closeWindow();
+  if (await allSaved()) await closeWindow();
 }

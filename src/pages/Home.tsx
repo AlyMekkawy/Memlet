@@ -6,6 +6,7 @@ import { closeCampaign, messageOf, revealCampaignFolder } from "../api/campaign"
 import { closePopouts } from "../api/entries";
 import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
+import { flushAll } from "../state/autosave";
 import { byPlayDate, useEntries } from "../state/entries";
 
 const MAX_SESSIONS = 6;
@@ -36,6 +37,7 @@ export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
 
   async function closeAll() {
     await closePopouts();
+    await flushAll();
     await closeCampaign();
     onClosed();
   }

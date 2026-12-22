@@ -377,7 +377,7 @@ test("ENTRY-09 closing without saving is offered only after closing failed, unti
   await act(saveThenClose);
   expect(m.closeWindow).not.toHaveBeenCalled();
   fireEvent.click(offer() as HTMLElement);
-  expect(m.closeWindow).toHaveBeenCalledOnce();
+  await waitFor(() => expect(m.closeWindow).toHaveBeenCalledOnce());
 });
 
 test("two editors on one entry end up with the same text", async () => {

@@ -4,7 +4,7 @@ import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, onSettingsChanged, updateSettings } from "./api/campaign";
-import { closeWindow, onReconcileFinished, onShowEntry } from "./api/entries";
+import { closePopouts, closeWindow, onReconcileFinished, onShowEntry } from "./api/entries";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
@@ -14,16 +14,8 @@ import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
 import { ALONE, back, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
+import { DEFAULT_SETTINGS } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
-
-const DEFAULTS: Settings = {
-  recent: [],
-  defaultFolder: null,
-  reflections: true,
-  collapsedGroups: [],
-  editor: { text: null, background: null, accent: null, font: null, size: null },
-  shortcuts: {},
-};
 
 export default function App() {
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
@@ -32,6 +24,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [fileNotice, setFileNotice] = useState("");
   const [stuck, setStuck] = useState(false);
+  const [warned, setWarned] = useState(false);
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
@@ -44,6 +37,7 @@ export default function App() {
     () =>
       onCloseFailed((failed, reason) => {
         setStuck(failed);
+        setWarned(false);
         if (reason) setNotice(reason);
       }),
     [],
@@ -71,12 +65,22 @@ export default function App() {
     let problem = "";
     const read = await getSettings().catch((e) => {
       problem = messageOf(e);
-      return DEFAULTS;
+      return DEFAULT_SETTINGS;
     });
     setSettings(read);
     setTrail(START);
     setNotice(problem);
     setCampaign(info);
+  }
+
+  async function closeAnyway() {
+    try {
+      if (!warned) await closePopouts();
+      await closeWindow();
+    } catch (e) {
+      setWarned(true);
+      setNotice(`${messageOf(e)} Press Close Without Saving again to close everything and lose that text.`);
+    }
   }
 
   async function move(step: (trail: typeof START) => typeof START) {
@@ -158,7 +162,7 @@ export default function App() {
           <button
             type="button"
             className="at-btn"
-            onClick={() => void closeWindow().catch((e) => setNotice(messageOf(e)))}
+            onClick={() => void closeAnyway()}
           >
             Close Without Saving
           </button>

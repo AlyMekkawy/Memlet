@@ -8,7 +8,7 @@ import type { EntryFull } from "./api/bindings/EntryFull";
 import * as entitiesApi from "./api/entities";
 import * as api from "./api/entries";
 import PopOut from "./pages/PopOut";
-import { flushAll, saveThenClose } from "./state/autosave";
+import { EntryBuffer, flushAll, saveThenClose } from "./state/autosave";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -200,4 +200,45 @@ test("POP-03 an entry sent from another window opens in the main one", async () 
   act(() => show((pages.get("p1") as EntryFull).entry));
   await screen.findByRole("button", { name: "Entities", current: "page" });
   await editor("healer");
+});
+
+test("POP-03 Close Without Saving lets other windows save first, and asks again if one can't", async () => {
+  await openJournal();
+  fireEvent.click(await screen.findByRole("button", { name: /Old Map/ }));
+  type(await editor("torn"), "New. ");
+  m.saveEntry.mockRejectedValueOnce({ message: "The file is locked." });
+  await act(() => saveThenClose(api.closePopouts));
+  m.closePopouts.mockRejectedValueOnce({ message: "An entry in its own window couldn't be saved." });
+  const anyway = () => screen.getByRole("button", { name: "Close Without Saving" });
+  fireEvent.click(anyway());
+  expect(await screen.findByText(/An entry in its own window couldn't be saved\..*again/)).toBeTruthy();
+  expect(m.closeWindow).not.toHaveBeenCalled();
+  fireEvent.click(anyway());
+  await waitFor(() => expect(m.closeWindow).toHaveBeenCalledOnce());
+  expect(m.closePopouts).toHaveBeenCalledOnce();
+});
+
+test("POP-03 text typed while a campaign's windows close is saved before the campaign closes", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
+  const buffer = new EntryBuffer("n1", { onStatus() {}, onConflict() {}, onStale() {}, onBlocked() {}, onSaved() {} });
+  m.closePopouts.mockImplementationOnce(async () => {
+    buffer.edit({ text: "Late." });
+    return null;
+  });
+  vi.mocked(campaignApi.closeCampaign).mockImplementationOnce(async () => {
+    expect(pages.get("n1")?.text).toBe("Late.");
+    return null;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Close Campaign" }));
+  await waitFor(() => expect(campaignApi.closeCampaign).toHaveBeenCalledOnce());
+  expect(pages.get("n1")?.text).toBe("Late.");
+  buffer.close();
+});
+
+test("POP-04 the entry still opens when the settings can't be read", async () => {
+  vi.mocked(campaignApi.getSettings).mockRejectedValueOnce({ message: "The settings file is locked." });
+  render(<PopOut id="n1" />);
+  await editor("torn");
+  expect(screen.getByText("The settings file is locked.")).toBeTruthy();
 });
