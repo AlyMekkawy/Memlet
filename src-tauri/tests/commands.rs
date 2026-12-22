@@ -1,7 +1,9 @@
 mod common;
 
+use std::time::{Duration, Instant};
+
 use common::Campaign;
-use memlet_lib::commands::campaign::AppState;
+use memlet_lib::commands::campaign::{AppState, CloseGate};
 use memlet_lib::error::ErrorCode;
 
 fn state(campaign: &Campaign) -> AppState {
@@ -112,4 +114,26 @@ fn camp_10_a_recents_save_failure_still_opens_the_campaign_and_says_so() {
             .code,
         ErrorCode::AlreadyOpen
     );
+}
+
+#[test]
+fn entry_10_a_page_that_never_answers_can_be_closed_with_a_second_press() {
+    let start = Instant::now();
+    let after = |ms| start + Duration::from_millis(ms);
+    let mut gate = CloseGate::default();
+    assert!(!gate.press(start));
+    assert!(!gate.press(after(1999)));
+    assert!(gate.press(after(2000)));
+}
+
+#[test]
+fn entry_10_a_page_that_answered_is_never_cut_off() {
+    let start = Instant::now();
+    let after = |ms| start + Duration::from_millis(ms);
+    let mut gate = CloseGate::default();
+    assert!(!gate.press(start));
+    gate.heard();
+    assert!(!gate.press(after(60_000)));
+    gate.heard();
+    assert!(!gate.press(after(120_000)));
 }

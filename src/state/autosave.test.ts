@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api/entries";
 import { EntryBuffer, flushAll, SAVE_DELAY, saveThenClose } from "./autosave";
 
-vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn() }));
+vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), closeHeard: vi.fn() }));
 
 const save = vi.mocked(api.saveEntry);
 const close = vi.mocked(api.closeWindow);
@@ -17,6 +17,7 @@ beforeEach(() => {
     changed: true,
     conflictCopy: null,
   }));
+  vi.mocked(api.closeHeard).mockResolvedValue(null);
   buffer = new EntryBuffer("e1", hooks);
   buffer.loaded(3);
 });
@@ -116,4 +117,13 @@ test("the window closes only once everything is saved", async () => {
   await saveThenClose();
   expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
   expect(close).toHaveBeenCalledOnce();
+});
+
+test("ENTRY-10 the page says it heard the close before the save finishes", async () => {
+  save.mockImplementationOnce(() => new Promise(() => undefined));
+  buffer.edit({ text: "a" });
+  void saveThenClose();
+  expect(api.closeHeard).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  expect(close).not.toHaveBeenCalled();
 });

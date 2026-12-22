@@ -1,6 +1,6 @@
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import { messageOf } from "../api/campaign";
-import { closeWindow, saveEntry } from "../api/entries";
+import { closeHeard, closeWindow, saveEntry } from "../api/entries";
 
 export const SAVE_DELAY = 600;
 
@@ -96,6 +96,7 @@ export async function flushAll() {
 }
 
 export async function saveThenClose() {
+  void closeHeard().catch(() => undefined);
   try {
     await flushAll();
   } catch {

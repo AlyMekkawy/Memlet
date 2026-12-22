@@ -34,6 +34,7 @@ vi.mock("./api/entries", () => ({
   deleteEntry: vi.fn(),
   restoreEntry: vi.fn(),
   closeWindow: vi.fn(async () => null),
+  closeHeard: vi.fn(async () => null),
   onEntryChanged: vi.fn(),
   onReconcileFinished: () => () => undefined,
 }));

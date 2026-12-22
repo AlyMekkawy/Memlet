@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{CloseRequestApi, Emitter, Manager, State, Window};
@@ -9,9 +10,27 @@ use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::settings::{EditorAppearance, RecentCampaign, Settings};
 
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
+
+#[derive(Default)]
+pub struct CloseGate {
+    unheard: Option<Instant>,
+}
+
+impl CloseGate {
+    pub fn press(&mut self, now: Instant) -> bool {
+        now.duration_since(*self.unheard.get_or_insert(now)) >= CLOSE_WAIT
+    }
+
+    pub fn heard(&mut self) {
+        self.unheard = None;
+    }
+}
+
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
     pub settings_file: PathBuf,
+    closing: Mutex<CloseGate>,
 }
 
 impl AppState {
@@ -19,11 +38,16 @@ impl AppState {
         AppState {
             session: Mutex::new(None),
             settings_file,
+            closing: Mutex::default(),
         }
     }
 
     fn session(&self) -> MutexGuard<'_, Option<Session>> {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn closing(&self) -> MutexGuard<'_, CloseGate> {
+        self.closing.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn with_session<T>(
@@ -35,6 +59,10 @@ impl AppState {
             .as_mut()
             .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
         run(session)
+    }
+
+    pub fn has_campaign(&self) -> bool {
+        self.session().is_some()
     }
 
     pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
@@ -186,6 +214,11 @@ pub fn settings_set(state: State<AppState>, patch: SettingsPatch) -> Result<Sett
 }
 
 #[tauri::command]
+pub fn close_heard(state: State<AppState>) {
+    state.closing().heard();
+}
+
+#[tauri::command]
 pub fn close_ack(window: Window) -> Result<(), AppError> {
     window.destroy().map_err(|e| AppError {
         detail: Some(e.to_string()),
@@ -194,10 +227,13 @@ pub fn close_ack(window: Window) -> Result<(), AppError> {
 }
 
 pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {
-    let open = window
-        .try_state::<AppState>()
-        .is_some_and(|state| state.session().is_some());
-    if open && window.emit("close-requested", ()).is_ok() {
+    let Some(state) = window.try_state::<AppState>() else {
+        return;
+    };
+    if state.has_campaign()
+        && !state.closing().press(Instant::now())
+        && window.emit("close-requested", ()).is_ok()
+    {
         api.prevent_close();
     }
 }

@@ -17,6 +17,7 @@ export const saveEntry = (id: string, patch: EntryPatch, baseRevision: number) =
 export const convertEntry = (id: string, entryType: EntryType) => invoke<null>("entry_convert", { id, entryType });
 export const deleteEntry = (id: string) => invoke<null>("entry_delete", { id });
 export const restoreEntry = (id: string) => invoke<null>("entry_restore", { id });
+export const closeHeard = () => invoke<null>("close_heard");
 export const closeWindow = () => invoke<null>("close_ack");
 
 function on<T>(event: string, run: (payload: T) => void): () => void {
