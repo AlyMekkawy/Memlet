@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
@@ -49,7 +49,7 @@ export default function App() {
     [],
   );
   useEffect(() => onRenameRefused(setNotice), []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!ready || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
       const combo = comboOf(e);

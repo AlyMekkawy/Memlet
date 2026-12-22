@@ -1,4 +1,4 @@
-import { type DragEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, useLayoutEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
@@ -32,7 +32,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
   const [over, setOver] = useState<Side | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || root.current?.querySelector(".cm-tooltip-autocomplete")) return;
       e.preventDefault();
