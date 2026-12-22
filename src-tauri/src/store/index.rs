@@ -1,0 +1,116 @@
+use rusqlite::{Connection, OptionalExtension};
+
+use super::entries;
+use crate::error::AppError;
+
+type Reference = (String, String, Option<String>);
+
+pub fn reindex(db: &Connection, id: &str, text: &str) -> Result<(), AppError> {
+    let entry = entries::get(db, id)?;
+    let body = body(db, id, text)?;
+    let row = (entry.title, body, entry.entry_type.as_str().to_string());
+    let old = db
+        .query_row(
+            "SELECT rowid, title, body, type FROM entry_search WHERE entry_id = ?1",
+            [id],
+            |r| Ok((r.get::<_, i64>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))),
+        )
+        .optional()?;
+    if old.as_ref().map(|(_, old)| old) != Some(&row) {
+        if let Some((rowid, _)) = old {
+            db.execute("DELETE FROM entry_search WHERE rowid = ?1", [rowid])?;
+        }
+        db.execute(
+            "INSERT INTO entry_search (entry_id, title, body, type) VALUES (?1, ?2, ?3, ?4)",
+            (id, &row.0, &row.1, &row.2),
+        )?;
+    }
+
+    let found = references(db, text)?;
+    let mut query = db.prepare(
+        "SELECT raw, normalized_key, target_entity_id FROM entry_references
+         WHERE source_entry_id = ?1 ORDER BY position",
+    )?;
+    let known: Vec<Reference> = query
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    if known != found {
+        db.execute(
+            "DELETE FROM entry_references WHERE source_entry_id = ?1",
+            [id],
+        )?;
+        for (position, (raw, key, target)) in found.iter().enumerate() {
+            db.execute(
+                "INSERT INTO entry_references
+                 (source_entry_id, position, raw, normalized_key, target_entity_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                (id, position as i64, raw, key, target),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
+    let mut body = text.replace(['#', '*', '_', '`', '~', '=', '>', '[', ']'], " ");
+    let entity = db
+        .query_row(
+            "SELECT display_name, lookup_key, visual_description FROM entities WHERE entry_id = ?1",
+            [id],
+            |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?]),
+        )
+        .optional()?;
+    let reflection = entries::reflection(db, id)?;
+    let extras: [String; 3] = [reflection.standout, reflection.next_time, reflection.notes];
+    for extra in entity.into_iter().flatten().chain(extras) {
+        if !extra.is_empty() {
+            body.push('\n');
+            body.push_str(&extra);
+        }
+    }
+    Ok(body)
+}
+
+fn references(db: &Connection, text: &str) -> Result<Vec<Reference>, AppError> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        let embed = rest[..start].ends_with('!');
+        let inner = &rest[start + 2..];
+        let end = inner.find(['[', ']', '\n']).unwrap_or(inner.len());
+        if !embed && inner[end..].starts_with("]]") && !inner[..end].trim().is_empty() {
+            let raw = &inner[..end];
+            let key = raw.trim().to_lowercase();
+            let target = resolve(db, &key)?;
+            found.push((raw.to_string(), key, target));
+            rest = &inner[end + 2..];
+        } else {
+            rest = &rest[start + 1..];
+        }
+    }
+    Ok(found)
+}
+
+fn resolve(db: &Connection, key: &str) -> Result<Option<String>, AppError> {
+    let by_key = db
+        .query_row(
+            "SELECT id FROM entities WHERE deleted = 0 AND lookup_key = ?1",
+            [key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if by_key.is_some() {
+        return Ok(by_key);
+    }
+    let mut query = db.prepare("SELECT id, display_name FROM entities WHERE deleted = 0")?;
+    let named: Vec<(String, String)> = query
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut matches = named
+        .into_iter()
+        .filter(|(_, name)| name.trim().to_lowercase() == key);
+    Ok(match (matches.next(), matches.next()) {
+        (Some((id, _)), None) => Some(id),
+        _ => None,
+    })
+}

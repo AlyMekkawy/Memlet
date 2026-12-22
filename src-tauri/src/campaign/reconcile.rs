@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
+use std::path::Path;
 use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
@@ -11,14 +12,55 @@ use crate::error::AppError;
 pub struct Stamp {
     modified: SystemTime,
     size: u64,
-    hash: Option<[u8; 32]>,
+    pub hash: Option<[u8; 32]>,
+}
+
+pub fn hash(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+impl Stamp {
+    pub fn of(file: &Path) -> std::io::Result<Stamp> {
+        let meta = fs::metadata(file)?;
+        Ok(Stamp {
+            modified: meta.modified()?,
+            size: meta.len(),
+            hash: None,
+        })
+    }
+
+    fn same_file(&self, other: &Stamp) -> bool {
+        self.modified == other.modified && self.size == other.size
+    }
 }
 
 #[derive(Debug, Default)]
 pub struct FileTable {
-    stamps: HashMap<String, Stamp>,
+    pub stamps: HashMap<String, Stamp>,
     revisions: HashMap<String, u64>,
+    text_revisions: HashMap<String, u64>,
     built: bool,
+}
+
+impl FileTable {
+    pub fn revision(&self, id: &str) -> u64 {
+        self.revisions.get(id).copied().unwrap_or(0)
+    }
+
+    pub fn bump(&mut self, id: &str, text_changed: bool) -> u64 {
+        let revision = self.revision(id) + 1;
+        self.revisions.insert(id.to_string(), revision);
+        if text_changed {
+            self.text_revisions.insert(id.to_string(), revision);
+        }
+        revision
+    }
+
+    pub fn edited_outside(&self, id: &str, now: &Stamp) -> bool {
+        self.stamps
+            .get(id)
+            .is_some_and(|known| !known.same_file(now) && known.hash != now.hash)
+    }
 }
 
 impl Session {
@@ -47,7 +89,7 @@ impl Session {
                 },
                 Some(old) if old.modified == modified && old.size == size => old.clone(),
                 _ => {
-                    let hash: [u8; 32] = Sha256::digest(fs::read(item.path())?).into();
+                    let hash = hash(&fs::read(item.path())?);
                     let differs = old.is_none_or(|old| old.hash != Some(hash));
                     if differs && listed.contains(id) {
                         touched.push(id.to_string());
@@ -69,9 +111,8 @@ impl Session {
         Ok(touched
             .into_iter()
             .map(|id| {
-                let revision = self.files.revisions.entry(id.clone()).or_insert(0);
-                *revision += 1;
-                (id, *revision)
+                let revision = self.files.bump(&id, true);
+                (id, revision)
             })
             .collect())
     }

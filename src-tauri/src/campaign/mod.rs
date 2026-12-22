@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 
 mod reconcile;
+pub mod save;
 
 use reconcile::FileTable;
 
@@ -71,14 +72,7 @@ pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
     }
     fs::create_dir(&folder)?;
     let made = (|| {
-        let created_at = time::OffsetDateTime::now_utc()
-            .format(time::macros::format_description!(
-                "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
-            ))
-            .map_err(|e| AppError {
-                detail: Some(e.to_string()),
-                ..AppError::new(ErrorCode::Io, "The creation time could not be recorded.")
-            })?;
+        let created_at = now()?;
         drop(store::create(
             &folder,
             &uuid::Uuid::new_v4().to_string(),
@@ -91,6 +85,20 @@ pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
         let _ = fs::remove_dir_all(&folder);
     }
     made
+}
+
+fn now() -> Result<String, AppError> {
+    timestamp(time::OffsetDateTime::now_utc())
+}
+
+fn timestamp(at: time::OffsetDateTime) -> Result<String, AppError> {
+    at.format(time::macros::format_description!(
+        "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z"
+    ))
+    .map_err(|e| AppError {
+        detail: Some(e.to_string()),
+        ..AppError::new(ErrorCode::Io, "The time could not be recorded.")
+    })
 }
 
 pub fn folder_name(name: &str) -> String {

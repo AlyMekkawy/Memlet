@@ -26,6 +26,17 @@ impl AppState {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub fn with_session<T>(
+        &self,
+        run: impl FnOnce(&mut Session) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let mut guard = self.session();
+        let session = guard
+            .as_mut()
+            .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+        run(session)
+    }
+
     pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
         let target = std::fs::canonicalize(path).ok();
         let mut held = self.session();
@@ -107,6 +118,7 @@ pub struct SettingsPatch {
 #[ts(export, export_to = "../../src/api/bindings/")]
 pub struct EntryChanged {
     pub id: String,
+    #[ts(type = "number")]
     pub revision: u64,
 }
 
@@ -150,11 +162,7 @@ pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, Ap
 
 #[tauri::command]
 pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
-    let path = state
-        .session()
-        .as_ref()
-        .map(|s| s.path.clone())
-        .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+    let path = state.with_session(|s| Ok(s.path.clone()))?;
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
         detail: Some(e.to_string()),
         ..AppError::new(ErrorCode::Io, "The campaign folder could not be shown.")
