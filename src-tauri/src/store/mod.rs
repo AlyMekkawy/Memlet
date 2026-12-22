@@ -1,3 +1,5 @@
+pub mod entries;
+pub mod index;
 pub mod schema;
 
 use std::path::Path;

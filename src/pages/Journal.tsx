@@ -1,0 +1,128 @@
+import { useState } from "react";
+import type { EntryType } from "../api/bindings/EntryType";
+import type { Settings } from "../api/bindings/Settings";
+import type { SettingsPatch } from "../api/bindings/SettingsPatch";
+import EntryPage from "../components/EntryPage";
+import EntryRow from "../components/EntryRow";
+import NewEntry from "../components/NewEntry";
+import { useEntries } from "../state/entries";
+
+const GROUPS: [EntryType, string][] = [
+  ["session", "Sessions"],
+  ["theory", "Theories"],
+  ["note", "Notes"],
+];
+
+type Props = {
+  entryId: string | null;
+  creating: boolean;
+  settings: Settings;
+  onSettings: (patch: SettingsPatch) => void;
+  onOpen: (id: string | null) => void;
+};
+
+export default function Journal({ entryId, creating, settings, onSettings, onOpen }: Props) {
+  const { entries, error } = useEntries();
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const [deleted, setDeleted] = useState(false);
+
+  const wanted = query.trim().toLowerCase();
+  const shown = entries.filter(
+    (e) => (deleted || !e.deleted) && (type === "" || e.type === type) && e.title.toLowerCase().includes(wanted),
+  );
+  const collapsed = settings.collapsedGroups;
+  const toggle = (group: string) =>
+    onSettings({
+      collapsedGroups: collapsed.includes(group) ? collapsed.filter((g) => g !== group) : [...collapsed, group],
+    });
+
+  return (
+    <>
+      <section className="app-leaf at-leaf-left" aria-label="Entries">
+        <h2 className="app-page-title app-list-title">Journal</h2>
+        <div className="at-orn">
+          <i />
+        </div>
+        <div className="app-actions">
+          <input
+            type="search"
+            className="at-field at-grow"
+            aria-label="Filter by title"
+            name="filter"
+            placeholder="Filter by title…"
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+          <select
+            className="at-select"
+            aria-label="Filter by type"
+            value={type}
+            onChange={(e) => setType(e.currentTarget.value)}
+          >
+            <option value="">All Types</option>
+            {GROUPS.map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="at-check-label">
+          <input
+            type="checkbox"
+            className="at-check"
+            checked={deleted}
+            onChange={(e) => setDeleted(e.currentTarget.checked)}
+          />
+          Include deleted entries
+        </label>
+        {error && (
+          <p className="at-meta app-status" role="alert">
+            {error}
+          </p>
+        )}
+        {GROUPS.map(([key, name]) => {
+          const group = shown.filter((e) => e.type === key);
+          if (group.length === 0) return null;
+          const open = !collapsed.includes(key);
+          return (
+            <section key={key}>
+              <button type="button" className="at-sechead" aria-expanded={open} onClick={() => toggle(key)}>
+                <span className={open ? "md-fold" : "md-fold md-folded"} aria-hidden="true">
+                  <svg viewBox="0 0 16 16">
+                    <path d="m4 6 4 4 4-4" />
+                  </svg>
+                </span>
+                {name} <span className="at-count">{group.length}</span>
+              </button>
+              {open && (
+                <ul className="app-list">
+                  {group.map((e) => (
+                    <EntryRow
+                      key={e.id}
+                      entry={e}
+                      current={!creating && e.id === entryId}
+                      reflections={settings.reflections}
+                      onOpen={onOpen}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+        {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}
+      </section>
+      <section className="app-leaf at-leaf-right" aria-label="Entry">
+        {creating ? (
+          <NewEntry onCreated={onOpen} onCancel={() => onOpen(entryId)} />
+        ) : entryId ? (
+          <EntryPage key={entryId} id={entryId} settings={settings} onSettings={onSettings} />
+        ) : (
+          <p className="at-meta app-status">Pick an entry on the left, or start a new one.</p>
+        )}
+      </section>
+    </>
+  );
+}

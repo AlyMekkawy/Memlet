@@ -1,8 +1,8 @@
 html,body,#root{height:100%}
 .app{height:100%;display:flex;flex-direction:column;background:var(--leather)}
 .app-title{margin:0;font:700 20px/1.2 var(--font-display);color:var(--cover-ink)}
-.app-book{flex:1;display:flex;padding:0 0 var(--space-4) var(--space-4)}
-.app-page{flex:1;border-radius:var(--radius-page)}
+.app-book{flex:1;min-height:0;display:flex;padding:0 0 var(--space-4) var(--space-4)}
+.app-page{flex:1;min-width:0;border-radius:var(--radius-page)}
 .app-tabs{display:flex;flex-direction:column;gap:var(--space-1);padding-top:var(--space-8)}
 .app-campaign{font:400 13px var(--font-ui);color:var(--cover-muted)}
 .app-page{padding:var(--space-6) var(--space-7);overflow:auto}
@@ -10,3 +10,10 @@ html,body,#root{height:100%}
 .app-actions{display:flex;gap:var(--space-4);align-items:center;flex-wrap:wrap;margin:var(--space-4) 0}
 .app-status{font-style:italic}
 .app-list{list-style:none;margin:0;padding:0}
+.app-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);padding:0;overflow:hidden}
+.app-leaf{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+.app-leaf:first-child{padding:var(--space-6) var(--space-8) var(--space-6) var(--space-7)}
+.app-leaf:last-child{padding:var(--space-6) var(--space-7) var(--space-6) var(--space-8)}
+.app-list-title{font-size:30px}
+.app-new{margin-left:auto}
+.app-saving{margin-left:auto}

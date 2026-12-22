@@ -1,33 +1,111 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::path::Path;
 use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
-use super::Session;
+use super::{Session, timestamp};
 use crate::error::AppError;
+use crate::store::entries::touch_outside;
+use crate::store::index::{reindex_row, search_rows};
+
+const CLOCK_SLACK: time::Duration = time::Duration::seconds(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
     modified: SystemTime,
     size: u64,
-    hash: Option<[u8; 32]>,
+    pub hash: Option<[u8; 32]>,
+}
+
+pub fn hash(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+fn moment(at: SystemTime) -> Option<time::OffsetDateTime> {
+    let epoch = time::OffsetDateTime::UNIX_EPOCH;
+    match at.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => epoch.checked_add(after.try_into().ok()?),
+        Err(before) => epoch.checked_sub(before.duration().try_into().ok()?),
+    }
+}
+
+impl Stamp {
+    pub fn of(file: &Path) -> std::io::Result<Stamp> {
+        let meta = fs::metadata(file)?;
+        Ok(Stamp {
+            modified: meta.modified()?,
+            size: meta.len(),
+            hash: None,
+        })
+    }
+
+    pub fn edited_at(&self) -> Option<String> {
+        timestamp(moment(self.modified)?).ok()
+    }
+
+    fn edited_after(&self, saved: &str) -> bool {
+        moment(self.modified)
+            .and_then(|at| at.checked_sub(CLOCK_SLACK))
+            .and_then(|at| timestamp(at).ok())
+            .is_some_and(|edited| *edited > *saved)
+    }
+
+    fn same_file(&self, other: &Stamp) -> bool {
+        self.modified == other.modified && self.size == other.size
+    }
 }
 
 #[derive(Debug, Default)]
 pub struct FileTable {
-    stamps: HashMap<String, Stamp>,
+    pub stamps: HashMap<String, Stamp>,
     revisions: HashMap<String, u64>,
+    text_revisions: HashMap<String, u64>,
+    pub unfinished: HashMap<String, Option<String>>,
     built: bool,
+}
+
+impl FileTable {
+    pub fn revision(&self, id: &str) -> u64 {
+        self.revisions.get(id).copied().unwrap_or(0)
+    }
+
+    pub fn text_revision(&self, id: &str) -> u64 {
+        self.text_revisions.get(id).copied().unwrap_or(0)
+    }
+
+    pub fn bump(&mut self, id: &str, text_changed: bool) -> u64 {
+        let revision = self.revision(id) + 1;
+        self.revisions.insert(id.to_string(), revision);
+        if text_changed {
+            self.text_revisions.insert(id.to_string(), revision);
+        }
+        revision
+    }
+
+    pub fn has_read(&self, id: &str) -> bool {
+        self.stamps
+            .get(id)
+            .is_some_and(|known| known.hash.is_some())
+    }
+
+    pub fn edited_outside(&self, id: &str, now: &Stamp) -> bool {
+        self.stamps
+            .get(id)
+            .is_none_or(|known| !known.same_file(now) && known.hash != now.hash)
+    }
 }
 
 impl Session {
     pub fn reconcile(&mut self) -> Result<Vec<(String, u64)>, AppError> {
-        let mut query = self.db.prepare("SELECT id FROM entries ORDER BY id")?;
-        let listed: BTreeSet<String> = query
-            .query_map([], |r| r.get(0))?
+        let mut query = self.db.prepare("SELECT id, updated_at FROM entries")?;
+        let saved_at: BTreeMap<String, String> = query
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         drop(query);
+        let listed: BTreeSet<String> = saved_at.keys().cloned().collect();
+        let mut on_disk = BTreeSet::new();
         let mut stamps = HashMap::new();
         let mut touched = Vec::new();
         for item in fs::read_dir(self.path.join("entries"))? {
@@ -36,42 +114,66 @@ impl Session {
             let Some(id) = name.strip_suffix(".md").filter(|id| !id.contains('.')) else {
                 continue;
             };
+            on_disk.insert(id.to_string());
             let meta = item.metadata()?;
             let (modified, size) = (meta.modified()?, meta.len());
             let old = self.files.stamps.get(id);
-            let stamp = match old {
-                None if !self.files.built => Stamp {
-                    modified,
-                    size,
-                    hash: None,
-                },
-                Some(old) if old.modified == modified && old.size == size => old.clone(),
-                _ => {
-                    let hash: [u8; 32] = Sha256::digest(fs::read(item.path())?).into();
-                    let differs = old.is_none_or(|old| old.hash != Some(hash));
-                    if differs && listed.contains(id) {
-                        touched.push(id.to_string());
-                    }
-                    Stamp {
-                        modified,
-                        size,
-                        hash: Some(hash),
+            let mut stamp = Stamp {
+                modified,
+                size,
+                hash: None,
+            };
+            match old {
+                None if !self.files.built => {
+                    if saved_at
+                        .get(id)
+                        .is_some_and(|saved| stamp.edited_after(saved))
+                    {
+                        let Ok(bytes) = fs::read(item.path()) else {
+                            continue;
+                        };
+                        stamp.hash = Some(hash(&bytes));
+                        touched.push((id.to_string(), bytes));
                     }
                 }
-            };
+                Some(old) if old.same_file(&stamp) => stamp.hash = old.hash,
+                _ => {
+                    let Ok(bytes) = fs::read(item.path()) else {
+                        stamps.extend(old.map(|old| (id.to_string(), old.clone())));
+                        continue;
+                    };
+                    stamp.hash = Some(hash(&bytes));
+                    if old.is_none_or(|old| old.hash != stamp.hash) && listed.contains(id) {
+                        touched.push((id.to_string(), bytes));
+                    }
+                }
+            }
             stamps.insert(id.to_string(), stamp);
         }
-        let on_disk: BTreeSet<String> = stamps.keys().cloned().collect();
+        if !touched.is_empty() {
+            let tx = self.db.transaction()?;
+            let rows = search_rows(&tx)?;
+            for (id, bytes) in &touched {
+                if let Ok(text) = std::str::from_utf8(bytes) {
+                    let reworded = reindex_row(&tx, id, text, rows.get(id).copied())?;
+                    if (reworded || self.files.has_read(id))
+                        && let Some(edited) = stamps.get(id).and_then(Stamp::edited_at)
+                    {
+                        touch_outside(&tx, id, &edited)?;
+                    }
+                }
+            }
+            tx.commit()?;
+        }
         self.files.stamps = stamps;
         self.files.built = true;
         self.missing = listed.difference(&on_disk).cloned().collect();
         self.unlisted = on_disk.difference(&listed).cloned().collect();
         Ok(touched
             .into_iter()
-            .map(|id| {
-                let revision = self.files.revisions.entry(id.clone()).or_insert(0);
-                *revision += 1;
-                (id, *revision)
+            .map(|(id, _)| {
+                let revision = self.files.bump(&id, true);
+                (id, revision)
             })
             .collect())
     }

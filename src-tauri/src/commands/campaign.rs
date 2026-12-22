@@ -2,12 +2,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager, State, Window};
+use tauri::{CloseRequestApi, Emitter, Manager, State, Window};
 use ts_rs::TS;
 
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
-use crate::settings::{RecentCampaign, Settings};
+use crate::settings::{EditorAppearance, RecentCampaign, Settings};
 
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
@@ -24,6 +24,17 @@ impl AppState {
 
     fn session(&self) -> MutexGuard<'_, Option<Session>> {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn with_session<T>(
+        &self,
+        run: impl FnOnce(&mut Session) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let mut guard = self.session();
+        let session = guard
+            .as_mut()
+            .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+        run(session)
     }
 
     pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
@@ -97,16 +108,20 @@ pub struct CampaignInfo {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "../../src/api/bindings/")]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export, export_to = "../../src/api/bindings/", optional_fields)]
 pub struct SettingsPatch {
     pub default_folder: Option<PathBuf>,
+    pub reflections: Option<bool>,
+    pub collapsed_groups: Option<Vec<String>>,
+    pub editor: Option<EditorAppearance>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export, export_to = "../../src/api/bindings/")]
 pub struct EntryChanged {
     pub id: String,
+    #[ts(type = "number")]
     pub revision: u64,
 }
 
@@ -150,11 +165,7 @@ pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, Ap
 
 #[tauri::command]
 pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
-    let path = state
-        .session()
-        .as_ref()
-        .map(|s| s.path.clone())
-        .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+    let path = state.with_session(|s| Ok(s.path.clone()))?;
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
         detail: Some(e.to_string()),
         ..AppError::new(ErrorCode::Io, "The campaign folder could not be shown.")
@@ -169,11 +180,26 @@ pub fn settings_get(state: State<AppState>) -> Result<Settings, AppError> {
 #[tauri::command]
 pub fn settings_set(state: State<AppState>, patch: SettingsPatch) -> Result<Settings, AppError> {
     let mut settings = Settings::load(&state.settings_file)?;
-    if patch.default_folder.is_some() {
-        settings.default_folder = patch.default_folder;
-    }
+    settings.apply(patch)?;
     settings.save(&state.settings_file)?;
     Ok(settings)
+}
+
+#[tauri::command]
+pub fn close_ack(window: Window) -> Result<(), AppError> {
+    window.destroy().map_err(|e| AppError {
+        detail: Some(e.to_string()),
+        ..AppError::new(ErrorCode::Io, "The window could not be closed.")
+    })
+}
+
+pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {
+    let open = window
+        .try_state::<AppState>()
+        .is_some_and(|state| state.session().is_some());
+    if open && window.emit("close-requested", ()).is_ok() {
+        api.prevent_close();
+    }
 }
 
 pub fn reconcile_on_focus(window: &Window) {

@@ -13,6 +13,12 @@
     "check": "npm run lint && npm run test && node --test \"tools/*.test.mjs\" && node tools/check-drift.mjs && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
     "@fontsource/alegreya": "^5.3.1",
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
     "@tauri-apps/api": "^2",

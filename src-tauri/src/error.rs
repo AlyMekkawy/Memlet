@@ -15,6 +15,7 @@ pub enum ErrorCode {
     Database,
     Io,
     Encoding,
+    NotFound,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

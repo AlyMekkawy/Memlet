@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { CampaignInfo } from "./bindings/CampaignInfo";
 import type { RecentCampaign } from "./bindings/RecentCampaign";
 import type { Settings } from "./bindings/Settings";
+import type { SettingsPatch } from "./bindings/SettingsPatch";
 
 export const checkCampaign = (path: string) => invoke<null>("campaign_check", { path });
 export const openCampaign = (path: string) => invoke<CampaignInfo>("campaign_open", { path });
@@ -12,8 +13,8 @@ export const closeCampaign = () => invoke<null>("campaign_close");
 export const recentCampaigns = () => invoke<RecentCampaign[]>("campaign_recent");
 export const revealCampaignFolder = () => invoke<null>("campaign_reveal_folder");
 export const getSettings = () => invoke<Settings>("settings_get");
-export const setDefaultFolder = (defaultFolder: string) =>
-  invoke<Settings>("settings_set", { patch: { defaultFolder } });
+export const updateSettings = (patch: SettingsPatch) => invoke<Settings>("settings_set", { patch });
+export const setDefaultFolder = (defaultFolder: string) => updateSettings({ defaultFolder });
 
 export async function pickFolder(defaultPath?: string): Promise<string | null> {
   const picked = await open({ directory: true, defaultPath });

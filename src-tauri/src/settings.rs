@@ -4,17 +4,64 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::error::AppError;
+use crate::commands::campaign::SettingsPatch;
+use crate::error::{AppError, ErrorCode};
 use crate::files::write_atomic;
 
 const MAX_RECENT: usize = 12;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+const EDITOR_FONTS: [&str; 4] = ["alegreya", "atkinson", "georgia", "consolas"];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export, export_to = "../../src/api/bindings/")]
 pub struct Settings {
     pub recent: Vec<Recent>,
     pub default_folder: Option<PathBuf>,
+    pub reflections: bool,
+    pub collapsed_groups: Vec<String>,
+    pub editor: EditorAppearance,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            recent: Vec::new(),
+            default_folder: None,
+            reflections: true,
+            collapsed_groups: Vec::new(),
+            editor: EditorAppearance::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct EditorAppearance {
+    pub text: Option<String>,
+    pub background: Option<String>,
+    pub accent: Option<String>,
+    pub font: Option<String>,
+    pub size: Option<u8>,
+}
+
+impl EditorAppearance {
+    fn is_valid(&self) -> bool {
+        let colour = |c: &Option<String>| {
+            c.as_ref().is_none_or(|c| {
+                c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            })
+        };
+        colour(&self.text)
+            && colour(&self.background)
+            && colour(&self.accent)
+            && self
+                .font
+                .as_deref()
+                .is_none_or(|f| EDITOR_FONTS.contains(&f))
+            && self.size.is_none_or(|s| (12..=28).contains(&s))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -47,13 +94,35 @@ impl Settings {
         }
     }
 
+    pub fn apply(&mut self, patch: SettingsPatch) -> Result<(), AppError> {
+        if patch.editor.as_ref().is_some_and(|e| !e.is_valid()) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That editor appearance can't be used.",
+            ));
+        }
+        if patch.default_folder.is_some() {
+            self.default_folder = patch.default_folder;
+        }
+        if let Some(reflections) = patch.reflections {
+            self.reflections = reflections;
+        }
+        if let Some(groups) = patch.collapsed_groups {
+            self.collapsed_groups = groups;
+        }
+        if let Some(editor) = patch.editor {
+            self.editor = editor;
+        }
+        Ok(())
+    }
+
     pub fn save(&self, file: &Path) -> Result<(), AppError> {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
         let text = serde_json::to_string_pretty(self).map_err(|e| AppError {
             detail: Some(e.to_string()),
-            ..AppError::new(crate::error::ErrorCode::Io, "Settings could not be saved.")
+            ..AppError::new(ErrorCode::Io, "Settings could not be saved.")
         })?;
         write_atomic(file, &text)
     }

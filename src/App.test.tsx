@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import * as api from "./api/campaign";
@@ -12,11 +12,26 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   closeCampaign: vi.fn(),
   revealCampaignFolder: vi.fn(),
   setDefaultFolder: vi.fn(),
+  updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+}));
+
+vi.mock("./api/entries", () => ({
+  listEntries: vi.fn(async () => []),
+  onEntryChanged: () => () => undefined,
+  onReconcileFinished: () => () => undefined,
 }));
 
 const m = vi.mocked(api);
 const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null };
+
+const settings = {
+  recent: [],
+  defaultFolder: null,
+  reflections: true,
+  collapsedGroups: [],
+  editor: { text: null, background: null, accent: null, font: null, size: null },
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -24,16 +39,16 @@ beforeEach(() => {
     { path: "C:/Games/Strahd", name: "Curse of Strahd", missing: false },
     { path: "C:/Old/Gone", name: "Lost Mine", missing: true },
   ]);
-  m.getSettings.mockResolvedValue({ recent: [], defaultFolder: null });
+  m.getSettings.mockResolvedValue(settings);
 });
 
 afterEach(cleanup);
 
-test("cover shows the name Memlet and three inert main tabs", () => {
+test("the welcome screen has no page tabs or New Entry button", () => {
   render(<App />);
   expect(screen.getByRole("heading", { name: "Memlet" })).toBeTruthy();
-  const tabs = within(screen.getByRole("navigation", { name: "Pages" })).getAllByRole("button");
-  expect(tabs.map((t) => t.textContent)).toEqual(["Home", "Journal", "Entities"]);
+  expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
 });
 
 test("CAMP-01 CAMP-10 welcome lists recent campaigns newest first and marks missing ones", async () => {
@@ -99,9 +114,9 @@ test("CAMP-10 an open campaign says when its recents could not be saved", async 
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {
-  m.getSettings.mockResolvedValue({ recent: [], defaultFolder: "C:/Games" });
+  m.getSettings.mockResolvedValue({ ...settings, defaultFolder: "C:/Games" });
   m.pickFolder.mockResolvedValue("C:/New");
-  m.setDefaultFolder.mockResolvedValue({ recent: [], defaultFolder: "C:/New" });
+  m.setDefaultFolder.mockResolvedValue({ ...settings, defaultFolder: "C:/New" });
   render(<App />);
   await screen.findByText("Default folder: C:/Games");
   fireEvent.click(screen.getByRole("button", { name: "Set Default Folder…" }));
@@ -121,4 +136,14 @@ test("CAMP-11 CAMP-12 an open campaign can show its folder and be closed", async
   fireEvent.click(screen.getByRole("button", { name: "Close Campaign" }));
   expect(await screen.findByRole("heading", { name: "Campaigns" })).toBeTruthy();
   expect(m.closeCampaign).toHaveBeenCalled();
+});
+
+test("CAMP-10 a campaign still opens when the settings can't be read, and says so", async () => {
+  m.openCampaign.mockResolvedValue(strahd);
+  render(<App />);
+  const recent = await screen.findByRole("button", { name: /Curse of Strahd/ });
+  m.getSettings.mockRejectedValue({ message: "Settings are locked." });
+  fireEvent.click(recent);
+  expect(await screen.findByRole("navigation", { name: "Pages" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("Settings are locked.");
 });
