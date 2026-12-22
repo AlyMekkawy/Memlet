@@ -334,7 +334,6 @@ fn killed_mid_save_child() {
     };
     let mut session = open(&PathBuf::from(path)).unwrap();
     let (id, _, mut revision) = first(&mut session);
-    println!("READY {id}");
     for n in 0..u64::MAX {
         let body = ((b'a' + (n % 26) as u8) as char)
             .to_string()
@@ -343,6 +342,9 @@ fn killed_mid_save_child() {
             .save_entry(&id, text(&body), revision)
             .unwrap()
             .revision;
+        if n == 0 {
+            println!("READY {id}");
+        }
     }
 }
 
