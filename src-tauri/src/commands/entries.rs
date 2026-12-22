@@ -15,8 +15,12 @@ pub fn entry_list(state: State<AppState>) -> Result<Vec<EntrySummary>, AppError>
 }
 
 #[tauri::command(async)]
-pub fn entry_get(state: State<AppState>, id: String) -> Result<EntryFull, AppError> {
-    state.with_session(|s| s.get_entry(&id))
+pub fn entry_get(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> Result<EntryFull, AppError> {
+    state.changing(&app, |s| s.get_entry(&id))
 }
 
 #[tauri::command(async)]

@@ -77,14 +77,15 @@ impl Session {
         let (stamp, text) = self.read_entry(id)?;
         if self.files.edited_outside(id, &stamp) {
             let tx = self.db.transaction()?;
-            let reworded = reindex(&tx, id, &text)?;
-            if (reworded || self.files.has_read(id))
-                && let Some(edited) = stamp.edited_at()
-            {
-                entries::touch_outside(&tx, id, &edited)?;
+            let edited = reindex(&tx, id, &text)? || self.files.has_read(id);
+            if edited && let Some(at) = stamp.edited_at() {
+                entries::touch_outside(&tx, id, &at)?;
             }
             tx.commit()?;
-            self.files.bump(id, true);
+            let revision = self.files.bump(id, true);
+            if edited {
+                self.changed.push((id.to_string(), revision));
+            }
         }
         self.files.stamps.insert(id.to_string(), stamp);
         Ok(EntryFull {
