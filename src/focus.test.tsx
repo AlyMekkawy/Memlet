@@ -103,9 +103,10 @@ afterEach(cleanup);
 const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape", code: "Escape" });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
-async function textIn(scope: HTMLElement, text: string) {
-  await waitFor(() => expect(scope.querySelector(".cm-content")?.textContent).toContain(text));
-  return EditorView.findFromDOM(scope.querySelector(".cm-editor") as HTMLElement) as EditorView;
+async function textIn(at: HTMLElement | (() => HTMLElement), text: string) {
+  const find = () => (typeof at === "function" ? at() : at);
+  await waitFor(() => expect(find().querySelector(".cm-content")?.textContent).toContain(text));
+  return EditorView.findFromDOM(find().querySelector(".cm-editor") as HTMLElement) as EditorView;
 }
 
 const middle = () => screen.getByRole("region", { name: "Entry" });
@@ -121,7 +122,7 @@ async function focusOn(title: RegExp) {
 
 test("FOCUS-01 FOCUS-02 only the title and text stay, and Escape saves and goes back", async () => {
   await focusOn(/The Village/);
-  const view = await textIn(middle(), "We met");
+  const view = await textIn(middle, "We met");
   expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("The Village");
   expect(screen.queryByRole("banner")).toBeNull();
   expect(screen.queryByRole("navigation")).toBeNull();
@@ -136,7 +137,7 @@ test("FOCUS-01 FOCUS-02 only the title and text stay, and Escape saves and goes 
 
 test("FOCUS-02 text that can't be saved keeps focus mode open", async () => {
   await focusOn(/Old Map/);
-  const view = await textIn(middle(), "torn");
+  const view = await textIn(middle, "torn");
   m.saveEntry.mockRejectedValue({ code: "IO", message: "The disk is full." });
   act(() => view.dispatch({ changes: { from: 0, insert: "New. " } }));
   click("Leave Focus Mode");
@@ -146,21 +147,21 @@ test("FOCUS-02 text that can't be saved keeps focus mode open", async () => {
 
 test("FOCUS-03 the list can be searched, and picking an entry replaces the main one", async () => {
   await focusOn(/Old Map/);
-  await textIn(middle(), "torn");
+  await textIn(middle, "torn");
   click("Entries");
   const list = within(screen.getByRole("region", { name: "Entries" }));
   expect(await list.findAllByRole("listitem")).toHaveLength(3);
   fireEvent.change(list.getByLabelText("Filter by title"), { target: { value: "vill" } });
   expect(list.getAllByRole("listitem")).toHaveLength(1);
-  fireEvent.click(list.getByRole("button", { name: /The Village/ }));
-  await textIn(middle(), "We met");
-  fireEvent.click(list.getByRole("button", { name: /The Village/ }));
+  fireEvent.click(list.getByRole("button", { name: /^The Village/ }));
+  await textIn(middle, "We met");
+  fireEvent.click(list.getByRole("button", { name: /^The Village/ }));
   expect(document.activeElement).toBe(middle().querySelector(".cm-content"));
   escape();
   expect(screen.queryByRole("region", { name: "Entries" })).toBeNull();
   expect(screen.getByRole("button", { name: "Leave Focus Mode" })).toBeTruthy();
   fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
-  await textIn(middle(), "torn");
+  await textIn(middle, "torn");
   expect(screen.getByRole("button", { name: "Leave Focus Mode" })).toBeTruthy();
   escape();
   await screen.findByRole("navigation", { name: "Pages" });
@@ -168,7 +169,7 @@ test("FOCUS-03 the list can be searched, and picking an entry replaces the main 
 
 test("FOCUS-02 Escape closes the link suggestions before anything else", async () => {
   await focusOn(/Old Map/);
-  const view = await textIn(middle(), "torn");
+  const view = await textIn(middle, "torn");
   act(() => {
     view.focus();
     view.dispatch({ changes: { from: 0, insert: "[[el" }, selection: { anchor: 4 } });
@@ -189,4 +190,87 @@ test("FOCUS-01 a message about your files still shows, and a page shortcut leave
   fireEvent.keyDown(document.body, { code: "KeyJ", ctrlKey: true });
   await screen.findByRole("navigation", { name: "Pages" });
   expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();
+});
+
+const pane = (name: string) => screen.getByRole("region", { name });
+const type = (view: EditorView, text: string) =>
+  act(() => view.dispatch({ changes: { from: 0, insert: text } }));
+
+test("FOCUS-04 FOCUS-05 an entry opens beside the main one, whole, and closing it right after typing keeps the text", async () => {
+  await focusOn(/Old Map/);
+  await textIn(middle, "torn");
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the right" }));
+  const view = await textIn(await screen.findByRole("region", { name: "Right pane" }), "We met");
+  expect(within(pane("Right pane")).getByLabelText("Session number")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open Elara on the left" }));
+  await textIn(await screen.findByRole("region", { name: "Left pane" }), "healer");
+  expect(within(pane("Left pane")).getByLabelText("Entity type")).toBeTruthy();
+  type(view, "New. ");
+  fireEvent.click(within(pane("Right pane")).getByRole("button", { name: "Close Pane" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Right pane" })).toBeNull());
+  expect(pages.get("s1")?.text).toBe("New. We met [[elara]].");
+  expect(pane("Left pane")).toBeTruthy();
+});
+
+test("FOCUS-05 a pane that can't save stays, and leaving focus mode saves every pane", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  const view = await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+  type(view, "One. ");
+  m.saveEntry.mockRejectedValueOnce({ code: "IO", message: "The disk is full." });
+  fireEvent.click(screen.getByRole("button", { name: "Open Elara on the left" }));
+  expect(await screen.findByText(/The disk is full/)).toBeTruthy();
+  expect(pane("Left pane").textContent).toContain("One. We met");
+  type(view, "Two. ");
+  click("Leave Focus Mode");
+  await screen.findByRole("navigation", { name: "Pages" });
+  expect(pages.get("s1")?.text).toBe("Two. One. We met [[elara]].");
+});
+
+test("FOCUS-04 FOCUS-05 entries and panes can be dragged to a side", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+  const row = (await screen.findByRole("button", { name: /^The Village/ })).closest("li") as HTMLElement;
+  expect(row.draggable).toBe(true);
+  fireEvent.dragStart(row, { dataTransfer });
+  const right = await screen.findByText("Open on the right");
+  expect(fireEvent.dragOver(right)).toBe(false);
+  fireEvent.drop(right);
+  expect(screen.queryByText("Open on the right")).toBeNull();
+  const view = await textIn(await screen.findByRole("region", { name: "Right pane" }), "We met");
+  fireEvent.dragStart(within(pane("Right pane")).getByRole("button", { name: "Move Left" }), { dataTransfer });
+  fireEvent.drop(await screen.findByText("Open on the left"));
+  await screen.findByRole("region", { name: "Left pane" });
+  expect(await textIn(pane("Left pane"), "We met")).toBe(view);
+  fireEvent.dragStart(row, { dataTransfer });
+  await screen.findByText("Open on the left");
+  fireEvent.dragEnd(row);
+  expect(screen.queryByText("Open on the left")).toBeNull();
+});
+
+test("FOCUS-04 an open entry gets the cursor, and a link in a pane replaces the main entry", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  const view = await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+  fireEvent.click(screen.getByRole("button", { name: /^The Village/ }));
+  expect(document.activeElement).toBe(view.contentDOM);
+  await textIn(middle, "torn");
+  act(() => view.dispatch({ selection: { anchor: 10 } }));
+  fireEvent.keyDown(view.contentDOM, { key: "Enter", code: "Enter", ctrlKey: true });
+  await textIn(middle, "healer");
+  expect(pane("Left pane")).toBeTruthy();
+});
+
+test("FOCUS-05 a pane shows what was changed somewhere else", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+  pages.set("s1", { ...(pages.get("s1") as EntryFull), text: "Changed elsewhere.", revision: 5 });
+  act(() => changed.forEach((run) => run({ id: "s1", revision: 5 })));
+  await textIn(pane("Left pane"), "Changed elsewhere.");
 });

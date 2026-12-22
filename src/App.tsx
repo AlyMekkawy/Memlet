@@ -13,7 +13,7 @@ import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { back, open, PAGES, type Place, START, TABS, visit } from "./state/places";
+import { ALONE, back, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const DEFAULTS: Settings = {
@@ -94,8 +94,8 @@ export default function App() {
   const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
   const startNew = () => void go({ page: making, creating: true });
   const openPage = (page: Place["page"]) =>
-    void go({ page, focus: false, ...(page === "Entities" && place.page === page && { entityId: null }) });
-  const focusMode = () => void go({ focus: true });
+    void go({ page, focus: null, ...(page === "Entities" && place.page === page && { entityId: null }) });
+  const focusMode = () => void go({ focus: ALONE });
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
@@ -166,11 +166,13 @@ export default function App() {
           ) : focused ? (
             <Focus
               id={focused}
+              panes={place.focus ?? ALONE}
+              onPut={(id, side) => void move((now) => visit(now, put(now.now, id, side)))}
               settings={settings}
               onSettings={change}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
-              onLeave={() => void go({ focus: false })}
+              onLeave={() => void go({ focus: null })}
             />
           ) : place.page === "Home" ? (
             <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type DragEvent, useEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
@@ -7,9 +7,14 @@ import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
+import type { Panes, Side } from "../state/places";
+
+const SIDES: Side[] = ["left", "right"];
 
 type Props = {
   id: string;
+  panes: Panes;
+  onPut: (id: string | null, side: Side) => void;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   onOpenEntity: (id: string) => void;
@@ -17,12 +22,14 @@ type Props = {
   onLeave: () => void;
 };
 
-export default function Focus({ id, settings, onSettings, onOpenEntity, onOpenEntry, onLeave }: Props) {
+export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEntity, onOpenEntry, onLeave }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [listing, setListing] = useState(false);
   const [styling, setStyling] = useState(false);
   const [query, setQuery] = useState("");
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<Side | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -41,12 +48,30 @@ export default function Focus({ id, settings, onSettings, onOpenEntity, onOpenEn
   const shown = entries.filter((e) => !e.deleted && e.title.toLowerCase().includes(wanted));
 
   function pick(target: string, open: () => void) {
-    if (target === id) root.current?.querySelector<HTMLElement>(".cm-content")?.focus();
+    const shown = [...(root.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
+    const there = shown.find((pane) => pane.dataset.entry === target);
+    if (there) there.querySelector<HTMLElement>(".cm-content")?.focus();
     else open();
   }
 
+  function drag(e: DragEvent, target: string) {
+    e.dataTransfer.setData("application/x-memlet-entry", target);
+    e.dataTransfer.effectAllowed = "move";
+    setTimeout(() => setDragging(target));
+  }
+
+  function drop(side: Side | null) {
+    if (dragging && side) onPut(dragging, side);
+    setDragging(null);
+    setOver(null);
+  }
+
+  const columns: { key: string; side?: Side }[] = [{ key: id }];
+  if (panes.left) columns.unshift({ key: panes.left, side: "left" });
+  if (panes.right) columns.push({ key: panes.right, side: "right" });
+
   return (
-    <div className="app-focus" ref={root}>
+    <div className="app-focus" ref={root} onDragEnd={() => drop(null)}>
       <div className="app-actions app-focus-bar">
         <button type="button" className="at-textlink" aria-expanded={listing} onClick={() => setListing(!listing)}>
           Entries
@@ -93,24 +118,84 @@ export default function Focus({ id, settings, onSettings, onOpenEntity, onOpenEn
                   current={e.id === id}
                   reflections={settings.reflections}
                   onOpen={() => pick(e.id, () => onOpenEntry(e))}
-                />
+                  onDragStart={(event) => drag(event, e.id)}
+                >
+                  {e.id !== id && (
+                    <span className="app-focus-sides">
+                      {SIDES.map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          className="at-textlink"
+                          aria-label={`Open ${e.title} on the ${side}`}
+                          onClick={() => onPut(e.id, side)}
+                        >
+                          {side === "left" ? "Left" : "Right"}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </EntryRow>
               ))}
             </ul>
             {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}
           </section>
         )}
-        <section className="app-focus-main" aria-label="Entry">
-          <EntryPage
-            key={id}
-            id={id}
-            settings={settings}
-            onSettings={onSettings}
-            known={known}
-            layout="focus"
-            onOpenEntity={(target) => pick(target, () => onOpenEntity(target))}
-            onOpenEntry={onOpenEntry}
-          />
-        </section>
+        <div className="app-focus-panes">
+          {columns.map(({ key, side }) => (
+            <section
+              key={key}
+              data-entry={key}
+              className={side ? "app-focus-pane" : "app-focus-main"}
+              aria-label={side ? (side === "left" ? "Left pane" : "Right pane") : "Entry"}
+            >
+              {side && (
+                <div className="app-focus-head" draggable onDragStart={(e) => drag(e, key)}>
+                  <button
+                    type="button"
+                    className="at-textlink"
+                    onClick={() => onPut(key, side === "left" ? "right" : "left")}
+                  >
+                    {side === "left" ? "Move Right" : "Move Left"}
+                  </button>
+                  <button type="button" className="at-iconbtn" aria-label="Close Pane" onClick={() => onPut(null, side)}>
+                    <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                      <path d="M3 3l10 10M13 3 3 13" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+              <EntryPage
+                id={key}
+                settings={settings}
+                onSettings={onSettings}
+                known={known}
+                layout={side ? "stack" : "focus"}
+                onOpenEntity={(target) => pick(target, () => onOpenEntity(target))}
+                onOpenEntry={(entry) => pick(entry.id, () => onOpenEntry(entry))}
+              />
+            </section>
+          ))}
+          {dragging &&
+            SIDES.map((side) => (
+              <div
+                key={side}
+                className={`app-drop app-drop-${side}`}
+                data-over={side === over || undefined}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOver(side);
+                }}
+                onDragLeave={() => setOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  drop(side);
+                }}
+              >
+                {side === "left" ? "Open on the left" : "Open on the right"}
+              </div>
+            ))}
+        </div>
       </div>
     </div>
   );

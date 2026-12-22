@@ -16,6 +16,19 @@ import { saveThenClose } from "./state/autosave";
 
 onCloseRequested(() => void saveThenClose());
 
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(
+    type,
+    (e) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "none";
+    },
+    true,
+  );
+}
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <App />

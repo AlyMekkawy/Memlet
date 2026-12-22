@@ -2,26 +2,42 @@ export const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 
 export const PAGES = [...TABS, "Settings"] as const;
 
+export type Side = "left" | "right";
+export type Panes = Record<Side, string | null>;
+export const ALONE: Panes = { left: null, right: null };
+
 export type Place = {
   page: (typeof PAGES)[number];
   entryId: string | null;
   entityId: string | null;
   creating: boolean;
-  focus: boolean;
+  focus: Panes | null;
 };
 type Trail = { now: Place; past: Place[] };
 
 const MAX_PAST = 50;
 
 export const START: Trail = {
-  now: { page: "Home", entryId: null, entityId: null, creating: false, focus: false },
+  now: { page: "Home", entryId: null, entityId: null, creating: false, focus: null },
   past: [],
 };
 
 export const open = (p: Place) => (p.page === "Journal" ? p.entryId : p.page === "Entities" ? p.entityId : null);
 const same = (a: Place, b: Place) => a.page === b.page && a.creating === b.creating && open(a) === open(b);
 
-const settle = (p: Place): Place => (open(p) && !p.creating ? p : { ...p, focus: false });
+function settle(p: Place): Place {
+  const id = open(p);
+  if (!p.focus || !id || p.creating) return { ...p, focus: null };
+  const { left, right } = p.focus;
+  return { ...p, focus: { left: left === id ? null : left, right: right === id ? null : right } };
+}
+
+export function put(p: Place, id: string | null, side: Side): Place {
+  if (!p.focus || id === open(p) || p.focus[side] === id) return p;
+  const { left, right } = p.focus;
+  if (id && [left, right].includes(id)) return { ...p, focus: { left: right, right: left } };
+  return { ...p, focus: { ...p.focus, [side]: id } };
+}
 
 export function visit({ now, past }: Trail, wanted: Place): Trail {
   const next = settle(wanted);
