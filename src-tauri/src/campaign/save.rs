@@ -10,7 +10,7 @@ use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic};
 use crate::store::entries::{self, EntrySummary, EntryType, Reflection};
-use crate::store::index::{reindex, relabel};
+use crate::store::index::{reindex, relabel, relink};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../src/api/bindings/")]
@@ -149,7 +149,7 @@ impl Session {
     pub fn set_deleted(&mut self, id: &str, deleted: bool) -> Result<u64, AppError> {
         entries::get(&self.db, id)?;
         let tx = self.db.transaction()?;
-        entries::set_deleted(&tx, id, deleted)?;
+        relink(&tx, id, || entries::set_deleted(&tx, id, deleted))?;
         tx.commit()?;
         Ok(self.files.bump(id, false))
     }
@@ -212,7 +212,7 @@ impl Session {
             entries::touch(&tx, id, &now)?;
         }
         if let Some(title) = title {
-            entries::set_title(&tx, id, title)?;
+            relink(&tx, id, || entries::set_title(&tx, id, title))?;
         }
         if let Some(status) = &status {
             entries::set_status(&tx, id, status)?;

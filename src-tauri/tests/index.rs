@@ -1,6 +1,7 @@
 mod common;
 
 use common::Campaign;
+use memlet_lib::campaign::save::EntryPatch;
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::store::entries::EntryType;
 use memlet_lib::store::index::reindex;
@@ -79,4 +80,46 @@ fn search_row_is_replaced_and_holds_entity_fields() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(bodies, ["  new  \nElara\nelara-key\nsilver hair"]);
+}
+
+#[test]
+fn ref_01_references_follow_an_entity_page_that_is_renamed_deleted_or_restored() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let page = add_entity(&mut session, "Elara Moon", "elara");
+    let source = session
+        .create_entry(EntryType::Note, "Notes")
+        .unwrap()
+        .entry
+        .id;
+    let words = "[[elara]] [[Elara Moon]] [[Elara Sun]] [[Twin]]";
+    reindex(&session.db, &source, words).unwrap();
+    let linked = |session: &Session| -> Vec<bool> {
+        references(session, &source)
+            .into_iter()
+            .map(|(.., target)| target.is_some())
+            .collect()
+    };
+    let rename = |session: &mut Session, id: &str, title: &str| {
+        let patch = EntryPatch {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        session.save_entry(id, patch, 0).unwrap();
+    };
+    assert_eq!(linked(&session), [true, true, false, false]);
+
+    rename(&mut session, &page, "Elara Sun");
+    assert_eq!(linked(&session), [true, false, true, false]);
+
+    session.set_deleted(&page, true).unwrap();
+    assert_eq!(linked(&session), [false, false, false, false]);
+    session.set_deleted(&page, false).unwrap();
+    assert_eq!(linked(&session), [true, false, true, false]);
+
+    let twin = add_entity(&mut session, "Other", "other-key");
+    rename(&mut session, &twin, "Twin");
+    assert_eq!(linked(&session), [true, false, true, true]);
+    rename(&mut session, &twin, "elara sun");
+    assert_eq!(linked(&session), [true, false, false, false]);
 }

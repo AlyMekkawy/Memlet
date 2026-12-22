@@ -128,6 +128,38 @@ fn references(db: &Connection, text: &str) -> Result<Vec<Reference>, AppError> {
     Ok(found)
 }
 
+fn names(db: &Connection, entry: &str) -> Result<Vec<String>, AppError> {
+    let found: Option<(String, String)> = db
+        .query_row(
+            "SELECT display_name, lookup_key FROM entities WHERE entry_id = ?1",
+            [entry],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    Ok(found
+        .into_iter()
+        .flat_map(|(name, key)| [name.trim().to_lowercase(), key])
+        .collect())
+}
+
+pub fn relink(
+    db: &Connection,
+    entry: &str,
+    change: impl FnOnce() -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    let mut keys = names(db, entry)?;
+    change()?;
+    keys.extend(names(db, entry)?);
+    for key in keys {
+        db.execute(
+            "UPDATE entry_references SET target_entity_id = ?2
+             WHERE normalized_key = ?1 AND target_entity_id IS NOT ?2",
+            (&key, resolve(db, &key)?),
+        )?;
+    }
+    Ok(())
+}
+
 fn resolve(db: &Connection, key: &str) -> Result<Option<String>, AppError> {
     let by_key = db
         .query_row(
