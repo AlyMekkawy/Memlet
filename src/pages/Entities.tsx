@@ -5,6 +5,7 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntityTypes from "../components/EntityTypes";
 import EntryPage from "../components/EntryPage";
 import NewEntity from "../components/NewEntity";
+import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
 
 type Props = {
@@ -113,6 +114,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
           </li>
         ))}
       </ul>
+      {shown.length === 0 && <Paige mood={error ? "worried" : "idle"} />}
       {shown.length === 0 && !error && <p className="at-meta app-status">No entities here.</p>}
     </section>
   );

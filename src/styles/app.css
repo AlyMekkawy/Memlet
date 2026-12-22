@@ -44,3 +44,8 @@ html,body,#root{height:100%}
 @keyframes app-slide{from{margin-left:-300px}}
 .app-popout{height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:0 var(--space-6) var(--space-6)}
 .at-pin[aria-pressed=true]{color:var(--oxblood)}
+.at-paige-ink{position:absolute;width:0;height:0}
+.at-paige{filter:url(#paige-ink);mix-blend-mode:multiply;display:block;width:160px;height:160px;margin:var(--space-6) auto var(--space-3);animation:app-appear .2s .15s backwards}
+.at-paige+.app-status{text-align:center}
+.app-welcome>.at-paige{float:right;margin:0 0 var(--space-4) var(--space-6)}
+@keyframes app-appear{from{opacity:0}}

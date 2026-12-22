@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
+import { SLEEPY } from "./components/Paige";
 import * as api from "./api/campaign";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
@@ -151,4 +152,42 @@ test("CAMP-10 a campaign still opens when the settings can't be read, and says s
   fireEvent.click(recent);
   expect(await screen.findByRole("navigation", { name: "Pages" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toBe("Settings are locked.");
+});
+
+const paige = () => /paige-(\w+)\.svg/.exec(document.querySelector<HTMLImageElement>(".at-paige")?.src ?? "")?.[1];
+
+test("THEME-04 Paige is worried when something fails and happy when it works", async () => {
+  m.pickFolder.mockResolvedValue("C:/New");
+  m.setDefaultFolder.mockRejectedValueOnce({ message: "Settings could not be saved." });
+  m.setDefaultFolder.mockResolvedValue({ ...settings, defaultFolder: "C:/New" });
+  render(<App />);
+  await screen.findByRole("button", { name: /Curse of Strahd/ });
+  expect(paige()).toBe("idle");
+  fireEvent.click(screen.getByRole("button", { name: "Set Default Folder…" }));
+  await screen.findByText("Settings could not be saved.");
+  expect(paige()).toBe("worried");
+  fireEvent.click(screen.getByRole("button", { name: "Set Default Folder…" }));
+  await screen.findByText("Default folder: C:/New");
+  expect(paige()).toBe("happy");
+});
+
+test("THEME-04 Paige falls asleep when nobody is there and wakes on the first move", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<App />);
+    act(() => void vi.advanceTimersByTime(SLEEPY));
+    expect(paige()).toBe("asleep");
+    fireEvent.pointerMove(window);
+    expect(paige()).toBe("idle");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("THEME-05 Paige is happy about a new campaign", async () => {
+  m.openCampaign.mockResolvedValue(strahd);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  await screen.findByText("No sessions yet.");
+  expect(paige()).toBe("happy");
 });

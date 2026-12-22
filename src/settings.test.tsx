@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
+import { listEntries } from "./api/entries";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -127,4 +128,19 @@ test("NAV-03 NAV-04 a shortcut can be changed, refused, cleared and reset", asyn
   fireEvent.click(screen.getByRole("button", { name: "Reset Shortcuts" }));
   await waitFor(() => expect(settings.shortcuts).toEqual({}));
   expect(screen.getByLabelText<HTMLInputElement>("Journal").value).toBe("Ctrl+J");
+});
+
+test("THEME-05 Paige waits once on every empty page, worried when it could not be read", async () => {
+  await openSettings();
+  const paige = () => [...document.querySelectorAll<HTMLImageElement>(".at-paige")].map((i) => /paige-(\w+)/.exec(i.src)?.[1]);
+  expect(paige()).toEqual([]);
+  for (const page of ["Journal", "Entities", "Sessions"]) {
+    fireEvent.click(screen.getByRole("button", { name: page }));
+    await onPage(page);
+    expect(paige()).toEqual(["idle"]);
+  }
+  vi.mocked(listEntries).mockRejectedValueOnce({ message: "Unreadable." });
+  fireEvent.click(screen.getByRole("button", { name: "Journal" }));
+  await screen.findByText("Unreadable.");
+  expect(paige()).toEqual(["worried"]);
 });

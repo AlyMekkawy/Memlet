@@ -6,6 +6,7 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import NewEntry from "../components/NewEntry";
+import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
 
@@ -140,7 +141,10 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
             onOpenEntry={onOpenEntry}
           />
         ) : (
-          <p className="at-meta app-status">Pick an entry on the left, or start a new one.</p>
+          <>
+            <Paige mood={error ? "worried" : "idle"} />
+            <p className="at-meta app-status">Pick an entry on the left, or start a new one.</p>
+          </>
         )}
       </section>
     </>

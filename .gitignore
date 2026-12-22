@@ -8,3 +8,6 @@ dist/
 .impeccable/*  
 Product.md
 DESIGN.md
+# Only the mascot SVGs are used
+src/mascots/**/*.png
+src/mascots/**/README.md

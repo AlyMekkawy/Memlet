@@ -5,6 +5,7 @@ import type { Settings } from "../api/bindings/Settings";
 import { closeCampaign, messageOf, revealCampaignFolder } from "../api/campaign";
 import { closePopouts } from "../api/entries";
 import EntryRow from "../components/EntryRow";
+import Paige from "../components/Paige";
 import { byPlayDate, useEntries } from "../state/entries";
 
 const MAX_SESSIONS = 6;
@@ -65,6 +66,7 @@ export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
           <EntryRow key={e.id} entry={e} reflections={settings.reflections} onOpen={onOpen} />
         ))}
       </ul>
+      {sessions.length === 0 && <Paige mood={error ? "worried" : entries.length === 0 ? "happy" : "idle"} />}
       {sessions.length === 0 && !error && <p className="at-meta app-status">No sessions yet.</p>}
     </section>
   );

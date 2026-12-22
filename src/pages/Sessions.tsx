@@ -4,6 +4,7 @@ import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryRow from "../components/EntryRow";
 import { MoodFace, MoodPicker } from "../components/Mood";
+import Paige from "../components/Paige";
 import { monthName, monthOf, monthWeeks, shiftMonth, thisMonth } from "../state/dates";
 import { byPlayDate, useEntries } from "../state/entries";
 
@@ -53,6 +54,7 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
             <EntryRow key={e.id} entry={e} reflections={settings.reflections} onOpen={onOpen} />
           ))}
         </ul>
+        {shown.length === 0 && <Paige mood={error ? "worried" : "idle"} />}
         {shown.length === 0 && !error && <p className="at-meta app-status">No sessions here.</p>}
       </section>
       <section className="app-leaf at-leaf-right" aria-label="Calendar">
