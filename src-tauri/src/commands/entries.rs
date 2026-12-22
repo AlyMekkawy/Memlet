@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Emitter, State};
 
 use super::campaign::{AppState, EntryChanged};
-use crate::campaign::save::EntryFull;
+use crate::campaign::save::{EntryFull, EntryPatch, EntrySaved};
 use crate::error::AppError;
 use crate::store::entries::{EntrySummary, EntryType};
 
@@ -29,6 +29,21 @@ pub fn entry_create(
     let made = state.with_session(|s| s.create_entry(entry_type, &title))?;
     changed(&app, made.entry.id.clone(), made.revision);
     Ok(made)
+}
+
+#[tauri::command]
+pub fn entry_save(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    patch: EntryPatch,
+    base_revision: u64,
+) -> Result<EntrySaved, AppError> {
+    let saved = state.with_session(|s| s.save_entry(&id, patch, base_revision))?;
+    if saved.revision != base_revision {
+        changed(&app, id, saved.revision);
+    }
+    Ok(saved)
 }
 
 #[tauri::command]

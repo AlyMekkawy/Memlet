@@ -36,6 +36,7 @@ pub fn run() {
             entries::entry_list,
             entries::entry_get,
             entries::entry_create,
+            entries::entry_save,
             entries::entry_convert,
             entries::entry_delete,
             entries::entry_restore,

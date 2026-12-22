@@ -110,3 +110,93 @@ fn file_01_an_entry_file_that_comes_back_with_new_text_is_reported() {
     assert_eq!(session.reconcile().unwrap(), [(id, 1)]);
     assert!(session.missing.is_empty());
 }
+
+fn searchable(session: &memlet_lib::campaign::Session, word: &str) -> i64 {
+    session
+        .db
+        .query_row(
+            "SELECT count(*) FROM entry_search WHERE entry_search MATCH ?1",
+            [word],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn file_01_an_outside_edit_updates_search_and_references() {
+    let campaign = Campaign::copy();
+    let (id, path) = first_entry(&campaign);
+    let mut session = open(&campaign.path()).unwrap();
+    fs::write(&path, "quixotic [[elara]]").unwrap();
+    session.reconcile().unwrap();
+    assert_eq!(searchable(&session, "quixotic"), 1);
+    let key: String = session
+        .db
+        .query_row(
+            "SELECT normalized_key FROM entry_references WHERE source_entry_id = ?1",
+            [&id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(key, "elara");
+}
+
+#[test]
+fn file_01_edits_made_while_closed_are_picked_up_at_open() {
+    let campaign = Campaign::copy();
+    let (_, path) = first_entry(&campaign);
+    fs::write(&path, "quixotic").unwrap();
+    let session = open(&campaign.path()).unwrap();
+    assert_eq!(searchable(&session, "quixotic"), 1);
+}
+
+#[test]
+fn file_01_a_file_locked_or_not_utf8_at_open_does_not_block_the_campaign() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let campaign = Campaign::copy();
+    let paths = entry_files(&campaign);
+    fs::write(&paths[0], b"caf\xE9").unwrap();
+    fs::write(&paths[1], "held").unwrap();
+    let _held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&paths[1])
+        .unwrap();
+    open(&campaign.path()).unwrap();
+}
+
+fn grow(campaign: &Campaign, count: usize) {
+    let mut db = rusqlite::Connection::open(campaign.path().join("campaign.sqlite")).unwrap();
+    let tx = db.transaction().unwrap();
+    for n in 0..count {
+        let id = format!("00000000-0000-4000-8000-{n:012}");
+        let body = format!("entry {n} {}", "lorem ipsum ".repeat(200));
+        tx.execute("INSERT INTO entries VALUES (?1, ?2, 'note', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')", [&id, &format!("Entry {n}")]).unwrap();
+        tx.execute(
+            "INSERT INTO entry_search (entry_id, title, body, type) VALUES (?1, ?2, ?3, 'note')",
+            [&id, &format!("Entry {n}"), &body],
+        )
+        .unwrap();
+        fs::write(
+            campaign.path().join("entries").join(format!("{id}.md")),
+            &body,
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+}
+
+#[test]
+fn budgets_for_big_campaigns_hold() {
+    let campaign = Campaign::copy();
+    grow(&campaign, 2000);
+    let started = std::time::Instant::now();
+    let mut session = open(&campaign.path()).unwrap();
+    let opened = started.elapsed();
+    let started = std::time::Instant::now();
+    assert!(session.reconcile().unwrap().is_empty());
+    let idle = started.elapsed();
+    eprintln!("OPEN 2000 {opened:?} RECONCILE 2000 {idle:?}");
+    assert!(opened.as_millis() < 2000, "open took {opened:?}");
+    assert!(idle.as_millis() < 200, "reconcile took {idle:?}");
+}

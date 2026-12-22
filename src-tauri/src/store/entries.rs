@@ -119,10 +119,7 @@ pub fn reflection(db: &Connection, id: &str) -> Result<Reflection, AppError> {
 
 pub fn valid_title(title: &str) -> Result<&str, AppError> {
     match title.trim() {
-        "" => Err(AppError::new(
-            ErrorCode::Validation,
-            "Give the entry a title.",
-        )),
+        "" => Err(invalid("Give the entry a title.")),
         title => Ok(title),
     }
 }
@@ -183,6 +180,107 @@ pub fn set_deleted(db: &Connection, id: &str, deleted: bool) -> Result<(), AppEr
     db.execute(
         "UPDATE entities SET deleted = ?2 WHERE entry_id = ?1",
         (id, deleted),
+    )?;
+    Ok(())
+}
+
+fn invalid(message: &str) -> AppError {
+    AppError::new(ErrorCode::Validation, message)
+}
+
+pub fn valid_status(status: &str) -> Result<(), AppError> {
+    if ["open", "supported", "disproved", "uncertain"].contains(&status) {
+        Ok(())
+    } else {
+        Err(invalid("That isn't a theory status."))
+    }
+}
+
+pub fn valid_number(number: f64) -> Result<i64, AppError> {
+    if number.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&number) {
+        Ok(number as i64)
+    } else {
+        Err(invalid("A session number is a whole number, 0 or more."))
+    }
+}
+
+pub fn valid_date(date: &str) -> Result<(), AppError> {
+    let shaped = date.len() == 10
+        && date.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    shaped
+        .then(|| {
+            let month = time::Month::try_from(date[5..7].parse::<u8>().ok()?).ok()?;
+            let (year, day) = (date[..4].parse().ok()?, date[8..].parse().ok()?);
+            time::Date::from_calendar_date(year, month, day).ok()
+        })
+        .flatten()
+        .map(|_| ())
+        .ok_or_else(|| invalid("That date doesn't exist."))
+}
+
+pub fn touch(db: &Connection, id: &str, now: &str) -> Result<(), AppError> {
+    db.execute(
+        "UPDATE entries SET updated_at = ?2 WHERE id = ?1",
+        (id, now),
+    )?;
+    Ok(())
+}
+
+pub fn set_title(db: &Connection, id: &str, title: &str) -> Result<(), AppError> {
+    db.execute("UPDATE entries SET title = ?2 WHERE id = ?1", (id, title))?;
+    db.execute(
+        "UPDATE entities SET display_name = ?2 WHERE entry_id = ?1",
+        (id, title),
+    )?;
+    Ok(())
+}
+
+pub fn set_status(db: &Connection, id: &str, status: &str) -> Result<(), AppError> {
+    db.execute(
+        "INSERT INTO theories (entry_id, status) VALUES (?1, ?2)
+         ON CONFLICT(entry_id) DO UPDATE SET status = excluded.status",
+        (id, status),
+    )?;
+    Ok(())
+}
+
+pub fn set_session(
+    db: &Connection,
+    id: &str,
+    number: Option<i64>,
+    date: Option<&str>,
+) -> Result<(), AppError> {
+    db.execute(
+        "INSERT INTO sessions (entry_id, session_number, session_date) VALUES (?1, ?2, ?3)
+         ON CONFLICT(entry_id) DO UPDATE
+         SET session_number = excluded.session_number, session_date = excluded.session_date",
+        (id, number, date),
+    )?;
+    Ok(())
+}
+
+pub fn set_reflection(
+    db: &Connection,
+    id: &str,
+    reflection: &Reflection,
+    now: &str,
+) -> Result<(), AppError> {
+    db.execute(
+        "INSERT INTO session_reflections (entry_id, mood, standout, next_time, notes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(entry_id) DO UPDATE SET mood = excluded.mood, standout = excluded.standout,
+           next_time = excluded.next_time, notes = excluded.notes, updated_at = excluded.updated_at",
+        (
+            id,
+            reflection.mood,
+            &reflection.standout,
+            &reflection.next_time,
+            &reflection.notes,
+            now,
+        ),
     )?;
     Ok(())
 }

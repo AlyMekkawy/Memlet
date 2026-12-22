@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension};
 
 use super::entries;
@@ -5,19 +7,45 @@ use crate::error::AppError;
 
 type Reference = (String, String, Option<String>);
 
+pub fn search_rows(db: &Connection) -> Result<HashMap<String, i64>, AppError> {
+    let mut query = db.prepare("SELECT entry_id, rowid FROM entry_search")?;
+    let rows = query
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
 pub fn reindex(db: &Connection, id: &str, text: &str) -> Result<(), AppError> {
+    let row = db
+        .query_row(
+            "SELECT rowid FROM entry_search WHERE entry_id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    reindex_row(db, id, text, row)
+}
+
+pub fn reindex_row(
+    db: &Connection,
+    id: &str,
+    text: &str,
+    rowid: Option<i64>,
+) -> Result<(), AppError> {
     let entry = entries::get(db, id)?;
     let body = body(db, id, text)?;
     let row = (entry.title, body, entry.entry_type.as_str().to_string());
-    let old = db
-        .query_row(
-            "SELECT rowid, title, body, type FROM entry_search WHERE entry_id = ?1",
-            [id],
-            |r| Ok((r.get::<_, i64>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))),
-        )
-        .optional()?;
-    if old.as_ref().map(|(_, old)| old) != Some(&row) {
-        if let Some((rowid, _)) = old {
+    let old = rowid
+        .map(|rowid| {
+            db.query_row(
+                "SELECT title, body, type FROM entry_search WHERE rowid = ?1",
+                [rowid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+        })
+        .transpose()?;
+    if old.as_ref() != Some(&row) {
+        if let Some(rowid) = rowid {
             db.execute("DELETE FROM entry_search WHERE rowid = ?1", [rowid])?;
         }
         db.execute(
