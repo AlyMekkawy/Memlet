@@ -112,9 +112,9 @@ fn ref_01_references_follow_an_entity_page_that_is_renamed_deleted_or_restored()
     rename(&mut session, &page, "Elara Sun");
     assert_eq!(linked(&session), [true, false, true, false]);
 
-    session.set_deleted(&page, true).unwrap();
+    session.delete_entry(&page).unwrap();
     assert_eq!(linked(&session), [false, false, false, false]);
-    session.set_deleted(&page, false).unwrap();
+    session.restore_entry(&page, None).unwrap();
     assert_eq!(linked(&session), [true, false, true, false]);
 
     let twin = add_entity(&mut session, "Other", "other-key");

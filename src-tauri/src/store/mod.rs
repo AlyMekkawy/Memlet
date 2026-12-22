@@ -1,3 +1,4 @@
+pub mod entities;
 pub mod entries;
 pub mod index;
 pub mod schema;

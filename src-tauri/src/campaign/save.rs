@@ -2,6 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
+use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -9,6 +10,7 @@ use super::reconcile::{Stamp, hash};
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic};
+use crate::store::entities::{self, EntitySummary};
 use crate::store::entries::{self, EntrySummary, EntryType, Reflection};
 use crate::store::index::{reindex, relabel, relink};
 
@@ -112,7 +114,40 @@ impl Session {
         entry_type: EntryType,
         title: &str,
     ) -> Result<EntryFull, AppError> {
-        let title = entries::valid_title(title)?;
+        self.add_page(entry_type, entries::valid_title(title)?, |_, _| Ok(()))
+    }
+
+    pub fn list_entities(&self) -> Result<Vec<EntitySummary>, AppError> {
+        entities::list(&self.db)
+    }
+
+    pub fn create_entity(
+        &mut self,
+        name: &str,
+        key: &str,
+        type_key: &str,
+    ) -> Result<EntryFull, AppError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "Give the entity a name.",
+            ));
+        }
+        let key = entities::valid_key(key)?;
+        entities::valid_type(&self.db, type_key)?;
+        self.add_page(EntryType::Note, name, |tx, id| {
+            entities::claim_key(tx, &key, None)?;
+            relink(tx, id, || entities::insert(tx, id, name, &key, type_key))
+        })
+    }
+
+    fn add_page(
+        &mut self,
+        entry_type: EntryType,
+        title: &str,
+        extra: impl FnOnce(&Transaction, &str) -> Result<(), AppError>,
+    ) -> Result<EntryFull, AppError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = now()?;
         let file = self.entry_file(&id);
@@ -120,6 +155,7 @@ impl Session {
         let added = (|| {
             let tx = self.db.transaction()?;
             entries::insert(&tx, &id, entry_type, title, &now)?;
+            extra(&tx, &id)?;
             reindex(&tx, &id, "")?;
             Ok::<_, AppError>(tx.commit()?)
         })();
@@ -146,10 +182,35 @@ impl Session {
         Ok(self.files.bump(id, false))
     }
 
-    pub fn set_deleted(&mut self, id: &str, deleted: bool) -> Result<u64, AppError> {
+    pub fn delete_entry(&mut self, id: &str) -> Result<u64, AppError> {
         entries::get(&self.db, id)?;
         let tx = self.db.transaction()?;
-        relink(&tx, id, || entries::set_deleted(&tx, id, deleted))?;
+        relink(&tx, id, || entries::set_deleted(&tx, id, true))?;
+        tx.commit()?;
+        Ok(self.files.bump(id, false))
+    }
+
+    pub fn restore_entry(&mut self, id: &str, key: Option<&str>) -> Result<u64, AppError> {
+        entries::get(&self.db, id)?;
+        let entity = entities::of_entry(&self.db, id)?;
+        let text = match entity {
+            Some(_) => self.text_if_present(id).unwrap_or_default(),
+            None => None,
+        };
+        let tx = self.db.transaction()?;
+        relink(&tx, id, || {
+            if let Some(entity) = &entity {
+                let key = key
+                    .map(entities::valid_key)
+                    .unwrap_or_else(|| Ok(entity.key.clone()))?;
+                entities::claim_key(&tx, &key, Some(&entity.id))?;
+                entities::set_key(&tx, &entity.id, &key)?;
+            }
+            entries::set_deleted(&tx, id, false)
+        })?;
+        if let Some(text) = &text {
+            reindex(&tx, id, text)?;
+        }
         tx.commit()?;
         Ok(self.files.bump(id, false))
     }
