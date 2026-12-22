@@ -62,7 +62,7 @@ impl AppState {
     }
 
     pub fn has_campaign(&self) -> bool {
-        self.session().is_some()
+        !matches!(self.session.try_lock(), Ok(open) if open.is_none())
     }
 
     pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
@@ -162,17 +162,17 @@ pub struct ReconcileFinished {
     pub error: Option<AppError>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn campaign_check(path: PathBuf) -> Result<(), AppError> {
     campaign::check(&path).map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn campaign_open(state: State<AppState>, path: PathBuf) -> Result<CampaignInfo, AppError> {
     state.open_campaign(&path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn campaign_create(
     state: State<AppState>,
     parent: PathBuf,
@@ -181,7 +181,7 @@ pub fn campaign_create(
     state.create_campaign(&parent, &name)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn campaign_close(state: State<AppState>) {
     *state.session() = None;
 }
@@ -191,7 +191,7 @@ pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, Ap
     Ok(Settings::load(&state.settings_file)?.recent_campaigns())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
     let path = state.with_session(|s| Ok(s.path.clone()))?;
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
@@ -239,6 +239,11 @@ pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {
 }
 
 pub fn reconcile_on_focus(window: &Window) {
+    let window = window.clone();
+    std::thread::spawn(move || reconcile_and_tell(&window));
+}
+
+fn reconcile_and_tell(window: &Window) {
     let Some(state) = window.try_state::<AppState>() else {
         return;
     };

@@ -137,3 +137,13 @@ fn entry_10_a_page_that_answered_is_never_cut_off() {
     gate.heard();
     assert!(!gate.press(after(120_000)));
 }
+
+#[test]
+fn file_01_closing_never_waits_for_a_file_check_in_progress() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    assert!(!app.has_campaign());
+    app.open_campaign(&campaign.path()).unwrap();
+    let _checking = app.session.lock().unwrap();
+    assert!(app.has_campaign());
+}
