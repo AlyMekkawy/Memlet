@@ -35,11 +35,13 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
   const [reflection, setReflection] = useState<Reflection | null>(null);
   const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
+  const [conflict, setConflict] = useState("");
   const [problem, setProblem] = useState({ title: "", number: "" });
   const [confirming, setConfirming] = useState(false);
   const [styling, setStyling] = useState(false);
   const buffer = useRef<EntryBuffer | null>(null);
   const goodNumber = useRef<number | null>(null);
+  const goodTitle = useRef("");
 
   useEffect(() => {
     let alive = true;
@@ -49,6 +51,8 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
         if (!alive || entry.dirty || full.revision < entry.revision) return;
         entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
+        goodTitle.current = full.entry.title;
+        setNotice("");
         setLoaded(full);
         setTitle(full.entry.title);
         setNumber(full.entry.sessionNumber?.toString() ?? "");
@@ -63,7 +67,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
     const entry = new EntryBuffer(id, {
       onStatus: setSaving,
       onConflict: (file) =>
-        setNotice(`This entry was also changed outside Memlet. That version is kept in the entries folder as ${file}.`),
+        setConflict(`This entry was also changed outside Memlet. That version is kept in the entries folder as ${file}.`),
       onStale: () => void load(),
     });
     buffer.current = entry;
@@ -87,6 +91,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
   const flush = () => void buffer.current?.flush().catch(() => undefined);
 
   async function act(action: () => Promise<unknown>) {
+    setNotice("");
     try {
       await buffer.current?.flush();
       await action();
@@ -100,12 +105,13 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
 
   function editNumber(text: string) {
     setNumber(text);
-    const good = /^\d*$/.test(text.trim());
-    setProblem((p) => ({
-      ...p,
-      number: good ? "" : "A session number is a whole number, 0 or more.",
-    }));
-    if (!good) return;
+    const bad = !/^\d*$/.test(text.trim())
+      ? "A session number is a whole number, 0 or more."
+      : Number(text) > Number.MAX_SAFE_INTEGER
+        ? "That session number is too big."
+        : "";
+    setProblem((p) => ({ ...p, number: bad }));
+    if (bad) return;
     goodNumber.current = text.trim() === "" ? null : Number(text);
     edit({ session: { number: goodNumber.current, date: date || null } });
   }
@@ -147,6 +153,9 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
         autoComplete="off"
         value={title}
         aria-invalid={problem.title !== ""}
+        onFocus={() => {
+          if (title.trim() !== "") goodTitle.current = title;
+        }}
         onChange={(e) => {
           const text = e.currentTarget.value;
           setTitle(text);
@@ -155,7 +164,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
             ...p,
             title: blank ? "An entry needs a title." : "",
           }));
-          if (!blank) edit({ title: text });
+          edit({ title: blank ? goodTitle.current : text });
         }}
       />
       {problem.title && <Status text={`${problem.title} The last one is kept.`} />}
@@ -218,6 +227,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           </label>
         </div>
       )}
+      {conflict && <Status text={conflict} />}
       {notice && <Status text={notice} />}
       <div style={appearanceStyle(settings.editor)}>
         <Suspense fallback={null}>

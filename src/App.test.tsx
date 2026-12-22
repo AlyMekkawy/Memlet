@@ -137,3 +137,13 @@ test("CAMP-11 CAMP-12 an open campaign can show its folder and be closed", async
   expect(await screen.findByRole("heading", { name: "Campaigns" })).toBeTruthy();
   expect(m.closeCampaign).toHaveBeenCalled();
 });
+
+test("CAMP-10 a campaign still opens when the settings can't be read, and says so", async () => {
+  m.openCampaign.mockResolvedValue(strahd);
+  render(<App />);
+  const recent = await screen.findByRole("button", { name: /Curse of Strahd/ });
+  m.getSettings.mockRejectedValue({ message: "Settings are locked." });
+  fireEvent.click(recent);
+  expect(await screen.findByRole("navigation", { name: "Pages" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("Settings are locked.");
+});

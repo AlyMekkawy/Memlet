@@ -8,22 +8,29 @@ export function useEntries() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let latest = 0;
-    const load = () => {
-      const asked = ++latest;
-      listEntries().then(
-        (list) => {
-          if (asked !== latest) return;
+    let alive = true;
+    let busy = false;
+    let again = false;
+    const load = async () => {
+      again = busy;
+      if (busy) return;
+      busy = true;
+      try {
+        const list = await listEntries();
+        if (alive) {
           setEntries(list);
           setError("");
-        },
-        (e) => asked === latest && setError(messageOf(e)),
-      );
+        }
+      } catch (e) {
+        if (alive) setError(messageOf(e));
+      }
+      busy = false;
+      if (alive && again) void load();
     };
-    load();
-    const stop = onEntryChanged(load);
+    void load();
+    const stop = onEntryChanged(() => void load());
     return () => {
-      latest = -1;
+      alive = false;
       stop();
     };
   }, []);

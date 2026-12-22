@@ -113,6 +113,27 @@ fn entry_08_numbers_sessions_from_zero_counting_deleted_and_converted() {
 }
 
 #[test]
+fn entry_08_numbering_skips_the_largest_number_that_fits() {
+    let campaign = Campaign::copy();
+    let mut empty = memlet_lib::campaign::create(&campaign.parent(), "Fresh").unwrap();
+    let mut number = |used: i64| {
+        let made = empty.create_entry(EntryType::Session, "Session").unwrap();
+        let id = &made.entry.id;
+        empty
+            .db
+            .execute(
+                "UPDATE sessions SET session_number = ?2 WHERE entry_id = ?1",
+                (id, used),
+            )
+            .unwrap();
+        made.entry.session_number
+    };
+    assert_eq!(number(9_007_199_254_740_991), Some(0));
+    assert_eq!(number(7), Some(0));
+    assert_eq!(number(8), Some(8));
+}
+
+#[test]
 fn entry_11_deleting_hides_without_erasing_and_restores() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();

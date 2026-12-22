@@ -34,10 +34,12 @@ export function shiftMonth(month: string, by: number) {
   return `${String(Math.floor(count / 12)).padStart(4, "0")}-${two((count % 12) + 1)}`;
 }
 
+const utc = (year: number, month: number, day: number) => new Date(new Date(0).setUTCFullYear(year, month, day));
+
 export function monthWeeks(month: string): (string | null)[][] {
   const [year, m] = parts(month);
-  const blanks = (new Date(Date.UTC(year, m - 1, 1)).getUTCDay() + 6) % 7;
-  const days = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  const blanks = (utc(year, m - 1, 1).getUTCDay() + 6) % 7;
+  const days = utc(year, m, 0).getUTCDate();
   const cells = Array.from({ length: Math.ceil((blanks + days) / 7) * 7 }, (_, i) => {
     const day = i - blanks + 1;
     return day >= 1 && day <= days ? `${month}-${two(day)}` : null;

@@ -139,8 +139,8 @@ pub fn insert(
     if entry_type == EntryType::Session {
         db.execute(
             "INSERT INTO sessions (entry_id, session_number)
-             SELECT ?1, coalesce(max(session_number) + 1, 0) FROM sessions",
-            [id],
+             SELECT ?1, coalesce(max(session_number) + 1, 0) FROM sessions WHERE session_number < ?2",
+            (id, MAX_NUMBER),
         )?;
     }
     add_details(db, id, entry_type)
@@ -196,8 +196,10 @@ pub fn valid_status(status: &str) -> Result<(), AppError> {
     }
 }
 
+const MAX_NUMBER: i64 = 9_007_199_254_740_991;
+
 pub fn valid_number(number: f64) -> Result<i64, AppError> {
-    if number.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&number) {
+    if number.fract() == 0.0 && (0.0..=MAX_NUMBER as f64).contains(&number) {
         Ok(number as i64)
     } else {
         Err(invalid("A session number is a whole number, 0 or more."))

@@ -3,18 +3,25 @@ import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, updateSettings } from "./api/campaign";
-import { onReconcileFinished } from "./api/entries";
+import { closeWindow, onReconcileFinished } from "./api/entries";
 import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import Sessions from "./pages/Sessions";
 import Welcome from "./pages/Welcome";
-import { flushAll } from "./state/autosave";
+import { flushAll, onCloseFailed } from "./state/autosave";
 
 const TABS = ["Home", "Journal", "Sessions"] as const;
 type Place = {
   page: (typeof TABS)[number];
   entryId: string | null;
   creating: boolean;
+};
+const DEFAULTS: Settings = {
+  recent: [],
+  defaultFolder: null,
+  reflections: true,
+  collapsedGroups: [],
+  editor: { text: null, background: null, accent: null, font: null, size: null },
 };
 const START: Place = { page: "Home", entryId: null, creating: false };
 
@@ -23,13 +30,20 @@ export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [place, setPlace] = useState(START);
   const [notice, setNotice] = useState("");
+  const [stuck, setStuck] = useState(false);
 
   useEffect(() => onReconcileFinished((result) => setNotice(result.error?.message ?? "")), []);
+  useEffect(() => onCloseFailed(setStuck), []);
 
   async function opened(info: CampaignInfo) {
-    setSettings(await getSettings());
+    let problem = "";
+    const read = await getSettings().catch((e) => {
+      problem = messageOf(e);
+      return DEFAULTS;
+    });
+    setSettings(read);
     setPlace(START);
-    setNotice("");
+    setNotice(problem);
     setCampaign(info);
   }
 
@@ -43,7 +57,11 @@ export default function App() {
   }
 
   function change(patch: SettingsPatch) {
-    updateSettings(patch).then(setSettings, (e) => setNotice(messageOf(e)));
+    setSettings((now) => now && { ...now, ...patch });
+    updateSettings(patch).catch((e) => {
+      setNotice(messageOf(e));
+      getSettings().then(setSettings, () => undefined);
+    });
   }
 
   const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
@@ -58,6 +76,15 @@ export default function App() {
           <span className="app-campaign app-status" role="alert">
             {notice}
           </span>
+        )}
+        {stuck && (
+          <button
+            type="button"
+            className="at-btn"
+            onClick={() => void closeWindow().catch((e) => setNotice(messageOf(e)))}
+          >
+            Close Without Saving
+          </button>
         )}
         {ready && (
           <button type="button" className="at-btn app-new" onClick={() => void go({ page: "Journal", creating: true })}>

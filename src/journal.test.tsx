@@ -107,6 +107,11 @@ const patched = (full: EntryFull, { title, text, status, session, reflection }: 
   },
 });
 
+const saved = async (id: string, patch: EntryPatch) => {
+  await Promise.resolve();
+  return { revision: change(id, (full) => patched(full, patch)), changed: true, conflictCopy: null };
+};
+
 beforeEach(() => {
   store = new Map();
   listeners = new Set();
@@ -138,11 +143,7 @@ beforeEach(() => {
     return full;
   });
   m.saveEntry.mockReset();
-  m.saveEntry.mockImplementation(async (id, patch) => ({
-    revision: change(id, (full) => patched(full, patch)),
-    changed: true,
-    conflictCopy: null,
-  }));
+  m.saveEntry.mockImplementation(saved);
   m.createEntry.mockReset();
   m.createEntry.mockImplementation(async (type, title) => {
     add("new", type, { title: title.trim() });
@@ -277,6 +278,34 @@ test("ENTRY-07 a bad number or blank title is explained and never blocks the tex
   });
 });
 
+test("ENTRY-07 a number too big to store is explained and never blocks the text", async () => {
+  add("S", "session", { sessionNumber: 4 });
+  await openEntry("S");
+  fireEvent.change(screen.getByLabelText("Session number"), { target: { value: "9".repeat(20) } });
+  expect(screen.getByRole("alert").textContent).toContain("too big");
+  typeText((await editors())[0], "still saved");
+  await act(flushAll);
+  expect(m.saveEntry.mock.lastCall?.[1]).toEqual({ text: "still saved" });
+});
+
+test("ENTRY-09 a title that ends up blank goes back to what it was", async () => {
+  add("Harbor", "note");
+  await openEntry("Harbor");
+  const title = screen.getByLabelText("Title");
+  for (const value of ["Har", "H"]) fireEvent.change(title, { target: { value } });
+  await act(flushAll);
+  fireEvent.change(title, { target: { value: "" } });
+  await act(flushAll);
+  expect(store.get("Harbor")?.entry.title).toBe("Harbor");
+
+  fireEvent.change(title, { target: { value: "Castle" } });
+  fireEvent.blur(title);
+  fireEvent.focus(title);
+  for (const value of ["C", ""]) fireEvent.change(title, { target: { value } });
+  await act(flushAll);
+  expect(store.get("Harbor")?.entry.title).toBe("Castle");
+});
+
 test("ENTRY-09 ENTRY-10 leaving the field, changing page or switching entry saves at once", async () => {
   add("A", "note");
   add("B", "note");
@@ -309,13 +338,30 @@ test("a failed save keeps you on the page with the text and the reason, and the 
   await act(saveThenClose);
   expect(m.closeWindow).not.toHaveBeenCalled();
   expect((await editors())[0].state.doc.toString()).toBe("precious");
-  m.saveEntry.mockImplementation(async (id, patch) => ({
-    revision: change(id, (full) => patched(full, patch)),
-    changed: true,
-    conflictCopy: null,
-  }));
+  m.saveEntry.mockImplementation(saved);
   await act(saveThenClose);
   expect(store.get("A")?.text).toBe("precious");
+  expect(m.closeWindow).toHaveBeenCalledOnce();
+});
+
+test("ENTRY-09 closing without saving is offered only after closing failed, until a save works", async () => {
+  add("A", "note");
+  await openEntry("A");
+  const offer = () => screen.queryByRole("button", { name: "Close Without Saving" });
+  m.saveEntry.mockRejectedValueOnce({ message: "no" }).mockRejectedValueOnce({ message: "no" });
+  typeText((await editors())[0], "precious");
+  await act(() => flushAll().catch(() => undefined));
+  expect(offer()).toBeNull();
+  await act(saveThenClose);
+  expect(offer()).toBeTruthy();
+  await act(flushAll);
+  expect(offer()).toBeNull();
+
+  m.saveEntry.mockRejectedValueOnce({ message: "no" });
+  typeText((await editors())[0], "more");
+  await act(saveThenClose);
+  expect(m.closeWindow).not.toHaveBeenCalled();
+  fireEvent.click(offer() as HTMLElement);
   expect(m.closeWindow).toHaveBeenCalledOnce();
 });
 
@@ -386,6 +432,34 @@ test("an entry whose file is missing shows the reason and no editor", async () =
   expect(document.querySelector(".cm-content")).toBeNull();
 });
 
+test("an entry's error goes away once it works again, a conflict message stays", async () => {
+  add("A", "note");
+  await openEntry("A");
+  const alerts = () => screen.queryAllByRole("alert").map((el) => el.textContent);
+  m.getEntry.mockRejectedValueOnce({ message: "The file is locked." });
+  act(() => void change("A", (full) => full));
+  await waitFor(() => expect(alerts()).toEqual(["The file is locked."]));
+  act(() => void change("A", (full) => full));
+  await waitFor(() => expect(alerts()).toEqual([]));
+
+  m.deleteEntry.mockRejectedValueOnce({ message: "The disk is busy." });
+  const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Delete Entry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  };
+  remove();
+  await waitFor(() => expect(alerts()).toEqual(["The disk is busy."]));
+  m.saveEntry.mockImplementationOnce(async (id, patch) => ({
+    revision: change(id, (full) => patched(full, patch)),
+    changed: true,
+    conflictCopy: "A.conflict-x.md",
+  }));
+  typeText((await editors())[0], "mine");
+  remove();
+  await screen.findByRole("button", { name: "Restore Entry" });
+  expect(alerts()).toEqual([expect.stringContaining("A.conflict-x.md")]);
+});
+
 test("ENTRY-11 ENTRY-12 deleting asks in the page, saves first, hides, and can be undone", async () => {
   add("A", "note");
   await openEntry("A");
@@ -416,6 +490,36 @@ test("ENTRY-13 ENTRY-14 groups have counts, newest edit first, and stay collapse
   await tab("Home");
   await tab("Journal");
   await waitFor(() => expect(titles("Entries")).toEqual(["T"]));
+});
+
+test("ENTRY-14 two quick folds are both kept, and a failed one is undone", async () => {
+  add("N", "note");
+  add("T", "theory");
+  await openApp("Journal");
+  await waitFor(() => expect(titles("Entries")).toEqual(["T", "N"]));
+  const fold = (name: string) => fireEvent.click(leaf("Entries").getByRole("button", { name }));
+  fold("Notes 1");
+  fold("Theories 1");
+  await waitFor(() => expect(settings.collapsedGroups).toEqual(["note", "theory"]));
+  expect(titles("Entries")).toEqual([]);
+  c.updateSettings.mockRejectedValueOnce({ message: "Settings are locked." });
+  fold("Notes 1");
+  expect((await screen.findByRole("alert")).textContent).toBe("Settings are locked.");
+  await waitFor(() => expect(titles("Entries")).toEqual([]));
+});
+
+test("ENTRY-13 many outside changes reload the list twice at most", async () => {
+  add("A", "note");
+  await openApp("Journal");
+  await waitFor(() => expect(titles("Entries")).toEqual(["A"]));
+  m.listEntries.mockClear();
+  add("B", "note");
+  act(() => {
+    for (let n = 0; n < 200; n++) listeners.forEach((run) => run({ id: `x${n}`, revision: 1 }));
+  });
+  await waitFor(() => expect(titles("Entries")).toHaveLength(2));
+  await act(async () => undefined);
+  expect(m.listEntries.mock.calls.length).toBeLessThanOrEqual(2);
 });
 
 test("ENTRY-15 the list filters by title and type", async () => {

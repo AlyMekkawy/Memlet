@@ -11,6 +11,13 @@ type Hooks = {
 };
 
 const open = new Set<EntryBuffer>();
+const watchers = new Set<(failed: boolean) => void>();
+const closeFailed = (failed: boolean) => watchers.forEach((run) => run(failed));
+
+export function onCloseFailed(run: (failed: boolean) => void) {
+  watchers.add(run);
+  return () => void watchers.delete(run);
+}
 
 export class EntryBuffer {
   revision = 0;
@@ -76,7 +83,10 @@ export class EntryBuffer {
         throw e;
       }
     }
-    if (saved) this.hooks.onStatus("Saved");
+    if (saved) {
+      this.hooks.onStatus("Saved");
+      closeFailed(false);
+    }
     if (this.stale) queueMicrotask(this.hooks.onStale);
   }
 }
@@ -89,6 +99,7 @@ export async function saveThenClose() {
   try {
     await flushAll();
   } catch {
+    closeFailed(true);
     return;
   }
   await closeWindow();

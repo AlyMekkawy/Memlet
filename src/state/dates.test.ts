@@ -19,6 +19,7 @@ test("DATE-01 the calendar puts dates on their own day in any time zone", () => 
     expect(monthName("2026-12")).toBe("December 2026");
   }
   vi.unstubAllEnvs();
+  expect(monthWeeks("0026-12")[0].indexOf("0026-12-01")).toBe(1);
   expect(monthWeeks("2028-02").flat().filter(Boolean)).toHaveLength(29);
 });
 
