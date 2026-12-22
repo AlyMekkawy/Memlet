@@ -8,7 +8,7 @@ import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
-import { convertEntry, deleteEntry, getEntry, onEntryChanged, restoreEntry } from "../api/entries";
+import { convertEntry, deleteEntry, getEntry, onEntryChanged, popOut, restoreEntry } from "../api/entries";
 import { codeOf, EntryBuffer } from "../state/autosave";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
 import Appearance, { appearanceStyle } from "./Appearance";
@@ -203,6 +203,19 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
         <span className="at-meta app-status app-saving" role="status">
           {saving}
         </span>
+        {onFocusMode && (
+          <button
+            type="button"
+            className="at-iconbtn"
+            aria-label="Pop Out"
+            title="Open in its own window"
+            onClick={() => void act(() => popOut(id))}
+          >
+            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+              <path d="M9 2h5v5M14 2 7 9M12 10v4H2V4h4" />
+            </svg>
+          </button>
+        )}
         {onFocusMode && (
           <button
             type="button"

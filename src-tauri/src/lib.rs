@@ -24,8 +24,9 @@ pub fn run() {
             WindowEvent::Focused(true) => cmd::reconcile_on_focus(window),
             WindowEvent::CloseRequested { api, .. } => {
                 windows::remember_place(window);
-                cmd::close_after_saving(window, api);
+                windows::close_after_saving(window, api);
             }
+            WindowEvent::Destroyed => windows::closed(window),
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
@@ -37,8 +38,12 @@ pub fn run() {
             cmd::campaign_reveal_folder,
             cmd::settings_get,
             cmd::settings_set,
-            cmd::close_heard,
-            cmd::close_ack,
+            windows::close_heard,
+            windows::close_refused,
+            windows::close_ack,
+            windows::popout_open,
+            windows::popouts_close,
+            windows::entry_show,
             entries::entry_list,
             entries::entry_get,
             entries::entry_create,

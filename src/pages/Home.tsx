@@ -3,6 +3,7 @@ import type { CampaignInfo } from "../api/bindings/CampaignInfo";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import { closeCampaign, messageOf, revealCampaignFolder } from "../api/campaign";
+import { closePopouts } from "../api/entries";
 import EntryRow from "../components/EntryRow";
 import { byPlayDate, useEntries } from "../state/entries";
 
@@ -32,6 +33,12 @@ export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
     }
   }
 
+  async function closeAll() {
+    await closePopouts();
+    await closeCampaign();
+    onClosed();
+  }
+
   return (
     <section>
       <h2 className="app-page-title">{campaign.name}</h2>
@@ -43,7 +50,7 @@ export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
         <button type="button" className="at-textlink" onClick={() => void run(revealCampaignFolder)}>
           Open Campaign Folder
         </button>
-        <button type="button" className="at-textlink" onClick={() => void run(() => closeCampaign().then(onClosed))}>
+        <button type="button" className="at-textlink" onClick={() => void run(closeAll)}>
           Close Campaign
         </button>
       </div>

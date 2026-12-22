@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { EntryChanged } from "./bindings/EntryChanged";
 import type { EntryFull } from "./bindings/EntryFull";
 import type { EntryPatch } from "./bindings/EntryPatch";
@@ -18,13 +18,26 @@ export const convertEntry = (id: string, entryType: EntryType) => invoke<null>("
 export const deleteEntry = (id: string) => invoke<null>("entry_delete", { id });
 export const restoreEntry = (id: string, key?: string) => invoke<null>("entry_restore", { id, key });
 export const closeHeard = () => invoke<null>("close_heard");
+export const closeRefused = () => invoke<null>("close_refused");
 export const closeWindow = () => invoke<null>("close_ack");
 
+const POPOUT = "popout-";
+export function poppedOut() {
+  const { label } = getCurrentWebviewWindow();
+  return label.startsWith(POPOUT) ? label.slice(POPOUT.length) : null;
+}
+export const popOut = (id: string) => invoke<null>("popout_open", { id });
+export const closePopouts = () => invoke<null>("popouts_close");
+export const showEntry = (id: string) => invoke<null>("entry_show", { id });
+export const keepOnTop = (on: boolean) => getCurrentWebviewWindow().setAlwaysOnTop(on);
+export const nameWindow = (title: string) => getCurrentWebviewWindow().setTitle(title);
+
 export function on<T>(event: string, run: (payload: T) => void): () => void {
-  const listening = listen<T>(event, (e) => run(e.payload));
+  const listening = getCurrentWebviewWindow().listen<T>(event, (e) => run(e.payload));
   return () => void listening.then((stop) => stop());
 }
 
 export const onEntryChanged = (run: (change: EntryChanged) => void) => on("entry-changed", run);
 export const onReconcileFinished = (run: (result: ReconcileFinished) => void) => on("reconcile-finished", run);
 export const onCloseRequested = (run: () => void) => on<null>("close-requested", run);
+export const onShowEntry = (run: (entry: EntrySummary) => void) => on("show-entry", run);

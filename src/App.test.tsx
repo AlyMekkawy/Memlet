@@ -14,12 +14,16 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   setDefaultFolder: vi.fn(),
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+  onSettingsChanged: vi.fn(() => () => undefined),
 }));
 
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
+  onShowEntry: vi.fn(() => () => undefined),
+  closePopouts: vi.fn(async () => null),
+  popOut: vi.fn(async () => null),
 }));
 
 const m = vi.mocked(api);

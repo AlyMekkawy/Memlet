@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api/entries";
-import { EntryBuffer, flushAll, SAVE_DELAY, saveThenClose } from "./autosave";
+import { EntryBuffer, flushAll, onCloseFailed, SAVE_DELAY, saveThenClose } from "./autosave";
 
-vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), closeHeard: vi.fn() }));
+vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), closeHeard: vi.fn(), closeRefused: vi.fn() }));
 
 const save = vi.mocked(api.saveEntry);
 const close = vi.mocked(api.closeWindow);
@@ -18,6 +18,7 @@ beforeEach(() => {
     conflictCopy: null,
   }));
   vi.mocked(api.closeHeard).mockResolvedValue(null);
+  vi.mocked(api.closeRefused).mockResolvedValue(null);
   buffer = new EntryBuffer("e1", hooks);
   buffer.loaded(3);
 });
@@ -165,4 +166,21 @@ test("ENT-10 sending what is due leaves a half-typed name alone, and a saved nam
   await buffer.flush();
   expect(hooks.onSaved).toHaveBeenLastCalledWith({ title: "Q" });
   expect(buffer.holding).toBe(false);
+});
+
+test("POP-03 the main window closes last, and stays when another window can't save", async () => {
+  const failed = vi.fn();
+  const stop = onCloseFailed(failed);
+  const others = vi.fn().mockRejectedValueOnce({ message: "A window refused." }).mockResolvedValue(null);
+  save.mockRejectedValueOnce({ message: "no" });
+  buffer.edit({ text: "a" });
+  await saveThenClose(others);
+  expect(others).not.toHaveBeenCalled();
+  expect(api.closeRefused).toHaveBeenCalledOnce();
+  await saveThenClose(others);
+  expect(failed).toHaveBeenLastCalledWith(true, "A window refused.");
+  expect(close).not.toHaveBeenCalled();
+  await saveThenClose(others);
+  expect(close).toHaveBeenCalledOnce();
+  stop();
 });

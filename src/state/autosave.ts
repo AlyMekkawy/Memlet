@@ -1,6 +1,6 @@
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import { messageOf } from "../api/campaign";
-import { closeHeard, closeWindow, saveEntry } from "../api/entries";
+import { closeHeard, closeRefused, closeWindow, saveEntry } from "../api/entries";
 
 export const SAVE_DELAY = 600;
 
@@ -13,8 +13,9 @@ type Hooks = {
 };
 
 const open = new Set<EntryBuffer>();
-const watchers = new Set<(failed: boolean) => void>();
-const closeFailed = (failed: boolean) => watchers.forEach((run) => run(failed));
+type Failed = (failed: boolean, message?: string) => void;
+const watchers = new Set<Failed>();
+const closeFailed: Failed = (failed, message) => watchers.forEach((run) => run(failed, message));
 
 const refusals = new Set<(message: string) => void>();
 
@@ -23,7 +24,7 @@ export function onRenameRefused(run: (message: string) => void) {
   return () => void refusals.delete(run);
 }
 
-export function onCloseFailed(run: (failed: boolean) => void) {
+export function onCloseFailed(run: Failed) {
   watchers.add(run);
   return () => void watchers.delete(run);
 }
@@ -127,12 +128,19 @@ export async function flushAll() {
   await Promise.all([...open].map((buffer) => buffer.flush()));
 }
 
-export async function saveThenClose() {
+export async function saveThenClose(closeOthers?: () => Promise<unknown>) {
   void closeHeard().catch(() => undefined);
   try {
     await flushAll();
   } catch {
     closeFailed(true);
+    void closeRefused().catch(() => undefined);
+    return;
+  }
+  try {
+    await closeOthers?.();
+  } catch (e) {
+    closeFailed(true, messageOf(e));
     return;
   }
   await closeWindow();

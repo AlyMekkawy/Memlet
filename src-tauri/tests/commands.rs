@@ -3,7 +3,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::Campaign;
-use memlet_lib::commands::campaign::{AppState, CloseGate};
+use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
 use memlet_lib::error::ErrorCode;
 
 fn state(campaign: &Campaign) -> AppState {
@@ -146,4 +146,34 @@ fn file_01_closing_never_waits_for_a_file_check_in_progress() {
     app.open_campaign(&campaign.path()).unwrap();
     let _checking = app.session.lock().unwrap();
     assert!(app.has_campaign());
+}
+
+#[test]
+fn pop_03_a_window_that_refuses_or_never_answers_stops_the_others_from_closing() {
+    let start = Instant::now();
+    let after = |ms| start + Duration::from_millis(ms);
+    let mut gate = CloseGate::default();
+    gate.press(start);
+    assert_eq!(gate.answer(after(1999)), Answer::Waiting);
+    assert_eq!(gate.answer(after(2000)), Answer::Silent);
+    gate.heard();
+    assert_eq!(gate.answer(after(60_000)), Answer::Waiting);
+    gate.refuse();
+    assert_eq!(gate.answer(after(60_000)), Answer::Refused);
+    assert!(!gate.press(after(61_000)));
+    assert_eq!(gate.answer(after(61_000)), Answer::Waiting);
+}
+
+#[test]
+fn pop_03_a_frozen_window_being_closed_no_longer_holds_up_the_rest() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let start = Instant::now();
+    let later = start + Duration::from_secs(3);
+    assert!(app.ask_to_close("popout-a", start));
+    assert!(app.ask_to_close("popout-b", later));
+    assert_eq!(app.close_answer("popout-a", later), Some(Answer::Silent));
+    assert!(!app.ask_to_close("popout-a", later));
+    assert_eq!(app.close_answer("popout-a", later), None);
+    assert_eq!(app.close_answer("popout-b", later), Some(Answer::Waiting));
 }

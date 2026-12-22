@@ -12,11 +12,15 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
   appVersion: vi.fn(async () => "0.1.0"),
+  onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
+  onShowEntry: vi.fn(() => () => undefined),
+  closePopouts: vi.fn(async () => null),
+  popOut: vi.fn(async () => null),
 }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),

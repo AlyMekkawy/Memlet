@@ -24,6 +24,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     shortcuts: {},
   })),
   updateSettings: vi.fn(async () => ({})),
+  onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(),
@@ -33,6 +34,9 @@ vi.mock("./api/entries", () => ({
   restoreEntry: vi.fn(),
   onEntryChanged: vi.fn(),
   onReconcileFinished: vi.fn(),
+  onShowEntry: vi.fn(() => () => undefined),
+  closePopouts: vi.fn(async () => null),
+  popOut: vi.fn(async () => null),
 }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),

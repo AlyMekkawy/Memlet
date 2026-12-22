@@ -3,8 +3,8 @@ import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
-import { getSettings, messageOf, updateSettings } from "./api/campaign";
-import { closeWindow, onReconcileFinished } from "./api/entries";
+import { getSettings, messageOf, onSettingsChanged, updateSettings } from "./api/campaign";
+import { closeWindow, onReconcileFinished, onShowEntry } from "./api/entries";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
@@ -38,7 +38,16 @@ export default function App() {
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
-  useEffect(() => onCloseFailed(setStuck), []);
+  useEffect(() => onSettingsChanged((next) => setSettings((now) => now && next)), []);
+  useEffect(() => onShowEntry((entry) => openSummary(entry)), []);
+  useEffect(
+    () =>
+      onCloseFailed((failed, reason) => {
+        setStuck(failed);
+        if (reason) setNotice(reason);
+      }),
+    [],
+  );
   useEffect(() => onRenameRefused(setNotice), []);
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -136,6 +145,7 @@ export default function App() {
               onClick={() => {
                 setNotice("");
                 setFileNotice("");
+                setStuck(false);
               }}
             >
               <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">

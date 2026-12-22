@@ -42,3 +42,5 @@ html,body,#root{height:100%}
 .app-focus-main>*{max-width:46rem;margin:0 auto}
 .app-focus-list .app-list{margin-top:var(--space-3)}
 @keyframes app-slide{from{margin-left:-300px}}
+.app-popout{height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:0 var(--space-6) var(--space-6)}
+.at-pin[aria-pressed=true]{color:var(--oxblood)}

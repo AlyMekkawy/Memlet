@@ -1,25 +1,47 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, CloseRequestApi, Emitter, Manager, State, Window};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Window};
 use ts_rs::TS;
 
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::settings::{EditorAppearance, RecentCampaign, Settings, Shortcuts};
 
-const CLOSE_WAIT: Duration = Duration::from_secs(2);
+pub const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub struct CloseGate {
     unheard: Option<Instant>,
+    refused: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Answer {
+    Waiting,
+    Refused,
+    Silent,
 }
 
 impl CloseGate {
     pub fn press(&mut self, now: Instant) -> bool {
+        self.refused = false;
         now.duration_since(*self.unheard.get_or_insert(now)) >= CLOSE_WAIT
+    }
+
+    pub fn refuse(&mut self) {
+        self.refused = true;
+    }
+
+    pub fn answer(&self, now: Instant) -> Answer {
+        match self.unheard {
+            _ if self.refused => Answer::Refused,
+            Some(since) if now.duration_since(since) >= CLOSE_WAIT => Answer::Silent,
+            _ => Answer::Waiting,
+        }
     }
 
     pub fn heard(&mut self) {
@@ -30,7 +52,7 @@ impl CloseGate {
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
     pub settings_file: PathBuf,
-    closing: Mutex<CloseGate>,
+    closing: Mutex<HashMap<String, CloseGate>>,
 }
 
 impl AppState {
@@ -46,8 +68,21 @@ impl AppState {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn closing(&self) -> MutexGuard<'_, CloseGate> {
+    pub fn closing(&self) -> MutexGuard<'_, HashMap<String, CloseGate>> {
         self.closing.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn ask_to_close(&self, label: &str, now: Instant) -> bool {
+        let mut gates = self.closing();
+        let give_up = gates.entry(label.into()).or_default().press(now);
+        if give_up {
+            gates.remove(label);
+        }
+        !give_up
+    }
+
+    pub fn close_answer(&self, label: &str, now: Instant) -> Option<Answer> {
+        self.closing().get(label).map(|gate| gate.answer(now))
     }
 
     pub fn with_session<T>(
@@ -220,36 +255,20 @@ pub fn settings_get(state: State<AppState>) -> Result<Settings, AppError> {
 }
 
 #[tauri::command]
-pub fn settings_set(state: State<AppState>, patch: SettingsPatch) -> Result<Settings, AppError> {
+pub fn settings_set(
+    window: Window,
+    state: State<AppState>,
+    patch: SettingsPatch,
+) -> Result<Settings, AppError> {
     let mut settings = Settings::load(&state.settings_file)?;
     settings.apply(patch)?;
     settings.save(&state.settings_file)?;
+    let _ = window.emit_filter(
+        "settings-changed",
+        &settings,
+        |target| !matches!(target, EventTarget::WebviewWindow { label } if label == window.label()),
+    );
     Ok(settings)
-}
-
-#[tauri::command]
-pub fn close_heard(state: State<AppState>) {
-    state.closing().heard();
-}
-
-#[tauri::command]
-pub fn close_ack(window: Window) -> Result<(), AppError> {
-    window.destroy().map_err(|e| AppError {
-        detail: Some(e.to_string()),
-        ..AppError::new(ErrorCode::Io, "The window could not be closed.")
-    })
-}
-
-pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {
-    let Some(state) = window.try_state::<AppState>() else {
-        return;
-    };
-    if state.has_campaign()
-        && !state.closing().press(Instant::now())
-        && window.emit("close-requested", ()).is_ok()
-    {
-        api.prevent_close();
-    }
 }
 
 pub fn reconcile_on_focus(window: &Window) {

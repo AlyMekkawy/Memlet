@@ -11,10 +11,12 @@ import "./styles/tokens.css";
 import "./styles/bundle.css";
 import "./styles/app.css";
 import App from "./App";
-import { onCloseRequested } from "./api/entries";
+import { closePopouts, onCloseRequested, poppedOut } from "./api/entries";
+import PopOut from "./pages/PopOut";
 import { saveThenClose } from "./state/autosave";
 
-onCloseRequested(() => void saveThenClose());
+const popout = poppedOut();
+onCloseRequested(() => void saveThenClose(popout ? undefined : closePopouts));
 
 for (const type of ["dragover", "drop"] as const) {
   window.addEventListener(
@@ -31,6 +33,6 @@ for (const type of ["dragover", "drop"] as const) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    {popout ? <PopOut id={popout} /> : <App />}
   </React.StrictMode>,
 );

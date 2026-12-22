@@ -24,6 +24,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   closeCampaign: vi.fn(async () => null),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
+  onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(),
@@ -37,6 +38,10 @@ vi.mock("./api/entries", () => ({
   closeHeard: vi.fn(async () => null),
   onEntryChanged: vi.fn(),
   onReconcileFinished: () => () => undefined,
+  onShowEntry: vi.fn(() => () => undefined),
+  closePopouts: vi.fn(async () => null),
+  popOut: vi.fn(async () => null),
+  closeRefused: vi.fn(async () => null),
 }));
 
 vi.mock("./api/entities", () => ({
