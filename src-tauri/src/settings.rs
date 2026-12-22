@@ -62,13 +62,23 @@ pub struct WindowPlace {
 }
 
 impl WindowPlace {
-    pub fn or_kept(self, kept: Option<WindowPlace>) -> WindowPlace {
-        match kept {
-            Some(kept) if self.maximized => WindowPlace {
-                maximized: true,
-                ..kept
-            },
-            _ => self,
+    fn moved_to(self, (x, y, width, height): (i32, i32, u32, u32)) -> WindowPlace {
+        let middle = |at: i32, size: u32| i64::from(at) + i64::from(size / 2);
+        let within = |point: i64, at: i32, size: u32| {
+            (i64::from(at)..i64::from(at) + i64::from(size)).contains(&point)
+        };
+        if within(middle(self.x, self.width), x, width)
+            && within(middle(self.y, self.height), y, height)
+        {
+            return self;
+        }
+        let (wide, high) = (self.width.min(width), self.height.min(height));
+        WindowPlace {
+            x: x + ((width - wide) / 2) as i32,
+            y: y + ((height - high) / 2) as i32,
+            width: wide,
+            height: high,
+            ..self
         }
     }
 
@@ -83,6 +93,38 @@ impl WindowPlace {
                     && top >= y - EDGE
                     && top <= y + i64::from(height) - REACHABLE
             })
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct NormalPlace {
+    now: Option<WindowPlace>,
+    before: Option<WindowPlace>,
+}
+
+impl NormalPlace {
+    pub fn saw(&mut self, place: WindowPlace) {
+        if !place.maximized {
+            if self.now != Some(place) {
+                self.before = self.now.replace(place);
+            }
+        } else if self
+            .now
+            .is_some_and(|now| (now.width, now.height) == (place.width, place.height))
+        {
+            self.now = self.before;
+        }
+    }
+
+    pub fn to_keep(&self, place: WindowPlace, screen: Option<(i32, i32, u32, u32)>) -> WindowPlace {
+        if !place.maximized {
+            return place;
+        }
+        let normal = self.now.unwrap_or(place);
+        WindowPlace {
+            maximized: true,
+            ..screen.map_or(normal, |screen| normal.moved_to(screen))
+        }
     }
 }
 

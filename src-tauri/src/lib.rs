@@ -26,6 +26,7 @@ pub fn run() {
                 windows::remember_place(window);
                 windows::close_after_saving(window, api);
             }
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => windows::follow_place(window),
             WindowEvent::Destroyed => windows::closed(window),
             _ => {}
         })

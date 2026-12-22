@@ -1,6 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,7 @@ use ts_rs::TS;
 
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
-use crate::settings::{EditorAppearance, RecentCampaign, Settings, Shortcuts};
+use crate::settings::{EditorAppearance, NormalPlace, RecentCampaign, Settings, Shortcuts};
 
 pub const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
@@ -53,6 +54,8 @@ pub struct AppState {
     pub session: Mutex<Option<Session>>,
     pub settings_file: PathBuf,
     closing: Mutex<HashMap<String, CloseGate>>,
+    normal: Mutex<NormalPlace>,
+    opening: Mutex<()>,
 }
 
 impl AppState {
@@ -61,6 +64,8 @@ impl AppState {
             session: Mutex::new(None),
             settings_file,
             closing: Mutex::default(),
+            normal: Mutex::default(),
+            opening: Mutex::default(),
         }
     }
 
@@ -70,6 +75,10 @@ impl AppState {
 
     pub fn closing(&self) -> MutexGuard<'_, HashMap<String, CloseGate>> {
         self.closing.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn normal(&self) -> MutexGuard<'_, NormalPlace> {
+        self.normal.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn ask_to_close(&self, label: &str, now: Instant) -> bool {
@@ -83,6 +92,42 @@ impl AppState {
 
     pub fn close_answer(&self, label: &str, now: Instant) -> Option<Answer> {
         self.closing().get(label).map(|gate| gate.answer(now))
+    }
+
+    pub fn close_all<W>(
+        &self,
+        open: impl Fn() -> Vec<(String, W)>,
+        ask: impl Fn(&W) -> bool,
+        destroy: impl Fn(&W),
+    ) -> Result<(), (W, Answer)> {
+        let mut asked = HashSet::new();
+        loop {
+            let open = open();
+            if open.is_empty() {
+                return Ok(());
+            }
+            for (label, window) in open {
+                let now = Instant::now();
+                if !asked.contains(&label) {
+                    if !(self.ask_to_close(&label, now) && ask(&window)) {
+                        destroy(&window);
+                    }
+                    asked.insert(label);
+                    continue;
+                }
+                if let Some(answer @ (Answer::Refused | Answer::Silent)) =
+                    self.close_answer(&label, now)
+                {
+                    return Err((window, answer));
+                }
+            }
+            sleep(Duration::from_millis(20));
+        }
+    }
+
+    pub fn one_at_a_time<T>(&self, run: impl FnOnce() -> T) -> T {
+        let _held = self.opening.lock().unwrap_or_else(|e| e.into_inner());
+        run()
     }
 
     pub fn with_session<T>(

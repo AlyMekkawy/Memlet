@@ -1,8 +1,7 @@
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use tauri::{
-    AppHandle, CloseRequestApi, Emitter, Manager, PhysicalPosition, PhysicalSize, State,
+    AppHandle, CloseRequestApi, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
 };
 
@@ -35,60 +34,57 @@ fn bring_forward(window: &WebviewWindow) {
 
 #[tauri::command(async)]
 pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
-    let title = state.with_session(|s| s.get_entry(&id))?.entry.title;
+    let title = state.changing(&app, |s| s.get_entry(&id))?.entry.title;
     let label = format!("{POPOUT}{id}");
-    if let Some(window) = app.get_webview_window(&label) {
-        bring_forward(&window);
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
-        .title(title)
-        .inner_size(POPOUT_SIZE.0, POPOUT_SIZE.1)
-        .always_on_top(true)
-        .disable_drag_drop_handler()
-        .browser_accelerator_keys(false)
-        .build()
-        .map(|_| ())
-        .map_err(|e| failed("The entry could not be opened in its own window.", e))
+    state.one_at_a_time(|| {
+        if let Some(window) = app.get_webview_window(&label) {
+            bring_forward(&window);
+            return Ok(());
+        }
+        WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
+            .title(title)
+            .inner_size(POPOUT_SIZE.0, POPOUT_SIZE.1)
+            .always_on_top(true)
+            .disable_drag_drop_handler()
+            .browser_accelerator_keys(false)
+            .build()
+            .map(|_| ())
+            .map_err(|e| failed("The entry could not be opened in its own window.", e))
+    })
 }
 
 #[tauri::command(async)]
 pub fn popouts_close(app: AppHandle, state: State<AppState>) -> Result<(), AppError> {
-    for window in popouts(&app) {
-        if state.ask_to_close(window.label(), Instant::now())
-            && window
+    let closed = state.close_all(
+        || {
+            let open = popouts(&app).into_iter();
+            open.map(|window| (window.label().to_string(), window))
+                .collect()
+        },
+        |window| {
+            window
                 .emit_to(window.label(), "close-requested", ())
                 .is_ok()
-        {
-            continue;
-        }
-        let _ = window.destroy();
-    }
-    loop {
-        let open = popouts(&app);
-        if open.is_empty() {
-            return Ok(());
-        }
-        for window in &open {
-            let message = match state.close_answer(window.label(), Instant::now()) {
-                Some(Answer::Refused) => {
-                    "An entry in its own window couldn't be saved, so nothing else was closed. The reason is in that window."
-                }
-                Some(Answer::Silent) => {
-                    "An entry's own window isn't answering. Close again to close it without saving."
-                }
-                _ => continue,
-            };
-            bring_forward(window);
-            return Err(AppError::new(ErrorCode::Io, message));
-        }
-        sleep(Duration::from_millis(20));
-    }
+        },
+        |window| {
+            let _ = window.destroy();
+        },
+    );
+    closed.map_err(|(window, answer)| {
+        bring_forward(&window);
+        let message = match answer {
+            Answer::Refused => {
+                "An entry in its own window couldn't be saved, so nothing else was closed. The reason is in that window."
+            }
+            _ => "An entry's own window isn't answering. Close again to close it without saving.",
+        };
+        AppError::new(ErrorCode::Io, message)
+    })
 }
 
 #[tauri::command(async)]
 pub fn entry_show(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
-    let entry = state.with_session(|s| s.get_entry(&id))?.entry;
+    let entry = state.changing(&app, |s| s.get_entry(&id))?.entry;
     if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.emit_to(MAIN, "show-entry", entry);
         bring_forward(&window);
@@ -151,14 +147,7 @@ pub fn show_main(app: &AppHandle) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(MAIN) else {
         return Ok(());
     };
-    let screens: Vec<_> = window
-        .available_monitors()?
-        .iter()
-        .map(|m| {
-            let (at, size) = (m.position(), m.size());
-            (at.x, at.y, size.width, size.height)
-        })
-        .collect();
+    let screens: Vec<_> = window.available_monitors()?.iter().map(area).collect();
     let kept = Settings::load(&app.state::<AppState>().settings_file)
         .ok()
         .and_then(|settings| settings.window)
@@ -166,6 +155,10 @@ pub fn show_main(app: &AppHandle) -> tauri::Result<()> {
     if let Some(place) = kept {
         window.set_position(PhysicalPosition::new(place.x, place.y))?;
         window.set_size(PhysicalSize::new(place.width, place.height))?;
+        app.state::<AppState>().normal().saw(WindowPlace {
+            maximized: false,
+            ..place
+        });
         if place.maximized {
             window.maximize()?;
         }
@@ -173,29 +166,42 @@ pub fn show_main(app: &AppHandle) -> tauri::Result<()> {
     window.show()
 }
 
-pub fn remember_place(window: &Window) {
+fn area(screen: &Monitor) -> (i32, i32, u32, u32) {
+    let (at, size) = (screen.position(), screen.size());
+    (at.x, at.y, size.width, size.height)
+}
+
+fn place_of(window: &Window) -> Option<WindowPlace> {
     if window.label() != MAIN || window.is_minimized().unwrap_or(true) {
-        return;
+        return None;
     }
-    let (Ok(at), Ok(size), Ok(maximized)) = (
-        window.outer_position(),
-        window.inner_size(),
-        window.is_maximized(),
-    ) else {
-        return;
-    };
-    let file = &window.state::<AppState>().settings_file;
-    let Ok(mut settings) = Settings::load(file) else {
-        return;
-    };
-    let place = WindowPlace {
+    let (at, size) = (window.outer_position().ok()?, window.inner_size().ok()?);
+    Some(WindowPlace {
         x: at.x,
         y: at.y,
         width: size.width,
         height: size.height,
-        maximized,
+        maximized: window.is_maximized().ok()?,
+    })
+}
+
+pub fn follow_place(window: &Window) {
+    if let (Some(state), Some(place)) = (window.try_state::<AppState>(), place_of(window)) {
+        state.normal().saw(place);
     }
-    .or_kept(settings.window);
+}
+
+pub fn remember_place(window: &Window) {
+    let Some(place) = place_of(window) else {
+        return;
+    };
+    let state = window.state::<AppState>();
+    let file = &state.settings_file;
+    let Ok(mut settings) = Settings::load(file) else {
+        return;
+    };
+    let screen = window.current_monitor().ok().flatten();
+    let place = state.normal().to_keep(place, screen.as_ref().map(area));
     if settings.window != Some(place) {
         settings.window = Some(place);
         let _ = settings.save(file);

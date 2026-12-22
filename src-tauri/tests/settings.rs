@@ -3,7 +3,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::Campaign;
-use memlet_lib::settings::{Settings, WindowPlace};
+use memlet_lib::settings::{NormalPlace, Settings, WindowPlace};
 
 #[test]
 fn camp_10_keeps_the_twelve_most_recent_newest_first() {
@@ -151,7 +151,7 @@ const PLACE: WindowPlace = WindowPlace {
 };
 
 #[test]
-fn set_04_the_window_place_survives_a_restart_and_a_maximised_window_keeps_its_old_size() {
+fn set_04_the_window_place_survives_a_restart() {
     let campaign = Campaign::copy();
     let file = campaign.parent().join("settings.json");
     let mut settings = Settings::default();
@@ -159,23 +159,6 @@ fn set_04_the_window_place_survives_a_restart_and_a_maximised_window_keeps_its_o
     settings.window = Some(PLACE);
     settings.save(&file).unwrap();
     assert_eq!(Settings::load(&file).unwrap().window, Some(PLACE));
-
-    let full = WindowPlace {
-        x: -8,
-        y: -8,
-        width: 1920,
-        height: 1080,
-        maximized: true,
-    };
-    assert_eq!(
-        full.or_kept(Some(PLACE)),
-        WindowPlace {
-            maximized: true,
-            ..PLACE
-        }
-    );
-    assert_eq!(full.or_kept(None), full);
-    assert_eq!(PLACE.or_kept(Some(full)), PLACE);
 }
 
 #[test]
@@ -228,4 +211,66 @@ fn nav_03_changed_and_cleared_shortcuts_survive_a_restart_and_nonsense_is_refuse
         );
     }
     assert_eq!(settings.shortcuts["Journal"].as_deref(), Some("Shift+F1"));
+}
+
+const FULL: WindowPlace = WindowPlace {
+    x: 1912,
+    y: -8,
+    width: 1920,
+    height: 1040,
+    maximized: true,
+};
+const LEFT: (i32, i32, u32, u32) = (0, 0, 1920, 1080);
+const RIGHT: (i32, i32, u32, u32) = (1920, 0, 1920, 1080);
+
+#[test]
+fn set_04_a_maximised_window_comes_back_on_its_own_screen_with_its_old_size() {
+    let mut normal = NormalPlace::default();
+    let beside = WindowPlace { x: 2000, ..PLACE };
+    normal.saw(PLACE);
+    normal.saw(beside);
+    normal.saw(WindowPlace {
+        maximized: false,
+        ..FULL
+    });
+    normal.saw(FULL);
+    let max = |place| WindowPlace {
+        maximized: true,
+        ..place
+    };
+    assert_eq!(normal.to_keep(FULL, Some(RIGHT)), max(beside));
+    assert_eq!(normal.to_keep(FULL, None), max(beside));
+    assert_eq!(normal.to_keep(PLACE, Some(LEFT)), PLACE);
+
+    let mut elsewhere = NormalPlace::default();
+    elsewhere.saw(PLACE);
+    let kept = elsewhere.to_keep(FULL, Some(RIGHT));
+    assert_eq!(
+        kept,
+        max(WindowPlace {
+            x: 2380,
+            y: 190,
+            ..PLACE
+        })
+    );
+    let small = elsewhere.to_keep(FULL, Some((1920, 0, 800, 600)));
+    assert_eq!(
+        (small.width, small.height, small.x, small.y),
+        (800, 600, 1920, 0)
+    );
+}
+
+#[test]
+fn set_04_a_window_restored_from_maximised_is_remembered_as_it_is_now() {
+    let mut normal = NormalPlace::default();
+    normal.saw(PLACE);
+    normal.saw(FULL);
+    let back = WindowPlace { x: 300, ..PLACE };
+    normal.saw(WindowPlace {
+        maximized: true,
+        ..back
+    });
+    normal.saw(back);
+    normal.saw(FULL);
+    assert_eq!(normal.to_keep(FULL, None).x, 300);
 }
