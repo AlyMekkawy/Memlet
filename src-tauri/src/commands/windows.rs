@@ -46,6 +46,7 @@ pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result
         .inner_size(POPOUT_SIZE.0, POPOUT_SIZE.1)
         .always_on_top(true)
         .disable_drag_drop_handler()
+        .browser_accelerator_keys(false)
         .build()
         .map(|_| ())
         .map_err(|e| failed("The entry could not be opened in its own window.", e))

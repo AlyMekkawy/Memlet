@@ -177,3 +177,10 @@ fn pop_03_a_frozen_window_being_closed_no_longer_holds_up_the_rest() {
     assert_eq!(app.close_answer("popout-a", later), None);
     assert_eq!(app.close_answer("popout-b", later), Some(Answer::Waiting));
 }
+
+#[test]
+fn entry_09_the_main_window_ignores_browser_keys_like_f5() {
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    assert_eq!(config["app"]["windows"][0]["browserAcceleratorKeys"], false);
+}
