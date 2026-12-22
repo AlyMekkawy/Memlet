@@ -100,6 +100,16 @@ test("EDIT-02 symbols come back when the cursor touches them", () => {
   expect(lines()).toEqual(["end", "Head", "**b** i"]);
 });
 
+test("EDIT-01 a link title may run over two lines", () => {
+  open('end\n[a](http://b "one\ntwo") c');
+  expect(lines()).toEqual(["end", "a", " c"]);
+});
+
+test("EDIT-02 a link definition stays as typed", () => {
+  open('end\n\n[harbor]: http://x "Title"');
+  expect(lines()[2]).toBe('[harbor]: http://x "Title"');
+});
+
 test("references and plain brackets stay as typed", () => {
   open("x\n[[elara]] and [aside] and a == b");
   expect(lines()[1]).toBe("[[elara]] and [aside] and a == b");
@@ -140,6 +150,26 @@ test("EDIT-04 ordinary punctuation is left alone", () => {
   expect(typed("|", "snake_case")).toBe("snake_case|");
   expect(typed("|", "don't")).toBe("don't|");
   expect(typed("a |", "= b")).toBe("a = b|");
+  expect(typed("|", "a == b")).toBe("a == b|");
+  expect(typed("|", "x ~~ y")).toBe("x ~~ y|");
+  expect(typed("|", "2 ** 3")).toBe("2 ** 3|");
+});
+
+test("EDIT-04 a symbol is only typed over when it closes something", () => {
+  expect(typed("if x|= y", "=")).toBe("if x=|= y");
+  expect(typed("2|*3", "*")).toBe("2*|*3");
+  expect(typed("a *b* c|*d", "*")).toBe("a *b* c*|*d");
+  expect(typed("a = b|=", "=")).toBe("a = b=|=");
+  expect(typed("**bold|**", "**")).toBe("**bold**|");
+  expect(typed("**`code`|**", "**")).toBe("**`code`**|");
+  expect(typed("**==hi|==**", "==**")).toBe("**==hi==**|");
+});
+
+test("EDIT-04 formatting symbols are plain characters in code", () => {
+  expect(typed("```\n|\n```", "if a == b")).toBe("```\nif a == b|\n```");
+  expect(typed("```\n|\n```", "int *p")).toBe("```\nint *p|\n```");
+  expect(typed("```\n|", "a = *b")).toBe("```\na = *b|");
+  expect(typed("x `a| b`", " *p")).toBe("x `a *p| b`");
 });
 
 test("EDIT-04 a selection is wrapped and stays selected", () => {

@@ -124,13 +124,17 @@ function decorate(view: EditorView): DecorationSet {
           if (/[-*+]/.test(state.sliceDoc(from, to)) && !touched(row.from, row.to)) found.push(bullet.range(from, to));
         } else if (SYMBOLS.has(name)) {
           const parent = node.node.parent;
-          if (!parent || (name === "URL" && parent.name !== "Link")) return;
+          if (!parent || parent.name === "LinkReference" || (name === "URL" && parent.name !== "Link")) return;
           const row = line(from);
           const near = name === "QuoteMark" ? touched(row.from, row.to) : touched(parent.from, parent.to);
           if (near) return;
           const space = (name === "HeaderMark" || name === "QuoteMark") && state.sliceDoc(to, to + 1) === " ";
           const lead = name === "LinkTitle" && state.sliceDoc(from - 1, from) === " " ? 1 : 0;
-          if (to > from) found.push(hide.range(from - lead, space ? to + 1 : to));
+          const end = space ? to + 1 : to;
+          for (let at = from - lead; at < end; at = line(at).to + 1) {
+            const stop = Math.min(end, line(at).to);
+            if (stop > at) found.push(hide.range(at, stop));
+          }
         }
       },
     });
@@ -226,6 +230,25 @@ const arrows = gutter({
 
 const FORMAT = "*_~=";
 
+function inCode(state: EditorState, at: number) {
+  for (let node = syntaxTree(state).resolveInner(at, -1); node.parent; node = node.parent) {
+    if (node.name === "FencedCode" || node.name === "CodeBlock") return true;
+    if (node.name === "InlineCode") return at < node.to;
+  }
+  return false;
+}
+
+function isOpen(before: string, key: string) {
+  let open = 0;
+  for (const run of before.matchAll(new RegExp(`\\${key}+`, "g"))) {
+    const left = before[run.index - 1] ?? " ";
+    const right = before[run.index + run[0].length] ?? "";
+    if (/[\s([{"'*_~=]/.test(left)) open += /\s/.test(right) ? 0 : run[0].length;
+    else open = Math.max(0, open - run[0].length);
+  }
+  return open > 0;
+}
+
 function closeFormatting(view: EditorView, from: number, to: number, key: string): boolean {
   const { state } = view;
   if (state.readOnly || view.composing || state.selection.ranges.length > 1) return false;
@@ -242,10 +265,13 @@ function closeFormatting(view: EditorView, from: number, to: number, key: string
   const after = row.text.slice(to - row.from);
 
   if (key === " " && from === to) {
-    const lone = /(?:^|[\s([{"'])([*_])$/.exec(before)?.[1];
-    return lone !== undefined && after.startsWith(lone) && after[1] !== lone ? put(" ", 1, to + 1) : false;
+    const lone = /(?:^|[\s([{"'])([*_]{1,2}|==|~~)$/.exec(before)?.[1];
+    return lone !== undefined && after.startsWith(lone) && after[lone.length] !== lone[0]
+      ? put(" ", 1, to + lone.length)
+      : false;
   }
   if (key.length !== 1 || !FORMAT.includes(key)) return false;
+  if (inCode(state, from)) return put(key, 1);
 
   const double = key === "~" || key === "=";
   if (from !== to) {
@@ -265,7 +291,7 @@ function closeFormatting(view: EditorView, from: number, to: number, key: string
   const opening = /(?:^|[\s([{"'])$/.test(lead);
   const closing = after.startsWith(key);
   if (opening && run === 1 && closing && after[1] !== key) return put(key + key, 1);
-  if (closing && !opening) return put(key, 1, to + 1);
+  if (closing && !opening && isOpen(before, key)) return put(key, 1, to + 1);
   if (closing && run === 0) return put(key, 1);
   if (!opening || /^\w/.test(after)) return put(key, 1);
   if (run === 1) return put(key.repeat(3), 1);
