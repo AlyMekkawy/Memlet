@@ -15,6 +15,13 @@ const open = new Set<EntryBuffer>();
 const watchers = new Set<(failed: boolean) => void>();
 const closeFailed = (failed: boolean) => watchers.forEach((run) => run(failed));
 
+const refusals = new Set<(message: string) => void>();
+
+export function onRenameRefused(run: (message: string) => void) {
+  refusals.add(run);
+  return () => void refusals.delete(run);
+}
+
 export function onCloseFailed(run: (failed: boolean) => void) {
   watchers.add(run);
   return () => void watchers.delete(run);
@@ -96,6 +103,7 @@ export class EntryBuffer {
         if (codeOf(e) === "RENAME_BLOCKED") {
           delete this.patch.title;
           this.hooks.onBlocked();
+          refusals.forEach((run) => run(`The new name wasn't saved. ${messageOf(e)}`));
         }
         this.hooks.onStatus(`Not saved. ${messageOf(e)}`);
         throw e;

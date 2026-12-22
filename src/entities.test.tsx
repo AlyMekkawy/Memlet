@@ -475,3 +475,16 @@ test("REF-04 an open entry's link comes alive when its entity appears", async ()
   tell(made.entryId);
   expect((await link("Tom")).className).toBe("at-ref");
 });
+
+test("ENT-10 a blocked rename is still explained after you move to another page", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  e.saveEntry.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "“Ledger” links here." });
+  fireEvent.change(name, { target: { value: "Queen" } });
+  fireEvent.blur(name);
+  await waitFor(() => expect(name.value).toBe("Elara"));
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Home", current: "page" })).toBeTruthy());
+  expect(screen.getByRole("alert").textContent).toBe("The new name wasn't saved. “Ledger” links here.");
+});

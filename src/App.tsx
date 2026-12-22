@@ -9,7 +9,7 @@ import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import Sessions from "./pages/Sessions";
 import Welcome from "./pages/Welcome";
-import { flushAll, onCloseFailed } from "./state/autosave";
+import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
 
 const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 type Place = {
@@ -36,6 +36,7 @@ export default function App() {
 
   useEffect(() => onReconcileFinished((result) => setNotice(result.error?.message ?? "")), []);
   useEffect(() => onCloseFailed(setStuck), []);
+  useEffect(() => onRenameRefused(setNotice), []);
 
   async function opened(info: CampaignInfo) {
     let problem = "";
