@@ -105,7 +105,7 @@ fn entry_08_numbers_sessions_from_zero_counting_deleted_and_converted() {
     assert_eq!(number(&mut empty).1, Some(0));
     let (second, n) = number(&mut empty);
     assert_eq!(n, Some(1));
-    empty.set_deleted(&second, true).unwrap();
+    empty.delete_entry(&second).unwrap();
     let (third, n) = number(&mut empty);
     assert_eq!(n, Some(2));
     empty.convert_entry(&third, EntryType::Note).unwrap();
@@ -140,11 +140,11 @@ fn entry_11_deleting_hides_without_erasing_and_restores() {
     let id = session.list_entries().unwrap()[0].id.clone();
     let text = session.get_entry(&id).unwrap().text;
 
-    session.set_deleted(&id, true).unwrap();
+    session.delete_entry(&id).unwrap();
     assert!(find(&session, &id).deleted);
     assert_eq!(session.get_entry(&id).unwrap().text, text);
 
-    session.set_deleted(&id, false).unwrap();
+    session.restore_entry(&id, None).unwrap();
     assert!(!find(&session, &id).deleted);
 }
 
@@ -168,9 +168,9 @@ fn entry_11_an_entity_is_deleted_and_restored_with_its_entry() {
         s.db.query_row("SELECT deleted FROM entities", [], |r| r.get(0))
             .unwrap()
     };
-    session.set_deleted(&id, true).unwrap();
+    session.delete_entry(&id).unwrap();
     assert!(deleted(&session));
-    session.set_deleted(&id, false).unwrap();
+    session.restore_entry(&id, None).unwrap();
     assert!(!deleted(&session));
 }
 

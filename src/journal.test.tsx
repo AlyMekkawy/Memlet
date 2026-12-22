@@ -34,8 +34,15 @@ vi.mock("./api/entries", () => ({
   deleteEntry: vi.fn(),
   restoreEntry: vi.fn(),
   closeWindow: vi.fn(async () => null),
+  closeHeard: vi.fn(async () => null),
   onEntryChanged: vi.fn(),
   onReconcileFinished: () => () => undefined,
+}));
+
+vi.mock("./api/entities", () => ({
+  listEntities: vi.fn(async () => []),
+  listEntityTypes: vi.fn(async () => []),
+  onEntitiesChanged: () => () => undefined,
 }));
 
 const m = vi.mocked(api);
@@ -71,6 +78,7 @@ function add(id: string, type: EntryType, part: Partial<EntrySummary> = {}, text
       sessionNumber: null,
       sessionDate: null,
       mood: null,
+      isEntity: false,
       ...part,
     },
     reflection: {
@@ -79,6 +87,7 @@ function add(id: string, type: EntryType, part: Partial<EntrySummary> = {}, text
       nextTime: "",
       notes: "",
     },
+    entity: null,
     text,
     revision: 0,
   });
@@ -367,7 +376,15 @@ test("ENTRY-09 closing without saving is offered only after closing failed, unti
 
 test("two editors on one entry end up with the same text", async () => {
   add("A", "note", {}, "start");
-  const page = <EntryPage id="A" settings={settings} onSettings={() => undefined} />;
+  const page = (
+    <EntryPage
+      id="A"
+      settings={settings}
+      onSettings={() => undefined}
+      known={{ entities: [], types: [] }}
+      onOpenEntity={() => undefined}
+    />
+  );
   render(
     <>
       {page}

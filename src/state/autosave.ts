@@ -1,6 +1,6 @@
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import { messageOf } from "../api/campaign";
-import { closeWindow, saveEntry } from "../api/entries";
+import { closeHeard, closeWindow, saveEntry } from "../api/entries";
 
 export const SAVE_DELAY = 600;
 
@@ -8,22 +8,33 @@ type Hooks = {
   onStatus: (status: string) => void;
   onConflict: (file: string) => void;
   onStale: () => void;
+  onBlocked: () => void;
 };
 
 const open = new Set<EntryBuffer>();
 const watchers = new Set<(failed: boolean) => void>();
 const closeFailed = (failed: boolean) => watchers.forEach((run) => run(failed));
 
+const refusals = new Set<(message: string) => void>();
+
+export function onRenameRefused(run: (message: string) => void) {
+  refusals.add(run);
+  return () => void refusals.delete(run);
+}
+
 export function onCloseFailed(run: (failed: boolean) => void) {
   watchers.add(run);
   return () => void watchers.delete(run);
 }
+
+export const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
 export class EntryBuffer {
   revision = 0;
   stale = false;
   private textRevision = 0;
   private patch: EntryPatch = {};
+  private held: EntryPatch = {};
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | null = null;
 
@@ -35,7 +46,7 @@ export class EntryBuffer {
   }
 
   get dirty() {
-    return this.running !== null || Object.keys(this.patch).length > 0;
+    return this.running !== null || Object.keys({ ...this.patch, ...this.held }).length > 0;
   }
 
   loaded(revision: number) {
@@ -48,12 +59,22 @@ export class EntryBuffer {
     this.patch = { ...this.patch, ...part };
     this.hooks.onStatus("Saving…");
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.flush().catch(() => undefined), SAVE_DELAY);
+    this.timer = setTimeout(() => void this.send().catch(() => undefined), SAVE_DELAY);
+  }
+
+  hold(part: EntryPatch) {
+    this.held = { ...this.held, ...part };
   }
 
   flush(): Promise<void> {
+    this.patch = { ...this.patch, ...this.held };
+    this.held = {};
+    return this.send();
+  }
+
+  private send(): Promise<void> {
     clearTimeout(this.timer);
-    if (!this.dirty) return Promise.resolve();
+    if (!this.running && Object.keys(this.patch).length === 0) return Promise.resolve();
     this.running ??= this.save().finally(() => (this.running = null));
     return this.running;
   }
@@ -79,6 +100,11 @@ export class EntryBuffer {
         if (result.conflictCopy) this.hooks.onConflict(result.conflictCopy);
       } catch (e) {
         this.patch = { ...sending, ...this.patch };
+        if (codeOf(e) === "RENAME_BLOCKED") {
+          delete this.patch.title;
+          this.hooks.onBlocked();
+          refusals.forEach((run) => run(`The new name wasn't saved. ${messageOf(e)}`));
+        }
         this.hooks.onStatus(`Not saved. ${messageOf(e)}`);
         throw e;
       }
@@ -96,6 +122,7 @@ export async function flushAll() {
 }
 
 export async function saveThenClose() {
+  void closeHeard().catch(() => undefined);
   try {
     await flushAll();
   } catch {

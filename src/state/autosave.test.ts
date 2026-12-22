@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api/entries";
 import { EntryBuffer, flushAll, SAVE_DELAY, saveThenClose } from "./autosave";
 
-vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn() }));
+vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), closeHeard: vi.fn() }));
 
 const save = vi.mocked(api.saveEntry);
 const close = vi.mocked(api.closeWindow);
-const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn() };
+const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn(), onBlocked: vi.fn() };
 let buffer: EntryBuffer;
 
 beforeEach(() => {
@@ -17,6 +17,7 @@ beforeEach(() => {
     changed: true,
     conflictCopy: null,
   }));
+  vi.mocked(api.closeHeard).mockResolvedValue(null);
   buffer = new EntryBuffer("e1", hooks);
   buffer.loaded(3);
 });
@@ -116,4 +117,40 @@ test("the window closes only once everything is saved", async () => {
   await saveThenClose();
   expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
   expect(close).toHaveBeenCalledOnce();
+});
+
+test("ENTRY-10 the page says it heard the close before the save finishes", async () => {
+  let finish: (r: { revision: number; changed: boolean; conflictCopy: null }) => void = () => undefined;
+  save.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  buffer.edit({ text: "a" });
+  const closing = saveThenClose();
+  expect(api.closeHeard).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  expect(close).not.toHaveBeenCalled();
+  finish({ revision: 4, changed: true, conflictCopy: null });
+  await closing;
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("ENT-10 a held name waits for a flush, even when other typing is saved", async () => {
+  buffer.hold({ title: "Que" });
+  expect(buffer.dirty).toBe(true);
+  buffer.edit({ entity: { description: "tall" } });
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+  expect(save).toHaveBeenCalledExactlyOnceWith("e1", { entity: { description: "tall" } }, 3);
+  buffer.hold({ title: "Queen" });
+  await flushAll();
+  expect(save).toHaveBeenLastCalledWith("e1", { title: "Queen" }, 3);
+  expect(buffer.dirty).toBe(false);
+});
+
+test("ENT-10 a blocked name is given up, so the text can still be saved", async () => {
+  save.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "Ledger is locked." });
+  buffer.hold({ title: "Queen" });
+  buffer.edit({ text: "a" });
+  await expect(flushAll()).rejects.toBeTruthy();
+  expect(hooks.onBlocked).toHaveBeenCalledOnce();
+  expect(hooks.onStatus).toHaveBeenLastCalledWith("Not saved. Ledger is locked.");
+  await flushAll();
+  expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
 });

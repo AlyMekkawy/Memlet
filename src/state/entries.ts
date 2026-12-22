@@ -3,8 +3,8 @@ import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { messageOf } from "../api/campaign";
 import { listEntries, onEntryChanged } from "../api/entries";
 
-export function useEntries() {
-  const [entries, setEntries] = useState<EntrySummary[]>([]);
+export function useReloading<T>(read: () => Promise<T>, start: T, watch: (run: () => void) => () => void) {
+  const [value, setValue] = useState(start);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -16,9 +16,9 @@ export function useEntries() {
       if (busy) return;
       busy = true;
       try {
-        const list = await listEntries();
+        const next = await read();
         if (alive) {
-          setEntries(list);
+          setValue(next);
           setError("");
         }
       } catch (e) {
@@ -28,14 +28,21 @@ export function useEntries() {
       if (alive && again) void load();
     };
     void load();
-    const stop = onEntryChanged(() => void load());
+    const stop = watch(() => void load());
     return () => {
       alive = false;
       stop();
     };
-  }, []);
+  }, [read, watch]);
 
-  return { entries, error };
+  return { value, error };
+}
+
+const NONE: EntrySummary[] = [];
+
+export function useEntries() {
+  const { value, error } = useReloading(listEntries, NONE, onEntryChanged);
+  return { entries: value, error };
 }
 
 const compare = (a: string | number, b: string | number) => (a < b ? 1 : a > b ? -1 : 0);

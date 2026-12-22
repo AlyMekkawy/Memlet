@@ -113,6 +113,7 @@ fn file_04_saving_everything_unchanged_changes_no_byte_and_no_row() {
                 date: full.entry.session_date,
             }),
             reflection: (entry.entry_type == EntryType::Session).then_some(full.reflection),
+            entity: None,
         };
         let saved = session.save_entry(&entry.id, patch, full.revision).unwrap();
         assert_eq!(saved.revision, full.revision);

@@ -1,0 +1,116 @@
+import { useState } from "react";
+import type { Settings } from "../api/bindings/Settings";
+import type { SettingsPatch } from "../api/bindings/SettingsPatch";
+import EntityTypes from "../components/EntityTypes";
+import EntryPage from "../components/EntryPage";
+import NewEntity from "../components/NewEntity";
+import { useEntities } from "../state/entities";
+
+type Props = {
+  entryId: string | null;
+  creating: boolean;
+  settings: Settings;
+  onSettings: (patch: SettingsPatch) => void;
+  onOpen: (id: string | null) => void;
+  onOpenEntry: (id: string) => void;
+};
+
+export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry }: Props) {
+  const { entities, types, error } = useEntities();
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const [deleted, setDeleted] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  if (creating) {
+    return <NewEntity entities={entities} types={types} onCreated={onOpen} onCancel={() => onOpen(entryId)} />;
+  }
+  if (entryId) {
+    return (
+      <EntryPage
+        key={entryId}
+        id={entryId}
+        settings={settings}
+        onSettings={onSettings}
+        known={{ entities, types }}
+        onOpenEntity={onOpen}
+        book={{
+          onOpen: (entry) => (entry.isEntity ? onOpen(entry.id) : onOpenEntry(entry.id)),
+          onBack: () => onOpen(null),
+        }}
+      />
+    );
+  }
+
+  const wanted = query.trim().toLowerCase();
+  const kind = types.some((t) => t.key === type) ? type : "";
+  const shown = entities
+    .filter(
+      (e) => (deleted || !e.deleted) && (kind === "" || e.typeKey === kind) && e.name.toLowerCase().includes(wanted),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
+
+  return (
+    <section>
+      <h2 className="app-page-title">Entities</h2>
+      <div className="at-orn">
+        <i />
+      </div>
+      <div className="app-actions">
+        <input
+          type="search"
+          className="at-field at-grow"
+          aria-label="Filter by name"
+          name="filter"
+          placeholder="Filter by name…"
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+        />
+        <select
+          className="at-select"
+          aria-label="Filter by type"
+          value={kind}
+          onChange={(e) => setType(e.currentTarget.value)}
+        >
+          <option value="">All Types</option>
+          {types.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          Edit Types
+        </button>
+      </div>
+      {editing && <EntityTypes types={types} />}
+      <label className="at-check-label">
+        <input
+          type="checkbox"
+          className="at-check"
+          checked={deleted}
+          onChange={(e) => setDeleted(e.currentTarget.checked)}
+        />
+        Include deleted entities
+      </label>
+      {error && (
+        <p className="at-meta app-status" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="app-list at-cards" aria-label="Entities">
+        {shown.map((e) => (
+          <li key={e.id}>
+            <button type="button" className="at-card" onClick={() => onOpen(e.entryId)}>
+              <span className="at-meta">{e.deleted ? `${typeName(e.typeKey)} · Deleted` : typeName(e.typeKey)}</span>
+              <span className="at-title">{e.name}</span>
+              {e.description && <span className="at-sub">{e.description}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {shown.length === 0 && !error && <p className="at-meta app-status">No entities here.</p>}
+    </section>
+  );
+}

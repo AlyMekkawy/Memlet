@@ -5,21 +5,21 @@ use crate::campaign::save::{EntryFull, EntryPatch, EntrySaved};
 use crate::error::AppError;
 use crate::store::entries::{EntrySummary, EntryType};
 
-fn changed(app: &AppHandle, id: String, revision: u64) {
+pub fn changed(app: &AppHandle, id: String, revision: u64) {
     let _ = app.emit("entry-changed", EntryChanged { id, revision });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn entry_list(state: State<AppState>) -> Result<Vec<EntrySummary>, AppError> {
     state.with_session(|s| s.list_entries())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn entry_get(state: State<AppState>, id: String) -> Result<EntryFull, AppError> {
     state.with_session(|s| s.get_entry(&id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn entry_create(
     app: AppHandle,
     state: State<AppState>,
@@ -31,7 +31,7 @@ pub fn entry_create(
     Ok(made)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn entry_save(
     app: AppHandle,
     state: State<AppState>,
@@ -39,14 +39,17 @@ pub fn entry_save(
     patch: EntryPatch,
     base_revision: u64,
 ) -> Result<EntrySaved, AppError> {
-    let saved = state.with_session(|s| s.save_entry(&id, patch, base_revision))?;
+    let mut saved = state.with_session(|s| s.save_entry(&id, patch, base_revision))?;
+    for (other, revision) in saved.others.drain(..) {
+        changed(&app, other, revision);
+    }
     if saved.changed {
         changed(&app, id, saved.revision);
     }
     Ok(saved)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn entry_convert(
     app: AppHandle,
     state: State<AppState>,
@@ -58,16 +61,21 @@ pub fn entry_convert(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn entry_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
-    let revision = state.with_session(|s| s.set_deleted(&id, true))?;
+    let revision = state.with_session(|s| s.delete_entry(&id))?;
     changed(&app, id, revision);
     Ok(())
 }
 
-#[tauri::command]
-pub fn entry_restore(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
-    let revision = state.with_session(|s| s.set_deleted(&id, false))?;
+#[tauri::command(async)]
+pub fn entry_restore(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    key: Option<String>,
+) -> Result<(), AppError> {
+    let revision = state.with_session(|s| s.restore_entry(&id, key.as_deref()))?;
     changed(&app, id, revision);
     Ok(())
 }

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 
 mod reconcile;
+mod rename;
 pub mod save;
 
 use reconcile::FileTable;
@@ -51,6 +52,7 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         files: FileTable::default(),
         _lock: lock,
     };
+    let _ = session.finish_renames();
     session.reconcile()?;
     Ok(session)
 }

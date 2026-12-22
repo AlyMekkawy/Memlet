@@ -110,9 +110,9 @@ test("EDIT-02 a link definition stays as typed", () => {
   expect(lines()[2]).toBe('[harbor]: http://x "Title"');
 });
 
-test("references and plain brackets stay as typed", () => {
+test("plain brackets stay as typed, and an unknown reference only loses its brackets", () => {
   open("x\n[[elara]] and [aside] and a == b");
-  expect(lines()[1]).toBe("[[elara]] and [aside] and a == b");
+  expect(lines()[1]).toBe("elara and [aside] and a == b");
 });
 
 test("EDIT-03 the arrow folds up to the next heading of the same level, the heading text does not", () => {

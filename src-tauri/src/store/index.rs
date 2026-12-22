@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::Range;
 
 use rusqlite::{Connection, OptionalExtension};
 
@@ -108,24 +109,35 @@ fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
     Ok(body)
 }
 
-fn references(db: &Connection, text: &str) -> Result<Vec<Reference>, AppError> {
+pub fn links(text: &str) -> Vec<Range<usize>> {
     let mut found = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("[[") {
-        let embed = rest[..start].ends_with('!');
-        let inner = &rest[start + 2..];
-        let end = inner.find(['[', ']', '\n']).unwrap_or(inner.len());
-        if !embed && inner[end..].starts_with("]]") && !inner[..end].trim().is_empty() {
-            let raw = &inner[..end];
-            let key = raw.trim().to_lowercase();
-            let target = resolve(db, &key)?;
-            found.push((raw.to_string(), key, target));
-            rest = &inner[end + 2..];
+    let mut at = 0;
+    while let Some(start) = text[at..].find("[[").map(|n| at + n) {
+        let embed = text[at..start].ends_with('!');
+        let from = start + 2;
+        let to = text[from..]
+            .find(['[', ']', '\n'])
+            .map_or(text.len(), |n| from + n);
+        if !embed && text[to..].starts_with("]]") && !text[from..to].trim().is_empty() {
+            found.push(from..to);
+            at = to + 2;
         } else {
-            rest = &rest[start + 1..];
+            at = start + 1;
         }
     }
-    Ok(found)
+    found
+}
+
+fn references(db: &Connection, text: &str) -> Result<Vec<Reference>, AppError> {
+    links(text)
+        .into_iter()
+        .map(|link| {
+            let raw = &text[link];
+            let key = raw.trim().to_lowercase();
+            let target = resolve(db, &key)?;
+            Ok((raw.to_string(), key, target))
+        })
+        .collect()
 }
 
 fn names(db: &Connection, entry: &str) -> Result<Vec<String>, AppError> {

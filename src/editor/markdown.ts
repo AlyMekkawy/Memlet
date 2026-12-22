@@ -22,6 +22,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
+import { type Links, references } from "./references";
 
 const BOM = "\uFEFF";
 const prefix = Facet.define<string, string>({
@@ -301,7 +302,9 @@ function closeFormatting(view: EditorView, from: number, to: number, key: string
 
 const brackets = ["(", "[", "{", "'", '"', "`", "*", "_"];
 
-export function editorState(text: string, onChange: (text: string) => void): EditorState {
+const NO_LINKS: Links = { entities: [], onFollow: () => undefined };
+
+export function editorState(text: string, onChange: (text: string) => void, links = NO_LINKS): EditorState {
   const bom = text.startsWith(BOM) ? BOM : "";
   const doc = text.slice(bom.length);
   const crlf = doc.includes("\r\n") && !/(^|[^\r])\n|\r(?!\n)/.test(doc);
@@ -320,6 +323,7 @@ export function editorState(text: string, onChange: (text: string) => void): Edi
     codeFolding(),
     arrows,
     preview,
+    references(links),
     keymap.of([...closeBracketsKeymap, ...foldKeymap, ...historyKeymap, ...defaultKeymap]),
     EditorView.lineWrapping,
     EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),

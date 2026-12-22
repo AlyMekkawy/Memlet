@@ -2,6 +2,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
+use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -9,6 +10,7 @@ use super::reconcile::{Stamp, hash};
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic};
+use crate::store::entities::{self, EntitySummary, EntityType};
 use crate::store::entries::{self, EntrySummary, EntryType, Reflection};
 use crate::store::index::{reindex, relabel, relink};
 
@@ -17,6 +19,7 @@ use crate::store::index::{reindex, relabel, relink};
 pub struct EntryFull {
     pub entry: EntrySummary,
     pub reflection: Reflection,
+    pub entity: Option<EntitySummary>,
     pub text: String,
     #[ts(type = "number")]
     pub revision: u64,
@@ -31,6 +34,15 @@ pub struct EntryPatch {
     pub status: Option<String>,
     pub session: Option<SessionPatch>,
     pub reflection: Option<Reflection>,
+    pub entity: Option<EntityPatch>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export, export_to = "../../src/api/bindings/", optional_fields)]
+pub struct EntityPatch {
+    pub type_key: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
@@ -48,10 +60,12 @@ pub struct EntrySaved {
     pub revision: u64,
     pub changed: bool,
     pub conflict_copy: Option<String>,
+    #[serde(skip)]
+    pub others: Vec<(String, u64)>,
 }
 
 impl Session {
-    fn entry_file(&self, id: &str) -> PathBuf {
+    pub(super) fn entry_file(&self, id: &str) -> PathBuf {
         self.path.join("entries").join(format!("{id}.md"))
     }
 
@@ -77,12 +91,13 @@ impl Session {
         Ok(EntryFull {
             entry: entries::get(&self.db, id)?,
             reflection: entries::reflection(&self.db, id)?,
+            entity: entities::of_entry(&self.db, id)?,
             text,
             revision: self.files.revision(id),
         })
     }
 
-    fn read_entry(&self, id: &str) -> Result<(Stamp, String), AppError> {
+    pub(super) fn read_entry(&self, id: &str) -> Result<(Stamp, String), AppError> {
         let file = self.entry_file(id);
         let mut stamp = Stamp::of(&file).map_err(|e| match e.kind() {
             ErrorKind::NotFound => AppError::new(
@@ -96,7 +111,7 @@ impl Session {
         Ok((stamp, text))
     }
 
-    fn text_if_present(&mut self, id: &str) -> Result<Option<String>, AppError> {
+    pub(super) fn text_if_present(&mut self, id: &str) -> Result<Option<String>, AppError> {
         match self.read_entry(id) {
             Ok((_, text)) => Ok(Some(text)),
             Err(e) if e.code == ErrorCode::NotFound => {
@@ -112,7 +127,56 @@ impl Session {
         entry_type: EntryType,
         title: &str,
     ) -> Result<EntryFull, AppError> {
-        let title = entries::valid_title(title)?;
+        self.add_page(entry_type, entries::valid_title(title)?, |_, _| Ok(()))
+    }
+
+    pub fn list_entities(&self) -> Result<Vec<EntitySummary>, AppError> {
+        entities::list(&self.db)
+    }
+
+    pub fn mentions(&self, entry: &str) -> Result<Vec<EntrySummary>, AppError> {
+        entries::mentions(&self.db, entry)
+    }
+
+    pub fn create_entity(
+        &mut self,
+        name: &str,
+        key: &str,
+        type_key: &str,
+    ) -> Result<EntryFull, AppError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "Give the entity a name.",
+            ));
+        }
+        let key = entities::valid_key(key)?;
+        entities::valid_type(&self.db, type_key)?;
+        self.add_page(EntryType::Note, name, |tx, id| {
+            entities::claim_key(tx, &key, None)?;
+            relink(tx, id, || entities::insert(tx, id, name, &key, type_key))
+        })
+    }
+
+    pub fn list_entity_types(&self) -> Result<Vec<EntityType>, AppError> {
+        entities::types(&self.db)
+    }
+
+    pub fn save_entity_type(&self, key: Option<&str>, name: &str) -> Result<String, AppError> {
+        entities::save_type(&self.db, key, name)
+    }
+
+    pub fn delete_entity_type(&self, key: &str) -> Result<(), AppError> {
+        entities::delete_type(&self.db, key)
+    }
+
+    fn add_page(
+        &mut self,
+        entry_type: EntryType,
+        title: &str,
+        extra: impl FnOnce(&Transaction, &str) -> Result<(), AppError>,
+    ) -> Result<EntryFull, AppError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = now()?;
         let file = self.entry_file(&id);
@@ -120,6 +184,7 @@ impl Session {
         let added = (|| {
             let tx = self.db.transaction()?;
             entries::insert(&tx, &id, entry_type, title, &now)?;
+            extra(&tx, &id)?;
             reindex(&tx, &id, "")?;
             Ok::<_, AppError>(tx.commit()?)
         })();
@@ -146,10 +211,36 @@ impl Session {
         Ok(self.files.bump(id, false))
     }
 
-    pub fn set_deleted(&mut self, id: &str, deleted: bool) -> Result<u64, AppError> {
+    pub fn delete_entry(&mut self, id: &str) -> Result<u64, AppError> {
         entries::get(&self.db, id)?;
         let tx = self.db.transaction()?;
-        relink(&tx, id, || entries::set_deleted(&tx, id, deleted))?;
+        relink(&tx, id, || entries::set_deleted(&tx, id, true))?;
+        tx.commit()?;
+        Ok(self.files.bump(id, false))
+    }
+
+    pub fn restore_entry(&mut self, id: &str, key: Option<&str>) -> Result<u64, AppError> {
+        entries::get(&self.db, id)?;
+        let entity = entities::of_entry(&self.db, id)?;
+        let text = match entity {
+            Some(_) => self.text_if_present(id).unwrap_or_default(),
+            None => None,
+        };
+        let tx = self.db.transaction()?;
+        relink(&tx, id, || {
+            if let Some(entity) = &entity {
+                let key = key
+                    .map(entities::valid_key)
+                    .unwrap_or_else(|| Ok(entity.key.clone()))?;
+                entities::claim_key(&tx, &key, Some(&entity.id))?;
+                entities::set_key(&tx, &entity.id, &key)?;
+                entities::revive_type(&tx, &entity.type_key)?;
+            }
+            entries::set_deleted(&tx, id, false)
+        })?;
+        if let Some(text) = &text {
+            reindex(&tx, id, text)?;
+        }
         tx.commit()?;
         Ok(self.files.bump(id, false))
     }
@@ -189,17 +280,53 @@ impl Session {
             ));
         }
 
+        let entity = entities::of_entry(&self.db, id)?;
+        let facts = match (&entity, patch.entity) {
+            (_, None) => None,
+            (None, Some(_)) => {
+                return Err(AppError::new(
+                    ErrorCode::Validation,
+                    "This entry isn't an entity.",
+                ));
+            }
+            (Some(old), Some(new)) => {
+                let kind = new.type_key.unwrap_or_else(|| old.type_key.clone());
+                if kind != old.type_key {
+                    entities::valid_type(&self.db, &kind)?;
+                }
+                let description = new.description.unwrap_or_else(|| old.description.clone());
+                Some((old.id.clone(), kind, description))
+                    .filter(|(_, k, d)| (k, d) != (&old.type_key, &old.description))
+            }
+        };
+
+        let mut others = Vec::new();
+        let mut title = title;
+        if let Some(name) = title
+            && let Some(entity) = entity
+        {
+            others = self.rename_entity(entity, name)?;
+            title = None;
+        }
+        let renamed = !others.is_empty();
+        others.retain(|(other, _)| other != id);
+
         let now = now()?;
         if let Some(text) = &patch.text {
             self.write_entry(id, text, base_revision, &now)?;
         }
         let text_changed = self.files.unfinished.contains_key(id);
-        let edited = text_changed || title.is_some() || status.is_some() || details.is_some();
+        let edited = text_changed
+            || title.is_some()
+            || status.is_some()
+            || details.is_some()
+            || facts.is_some();
         if !edited && reflection.is_none() {
             return Ok(EntrySaved {
                 revision: self.files.revision(id),
-                changed: false,
+                changed: renamed,
                 conflict_copy: None,
+                others,
             });
         }
 
@@ -220,6 +347,9 @@ impl Session {
         if let Some((number, date)) = &details {
             entries::set_session(&tx, id, *number, date.as_deref())?;
         }
+        if let Some((entity, kind, description)) = &facts {
+            entities::set_facts(&tx, entity, kind, description)?;
+        }
         if let Some(reflection) = &reflection {
             entries::set_reflection(&tx, id, reflection, &now)?;
         }
@@ -233,6 +363,7 @@ impl Session {
             revision: self.files.bump(id, text_changed),
             changed: true,
             conflict_copy: self.files.unfinished.remove(id).flatten(),
+            others,
         })
     }
 
