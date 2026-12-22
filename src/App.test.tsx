@@ -18,13 +18,21 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 const m = vi.mocked(api);
 const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null };
 
+const settings = {
+  recent: [],
+  defaultFolder: null,
+  reflections: true,
+  collapsedGroups: [],
+  editor: { text: null, background: null, accent: null, font: null, size: null },
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   m.recentCampaigns.mockResolvedValue([
     { path: "C:/Games/Strahd", name: "Curse of Strahd", missing: false },
     { path: "C:/Old/Gone", name: "Lost Mine", missing: true },
   ]);
-  m.getSettings.mockResolvedValue({ recent: [], defaultFolder: null });
+  m.getSettings.mockResolvedValue(settings);
 });
 
 afterEach(cleanup);
@@ -99,9 +107,9 @@ test("CAMP-10 an open campaign says when its recents could not be saved", async 
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {
-  m.getSettings.mockResolvedValue({ recent: [], defaultFolder: "C:/Games" });
+  m.getSettings.mockResolvedValue({ ...settings, defaultFolder: "C:/Games" });
   m.pickFolder.mockResolvedValue("C:/New");
-  m.setDefaultFolder.mockResolvedValue({ recent: [], defaultFolder: "C:/New" });
+  m.setDefaultFolder.mockResolvedValue({ ...settings, defaultFolder: "C:/New" });
   render(<App />);
   await screen.findByText("Default folder: C:/Games");
   fireEvent.click(screen.getByRole("button", { name: "Set Default Folder…" }));

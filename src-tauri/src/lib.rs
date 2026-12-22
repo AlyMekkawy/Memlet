@@ -19,10 +19,10 @@ pub fn run() {
             app.manage(AppState::new(settings_file));
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::Focused(true) = event {
-                cmd::reconcile_on_focus(window);
-            }
+        .on_window_event(|window, event| match event {
+            WindowEvent::Focused(true) => cmd::reconcile_on_focus(window),
+            WindowEvent::CloseRequested { api, .. } => cmd::close_after_saving(window, api),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             cmd::campaign_check,
@@ -33,6 +33,7 @@ pub fn run() {
             cmd::campaign_reveal_folder,
             cmd::settings_get,
             cmd::settings_set,
+            cmd::close_ack,
             entries::entry_list,
             entries::entry_get,
             entries::entry_create,

@@ -73,3 +73,71 @@ fn camp_10_a_damaged_settings_file_is_set_aside_not_overwritten() {
         b"{\"recent\": [trunc"
     );
 }
+
+#[test]
+fn entry_14_sess_08_edit_06_choices_survive_a_restart_and_old_files_still_load() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    use memlet_lib::settings::EditorAppearance;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    std::fs::write(&file, r#"{"recent": [], "defaultFolder": "C:/Games"}"#).unwrap();
+    let mut settings = Settings::load(&file).unwrap();
+    assert!(settings.reflections);
+    assert!(settings.collapsed_groups.is_empty());
+    assert_eq!(settings.editor, EditorAppearance::default());
+
+    let editor = EditorAppearance {
+        text: Some("#112233".into()),
+        font: Some("georgia".into()),
+        size: Some(20),
+        ..Default::default()
+    };
+    settings
+        .apply(SettingsPatch {
+            reflections: Some(false),
+            collapsed_groups: Some(vec!["note".into()]),
+            editor: Some(editor.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+    settings.save(&file).unwrap();
+
+    let again = Settings::load(&file).unwrap();
+    assert_eq!(again.default_folder, Some(PathBuf::from("C:/Games")));
+    assert!(!again.reflections);
+    assert_eq!(again.collapsed_groups, ["note"]);
+    assert_eq!(again.editor, editor);
+}
+
+#[test]
+fn edit_06_refuses_a_bad_colour_font_or_size() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    use memlet_lib::settings::EditorAppearance;
+    let none = EditorAppearance::default;
+    for editor in [
+        EditorAppearance {
+            text: Some("red; }".into()),
+            ..none()
+        },
+        EditorAppearance {
+            font: Some("papyrus".into()),
+            ..none()
+        },
+        EditorAppearance {
+            size: Some(11),
+            ..none()
+        },
+        EditorAppearance {
+            size: Some(29),
+            ..none()
+        },
+    ] {
+        let mut settings = Settings::default();
+        let patch = SettingsPatch {
+            editor: Some(editor),
+            ..Default::default()
+        };
+        assert!(settings.apply(patch).is_err());
+        assert_eq!(settings, Settings::default());
+    }
+}
