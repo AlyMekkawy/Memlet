@@ -486,6 +486,14 @@ fn ref_05_an_unfinished_change_never_reaches_outside_the_entries_folder() {
 }
 
 #[test]
+fn ref_05_an_empty_folder_left_by_a_killed_rename_is_removed() {
+    let campaign = Campaign::copy();
+    fs::create_dir(campaign.path().join(".atreya")).unwrap();
+    drop(open(&campaign.path()).unwrap());
+    assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
+}
+
+#[test]
 fn killed_mid_rename_child() {
     let Ok(folder) = std::env::var("MEMLET_RENAME") else {
         return;

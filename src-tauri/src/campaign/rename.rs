@@ -241,7 +241,10 @@ impl Session {
     pub fn finish_renames(&self) -> Result<(), AppError> {
         let folder = self.renames();
         let found = match fs::read_dir(&folder) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                let _ = fs::remove_dir(self.path.join(".atreya"));
+                return Ok(());
+            }
             found => found?,
         };
         let mut problem = None;
