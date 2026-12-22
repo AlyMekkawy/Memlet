@@ -45,6 +45,7 @@ pub fn run() {
             entities::entity_list,
             entities::entity_create,
             entities::entity_rename_key,
+            entities::entity_mentions,
             entities::entity_type_list,
             entities::entity_type_save,
             entities::entity_type_delete,

@@ -19,6 +19,7 @@ use crate::store::index::{reindex, relabel, relink};
 pub struct EntryFull {
     pub entry: EntrySummary,
     pub reflection: Reflection,
+    pub entity: Option<EntitySummary>,
     pub text: String,
     #[ts(type = "number")]
     pub revision: u64,
@@ -33,6 +34,15 @@ pub struct EntryPatch {
     pub status: Option<String>,
     pub session: Option<SessionPatch>,
     pub reflection: Option<Reflection>,
+    pub entity: Option<EntityPatch>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export, export_to = "../../src/api/bindings/", optional_fields)]
+pub struct EntityPatch {
+    pub type_key: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
@@ -81,6 +91,7 @@ impl Session {
         Ok(EntryFull {
             entry: entries::get(&self.db, id)?,
             reflection: entries::reflection(&self.db, id)?,
+            entity: entities::of_entry(&self.db, id)?,
             text,
             revision: self.files.revision(id),
         })
@@ -121,6 +132,10 @@ impl Session {
 
     pub fn list_entities(&self) -> Result<Vec<EntitySummary>, AppError> {
         entities::list(&self.db)
+    }
+
+    pub fn mentions(&self, entry: &str) -> Result<Vec<EntrySummary>, AppError> {
+        entries::mentions(&self.db, entry)
     }
 
     pub fn create_entity(
@@ -265,10 +280,30 @@ impl Session {
             ));
         }
 
+        let entity = entities::of_entry(&self.db, id)?;
+        let facts = match (&entity, patch.entity) {
+            (_, None) => None,
+            (None, Some(_)) => {
+                return Err(AppError::new(
+                    ErrorCode::Validation,
+                    "This entry isn't an entity.",
+                ));
+            }
+            (Some(old), Some(new)) => {
+                let kind = new.type_key.unwrap_or_else(|| old.type_key.clone());
+                if kind != old.type_key {
+                    entities::valid_type(&self.db, &kind)?;
+                }
+                let description = new.description.unwrap_or_else(|| old.description.clone());
+                Some((old.id.clone(), kind, description))
+                    .filter(|(_, k, d)| (k, d) != (&old.type_key, &old.description))
+            }
+        };
+
         let mut others = Vec::new();
         let mut title = title;
         if let Some(name) = title
-            && let Some(entity) = entities::of_entry(&self.db, id)?
+            && let Some(entity) = entity
         {
             others = self.rename_entity(entity, name)?;
             title = None;
@@ -281,7 +316,11 @@ impl Session {
             self.write_entry(id, text, base_revision, &now)?;
         }
         let text_changed = self.files.unfinished.contains_key(id);
-        let edited = text_changed || title.is_some() || status.is_some() || details.is_some();
+        let edited = text_changed
+            || title.is_some()
+            || status.is_some()
+            || details.is_some()
+            || facts.is_some();
         if !edited && reflection.is_none() {
             return Ok(EntrySaved {
                 revision: self.files.revision(id),
@@ -307,6 +346,9 @@ impl Session {
         }
         if let Some((number, date)) = &details {
             entries::set_session(&tx, id, *number, date.as_deref())?;
+        }
+        if let Some((entity, kind, description)) = &facts {
+            entities::set_facts(&tx, entity, kind, description)?;
         }
         if let Some(reflection) = &reflection {
             entries::set_reflection(&tx, id, reflection, &now)?;

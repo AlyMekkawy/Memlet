@@ -86,8 +86,9 @@ impl Session {
         })
     }
 
-    pub fn key_users(&mut self, entry: &str) -> Result<Vec<EntrySummary>, AppError> {
+    pub fn key_users(&self, entry: &str, key: &str) -> Result<Vec<EntrySummary>, AppError> {
         let entity = self.entity(entry)?;
+        entities::check_key(&self.db, &entities::valid_key(key)?, Some(&entity.id))?;
         self.linking(&entity.id, &entity.key)
     }
 

@@ -12,9 +12,10 @@ type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   onOpen: (id: string | null) => void;
+  onOpenEntry: (id: string) => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, onOpen }: Props) {
+export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry }: Props) {
   const { entities, types, error } = useEntities();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -24,7 +25,22 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
   if (creating) {
     return <NewEntity entities={entities} types={types} onCreated={onOpen} onCancel={() => onOpen(entryId)} />;
   }
-  if (entryId) return <EntryPage key={entryId} id={entryId} settings={settings} onSettings={onSettings} />;
+  if (entryId) {
+    return (
+      <EntryPage
+        key={entryId}
+        id={entryId}
+        settings={settings}
+        onSettings={onSettings}
+        book={{
+          entities,
+          types,
+          onOpen: (entry) => (entry.isEntity ? onOpen(entry.id) : onOpenEntry(entry.id)),
+          onBack: () => onOpen(null),
+        }}
+      />
+    );
+  }
 
   const wanted = query.trim().toLowerCase();
   const kind = types.some((t) => t.key === type) ? type : "";

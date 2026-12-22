@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { EntryFull } from "../api/bindings/EntryFull";
+import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import type { EntryType } from "../api/bindings/EntryType";
 import type { Reflection } from "../api/bindings/Reflection";
@@ -7,8 +8,10 @@ import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { messageOf } from "../api/campaign";
 import { convertEntry, deleteEntry, getEntry, onEntryChanged, restoreEntry } from "../api/entries";
-import { EntryBuffer } from "../state/autosave";
+import { codeOf, EntryBuffer } from "../state/autosave";
+import { type Entities, suggestKey } from "../state/entities";
 import Appearance, { appearanceStyle } from "./Appearance";
+import EntityFacts from "./EntityFacts";
 import { MoodPicker } from "./Mood";
 
 const Editor = lazy(() => import("../editor/Editor"));
@@ -24,9 +27,10 @@ type Props = {
   id: string;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
+  book?: Entities & { onOpen: (entry: EntrySummary) => void; onBack: () => void };
 };
 
-export default function EntryPage({ id, settings, onSettings }: Props) {
+export default function EntryPage({ id, settings, onSettings, book }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -39,9 +43,11 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
   const [problem, setProblem] = useState({ title: "", number: "" });
   const [confirming, setConfirming] = useState(false);
   const [styling, setStyling] = useState(false);
+  const [newKey, setNewKey] = useState<string | null>(null);
   const buffer = useRef<EntryBuffer | null>(null);
   const goodNumber = useRef<number | null>(null);
   const goodTitle = useRef("");
+  const savedTitle = useRef("");
 
   useEffect(() => {
     let alive = true;
@@ -52,6 +58,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
         entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
         goodTitle.current = full.entry.title;
+        savedTitle.current = full.entry.title;
         setNotice("");
         setLoaded(full);
         setTitle(full.entry.title);
@@ -69,6 +76,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
       onConflict: (file) =>
         setConflict(`This entry was also changed outside Memlet. That version is kept in the entries folder as ${file}.`),
       onStale: () => void load(),
+      onBlocked: () => setTitle(savedTitle.current),
     });
     buffer.current = entry;
     void load();
@@ -102,6 +110,26 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
 
   if (!loaded || !reflection) return notice ? <Status text={notice} /> : null;
   const { entry } = loaded;
+  const entity = book ? loaded.entity : null;
+  const noun = entity ? "Entity" : "Entry";
+
+  function editFacts(part: { typeKey?: string; description?: string }) {
+    if (!entity) return;
+    const next = { ...entity, ...part };
+    setLoaded((now) => now && { ...now, entity: next });
+    edit({ entity: { typeKey: next.typeKey, description: next.description } });
+  }
+
+  const restore = (key?: string) =>
+    act(async () => {
+      try {
+        await restoreEntry(id, key);
+        setNewKey(null);
+      } catch (e) {
+        if (entity && codeOf(e) === "KEY_TAKEN") setNewKey(suggestKey(key ?? entity.key, book?.entities ?? []));
+        throw e;
+      }
+    });
 
   function editNumber(text: string) {
     setNumber(text);
@@ -122,10 +150,10 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
     edit({ reflection: next });
   }
 
-  return (
+  const article = (
     <article className="at-entry" onBlur={flush}>
       <div className="app-actions">
-        <select
+        {!entity && (<select
           className="at-stamp"
           aria-label="Entry type"
           value={entry.type}
@@ -140,7 +168,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           <option value="note">Note</option>
           <option value="theory">Theory</option>
           <option value="session">Session</option>
-        </select>
+        </select>)}
         {entry.deleted && <span className="at-meta">Deleted</span>}
         <span className="at-meta app-status app-saving" role="status">
           {saving}
@@ -148,7 +176,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
       </div>
       <input
         className="at-field at-titlefield"
-        aria-label="Title"
+        aria-label={entity ? "Name" : "Title"}
         name="title"
         autoComplete="off"
         value={title}
@@ -162,16 +190,19 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           const blank = text.trim() === "";
           setProblem((p) => ({
             ...p,
-            title: blank ? "An entry needs a title." : "",
+            title: blank ? `An ${noun.toLowerCase()} needs a ${entity ? "name" : "title"}.` : "",
           }));
-          edit({ title: blank ? goodTitle.current : text });
+          const patch = { title: blank ? goodTitle.current : text };
+          if (entity) buffer.current?.hold(patch);
+          else edit(patch);
         }}
+        onKeyDown={(e) => entity && e.key === "Enter" && e.currentTarget.blur()}
       />
       {problem.title && <Status text={`${problem.title} The last one is kept.`} />}
       <div className="at-orn">
         <i />
       </div>
-      {entry.type === "session" && (
+      {!entity && entry.type === "session" && (
         <div className="app-actions">
           <label className="at-check-label">
             Session number
@@ -206,7 +237,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
         </div>
       )}
       {problem.number && <Status text={`${problem.number} The last one is kept.`} />}
-      {entry.type === "theory" && (
+      {!entity && entry.type === "theory" && (
         <div className="app-actions">
           <label className="at-check-label">
             Status
@@ -234,7 +265,7 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           <Editor loaded={loaded} onChange={(text) => edit({ text })} />
         </Suspense>
       </div>
-      {entry.type === "session" && settings.reflections && (
+      {!entity && entry.type === "session" && settings.reflections && (
         <section className="at-reflection">
           <h3 className="at-sechead">Reflection</h3>
           <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />
@@ -257,12 +288,28 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           Editor Appearance
         </button>
         {entry.deleted ? (
-          <button type="button" className="at-textlink" onClick={() => void act(() => restoreEntry(id))}>
-            Restore Entry
-          </button>
+          <>
+            {newKey !== null && (
+              <label className="at-check-label">
+                New lookup key
+                <input
+                  className="at-field"
+                  name="newKey"
+                  autoComplete="off"
+                  autoFocus
+                  value={newKey}
+                  onChange={(e) => setNewKey(e.currentTarget.value)}
+                />
+              </label>
+            )}
+            <button type="button" className="at-textlink" onClick={() => void restore(newKey ?? undefined)}>
+              Restore {noun}
+            </button>
+          </>
         ) : confirming ? (
           <>
-            <span className="at-meta">Delete this entry? You can restore it later from “Include deleted entries”.</span>
+            <span className="at-meta">Delete this {noun.toLowerCase()}? You can restore it later from “Include deleted{" "}
+              {entity ? "entities" : "entries"}”.</span>
             <button
               type="button"
               className="at-textlink"
@@ -279,12 +326,31 @@ export default function EntryPage({ id, settings, onSettings }: Props) {
           </>
         ) : (
           <button type="button" className="at-textlink" onClick={() => setConfirming(true)}>
-            Delete Entry
+            Delete {noun}
           </button>
         )}
       </div>
       {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
     </article>
+  );
+  if (!entity || !book) return article;
+  return (
+    <>
+      <section className="app-leaf at-leaf-left" aria-label="Entity" onBlur={flush}>
+        <EntityFacts
+          entity={{ ...entity, deleted: entry.deleted }}
+          types={book.types}
+          reflections={settings.reflections}
+          onEdit={editFacts}
+          onSave={async () => buffer.current?.flush()}
+          onOpen={book.onOpen}
+          onBack={book.onBack}
+        />
+      </section>
+      <section className="app-leaf at-leaf-right" aria-label="Entity text">
+        {article}
+      </section>
+    </>
   );
 }
 

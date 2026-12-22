@@ -62,7 +62,7 @@ pub fn entity_rename_key(
     dry_run: bool,
 ) -> Result<Vec<EntrySummary>, AppError> {
     let (users, renamed) = state.with_session(|s| {
-        let users = s.key_users(&entry_id)?;
+        let users = s.key_users(&entry_id, &key)?;
         let renamed = if dry_run {
             Vec::new()
         } else {
@@ -74,4 +74,12 @@ pub fn entity_rename_key(
         changed(&app, id, revision);
     }
     Ok(users)
+}
+
+#[tauri::command(async)]
+pub fn entity_mentions(
+    state: State<AppState>,
+    entry_id: String,
+) -> Result<Vec<EntrySummary>, AppError> {
+    state.with_session(|s| s.mentions(&entry_id))
 }

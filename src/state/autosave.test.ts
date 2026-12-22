@@ -6,7 +6,7 @@ vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), clo
 
 const save = vi.mocked(api.saveEntry);
 const close = vi.mocked(api.closeWindow);
-const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn() };
+const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn(), onBlocked: vi.fn() };
 let buffer: EntryBuffer;
 
 beforeEach(() => {
@@ -120,10 +120,37 @@ test("the window closes only once everything is saved", async () => {
 });
 
 test("ENTRY-10 the page says it heard the close before the save finishes", async () => {
-  save.mockImplementationOnce(() => new Promise(() => undefined));
+  let finish: (r: { revision: number; changed: boolean; conflictCopy: null }) => void = () => undefined;
+  save.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   buffer.edit({ text: "a" });
-  void saveThenClose();
+  const closing = saveThenClose();
   expect(api.closeHeard).toHaveBeenCalledOnce();
   await Promise.resolve();
   expect(close).not.toHaveBeenCalled();
+  finish({ revision: 4, changed: true, conflictCopy: null });
+  await closing;
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("ENT-10 a held name waits for a flush, even when other typing is saved", async () => {
+  buffer.hold({ title: "Que" });
+  expect(buffer.dirty).toBe(true);
+  buffer.edit({ entity: { description: "tall" } });
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+  expect(save).toHaveBeenCalledExactlyOnceWith("e1", { entity: { description: "tall" } }, 3);
+  buffer.hold({ title: "Queen" });
+  await flushAll();
+  expect(save).toHaveBeenLastCalledWith("e1", { title: "Queen" }, 3);
+  expect(buffer.dirty).toBe(false);
+});
+
+test("ENT-10 a blocked name is given up, so the text can still be saved", async () => {
+  save.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "Ledger is locked." });
+  buffer.hold({ title: "Queen" });
+  buffer.edit({ text: "a" });
+  await expect(flushAll()).rejects.toBeTruthy();
+  expect(hooks.onBlocked).toHaveBeenCalledOnce();
+  expect(hooks.onStatus).toHaveBeenLastCalledWith("Not saved. Ledger is locked.");
+  await flushAll();
+  expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
 });

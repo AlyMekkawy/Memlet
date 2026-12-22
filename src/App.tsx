@@ -69,7 +69,7 @@ export default function App() {
   const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
   const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = place.page !== "Home" && place.page !== "Entities";
+  const spread = place.page !== "Home" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
   const ready = campaign !== null && settings !== null;
 
   return (
@@ -118,6 +118,7 @@ export default function App() {
               settings={settings}
               onSettings={change}
               onOpen={openEntity}
+              onOpenEntry={openEntry}
             />
           ) : (
             <Sessions settings={settings} onSettings={change} onOpen={openEntry} />

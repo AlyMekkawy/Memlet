@@ -102,6 +102,19 @@ pub fn get(db: &Connection, id: &str) -> Result<EntrySummary, AppError> {
         })
 }
 
+pub fn mentions(db: &Connection, entity_entry: &str) -> Result<Vec<EntrySummary>, AppError> {
+    let mut query = db.prepare(&format!(
+        "{SUMMARY} WHERE e.deleted = 0 AND e.id IN (
+           SELECT source_entry_id FROM entry_references f
+           JOIN entities n ON n.id = f.target_entity_id WHERE n.entry_id = ?1)
+         ORDER BY e.updated_at DESC, e.id"
+    ))?;
+    let rows = query
+        .query_map([entity_entry], summary)?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
 pub fn reflection(db: &Connection, id: &str) -> Result<Reflection, AppError> {
     Ok(db
         .query_row(

@@ -111,7 +111,7 @@ fn ref_05_changing_a_key_updates_every_link_and_nothing_else() {
         .unwrap();
 
     let mut listed: Vec<String> = session
-        .key_users(&elara)
+        .key_users(&elara, "moon")
         .unwrap()
         .into_iter()
         .map(|e| e.title)
@@ -153,6 +153,7 @@ fn ref_05_a_bad_or_taken_key_changes_nothing() {
         ("", ErrorCode::Validation),
         ("a]", ErrorCode::Validation),
     ] {
+        assert_eq!(session.key_users(&elara, new).err().unwrap().code, code);
         assert_eq!(session.rename_key(&elara, new).err().unwrap().code, code);
     }
     assert!(session.rename_key(&elara, "ELARA").unwrap().is_empty());

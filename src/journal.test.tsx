@@ -81,6 +81,7 @@ function add(id: string, type: EntryType, part: Partial<EntrySummary> = {}, text
       nextTime: "",
       notes: "",
     },
+    entity: null,
     text,
     revision: 0,
   });

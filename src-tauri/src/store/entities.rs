@@ -141,6 +141,19 @@ pub fn insert(
     Ok(())
 }
 
+pub fn set_facts(
+    db: &Connection,
+    id: &str,
+    type_key: &str,
+    description: &str,
+) -> Result<(), AppError> {
+    db.execute(
+        "UPDATE entities SET type_key = ?2, visual_description = ?3 WHERE id = ?1",
+        (id, type_key, description),
+    )?;
+    Ok(())
+}
+
 pub fn types(db: &Connection) -> Result<Vec<EntityType>, AppError> {
     let mut query = db.prepare(
         "SELECT key, name, built_in FROM entity_types WHERE deleted = 0

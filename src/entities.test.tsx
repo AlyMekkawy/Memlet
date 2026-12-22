@@ -4,6 +4,7 @@ import App from "./App";
 import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntityType } from "./api/bindings/EntityType";
 import type { EntryFull } from "./api/bindings/EntryFull";
+import type { EntrySummary } from "./api/bindings/EntrySummary";
 import * as api from "./api/entities";
 import * as entriesApi from "./api/entries";
 import { suggestKey } from "./state/entities";
@@ -36,6 +37,9 @@ vi.mock("./api/entities", () => ({
   listEntityTypes: vi.fn(),
   saveEntityType: vi.fn(),
   deleteEntityType: vi.fn(),
+  keyUsers: vi.fn(),
+  renameKey: vi.fn(),
+  listMentions: vi.fn(),
   onEntitiesChanged: vi.fn(),
 }));
 
@@ -48,6 +52,7 @@ Range.prototype.getBoundingClientRect = () => rect;
 
 let entities: EntitySummary[];
 let types: EntityType[];
+let mentions: EntrySummary[];
 let pages: Map<string, EntryFull>;
 let typesChanged: Set<() => void>;
 let entryChanged: Set<(change: { id: string; revision: number }) => void>;
@@ -72,6 +77,7 @@ function page(id: string, title: string, isEntity: boolean, text = ""): EntryFul
       isEntity,
     },
     reflection: { mood: null, standout: "", nextTime: "", notes: "" },
+    entity: null,
     text,
     revision: 1,
   };
@@ -83,8 +89,19 @@ function entity(name: string, typeKey: string, part: Partial<EntitySummary> = {}
   const key = name.toLowerCase();
   const made = { id: `n-${key}`, entryId: `p-${key}`, name, key, typeKey, description: "", deleted: false, ...part };
   entities.push(made);
-  page(made.entryId, name, true).entry.deleted = made.deleted;
+  const full = page(made.entryId, name, true);
+  full.entry.deleted = made.deleted;
+  full.entity = made;
   return made;
+}
+
+function update(id: string, part: Partial<EntitySummary>) {
+  const full = pages.get(id) as EntryFull;
+  const known = Object.fromEntries(Object.entries(part).filter(([, value]) => value !== undefined));
+  const next = { ...(full.entity as EntitySummary), ...known };
+  entities = entities.map((n) => (n.entryId === id ? next : n));
+  pages.set(id, { ...full, entity: next, revision: full.revision + 1 });
+  tell(id);
 }
 
 beforeEach(() => {
@@ -120,6 +137,32 @@ beforeEach(() => {
     typesChanged.forEach((run) => run());
     return null;
   });
+  mentions = [];
+  m.listMentions.mockImplementation(async () => [...mentions]);
+  m.keyUsers.mockImplementation(async () => [...mentions]);
+  m.renameKey.mockImplementation(async (entryId, key) => {
+    update(entryId, { key: key.trim().toLowerCase() });
+    return [...mentions];
+  });
+  e.saveEntry.mockImplementation(async (id, patch) => {
+    await Promise.resolve();
+    const full = pages.get(id) as EntryFull;
+    if (patch.title) full.entry = { ...full.entry, title: patch.title };
+    update(id, {
+      name: patch.title ?? full.entity?.name,
+      typeKey: patch.entity?.typeKey ?? full.entity?.typeKey,
+      description: patch.entity?.description ?? full.entity?.description,
+    });
+    return { revision: (pages.get(id) as EntryFull).revision, changed: true, conflictCopy: null };
+  });
+  const setDeleted = (deleted: boolean) => async (id: string) => {
+    const full = pages.get(id) as EntryFull;
+    full.entry = { ...full.entry, deleted };
+    update(id, { deleted });
+    return null;
+  };
+  e.deleteEntry.mockImplementation(setDeleted(true));
+  e.restoreEntry.mockImplementation(setDeleted(false));
   e.onEntryChanged.mockImplementation((run) => {
     entryChanged.add(run);
     return () => void entryChanged.delete(run);
@@ -258,4 +301,130 @@ test("ENT-01 key suggestions skip taken keys and characters a link can't hold", 
   expect(suggestKey("Tom", [taken("tom", true)])).toBe("tom");
   expect(suggestKey("Элара", [])).toBe("элара");
   expect(suggestKey("  ", [taken("")])).toBe("");
+});
+
+async function openCard(name: string) {
+  await openTab();
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(name) }));
+  await screen.findByRole("region", { name: "Entity" });
+}
+
+test("ENT-08 REF-02 an entity's page shows its facts and mentions beside its text", async () => {
+  entity("Elara", "character", { description: "silver hair" });
+  page("p-elara", "Elara", true, "Owes money.").entity = entities[0];
+  mentions = [page("s4", "Session 4", false).entry, page("p-tom", "Tom", true).entry];
+  await openCard("Elara");
+  const facts = within(screen.getByRole("region", { name: "Entity" }));
+  expect(facts.getByLabelText<HTMLSelectElement>("Entity type").value).toBe("character");
+  expect(facts.getByLabelText<HTMLInputElement>("Lookup key").value).toBe("elara");
+  expect(facts.getByLabelText<HTMLTextAreaElement>("Visual description").value).toBe("silver hair");
+  expect(await screen.findByText("Owes money.")).toBeTruthy();
+  expect(screen.queryByLabelText("Entry type")).toBeNull();
+
+  fireEvent.click(await facts.findByRole("button", { name: /Session 4/ }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy());
+  expect(await screen.findByDisplayValue("Session 4")).toBeTruthy();
+});
+
+test("REF-02 a mention inside another entity opens that entity", async () => {
+  entity("Elara", "character");
+  entity("Tom", "character");
+  mentions = [(pages.get("p-tom") as EntryFull).entry];
+  await openCard("Elara");
+  fireEvent.click(await within(screen.getByRole("region", { name: "Entity" })).findByRole("button", { name: /Tom/ }));
+  expect(await screen.findByDisplayValue("Tom")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "All Entities" }));
+  expect(await screen.findByRole("heading", { name: "Entities" })).toBeTruthy();
+});
+
+test("ENT-08 ENT-09 type and description save by themselves", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  fireEvent.change(screen.getByLabelText("Entity type"), { target: { value: "place" } });
+  await waitFor(() => expect(e.saveEntry).toHaveBeenLastCalledWith("p-elara", { entity: { typeKey: "place", description: "" } }, 1));
+  const description = screen.getByLabelText("Visual description");
+  fireEvent.change(description, { target: { value: "tall" } });
+  await waitFor(
+    () =>
+      expect(e.saveEntry).toHaveBeenLastCalledWith(
+        "p-elara",
+        { entity: { typeKey: "place", description: "tall" } },
+        expect.any(Number),
+      ),
+    { timeout: 2000 },
+  );
+});
+
+test("ENT-10 a new name is saved on leaving the field, not while typing", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  const name = await screen.findByLabelText("Name");
+  fireEvent.change(name, { target: { value: "Quee" } });
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(e.saveEntry).not.toHaveBeenCalled();
+  fireEvent.change(name, { target: { value: "Queen" } });
+  fireEvent.blur(name);
+  await waitFor(() => expect(e.saveEntry).toHaveBeenCalledExactlyOnceWith("p-elara", { title: "Queen" }, 1));
+});
+
+test("ENT-10 a blocked rename puts the old name back and names the entry", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
+  e.saveEntry.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "“Ledger” links here." });
+  fireEvent.change(name, { target: { value: "Queen" } });
+  fireEvent.blur(name);
+  await waitFor(() => expect(name.value).toBe("Elara"));
+  expect(screen.getByRole("status").textContent).toContain("Ledger");
+});
+
+test("REF-05 a key change lists the entries first and only runs when confirmed", async () => {
+  entity("Elara", "character");
+  mentions = [page("s4", "Session 4", false).entry];
+  await openCard("Elara");
+  const key = screen.getByLabelText<HTMLInputElement>("Lookup key");
+  expect(screen.queryByRole("button", { name: "Change Key…" })).toBeNull();
+  fireEvent.change(key, { target: { value: "moon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Change Key…" }));
+  const preview = within(await screen.findByRole("group", { name: "Change the lookup key" }));
+  expect(preview.getByText("Session 4")).toBeTruthy();
+  fireEvent.click(preview.getByRole("button", { name: "Cancel" }));
+  expect(m.renameKey).not.toHaveBeenCalled();
+  expect(key.value).toBe("elara");
+
+  fireEvent.change(key, { target: { value: "moon" } });
+  fireEvent.submit(key);
+  fireEvent.click(await screen.findByRole("button", { name: "Change Key" }));
+  await waitFor(() => expect(m.renameKey).toHaveBeenCalledExactlyOnceWith("p-elara", "moon"));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Change the lookup key" })).toBeNull());
+  expect(key.value).toBe("moon");
+});
+
+test("REF-05 an unused key changes straight away, and a taken one says so", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  const key = screen.getByLabelText<HTMLInputElement>("Lookup key");
+  m.keyUsers.mockRejectedValueOnce({ message: "The lookup key “tom” already belongs to Tom." });
+  fireEvent.change(key, { target: { value: "tom" } });
+  fireEvent.submit(key);
+  expect((await screen.findByRole("alert")).textContent).toContain("belongs to Tom");
+  fireEvent.change(key, { target: { value: "moon" } });
+  fireEvent.submit(key);
+  await waitFor(() => expect(m.renameKey).toHaveBeenCalledWith("p-elara", "moon"));
+});
+
+test("ENT-05 restoring asks for a new key when the old one is taken", async () => {
+  entity("Elara", "character");
+  await openCard("Elara");
+  await screen.findByLabelText("Name");
+  fireEvent.click(screen.getByRole("button", { name: "Delete Entity" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  e.restoreEntry.mockRejectedValueOnce({ code: "KEY_TAKEN", message: "The lookup key “elara” already belongs to X." });
+  entities.push({ ...entities[0], id: "x", entryId: "x", deleted: false });
+  fireEvent.click(await screen.findByRole("button", { name: "Restore Entity" }));
+  const field = await screen.findByLabelText<HTMLInputElement>("New lookup key");
+  expect(field.value).toBe("elara 2");
+  fireEvent.click(screen.getByRole("button", { name: "Restore Entity" }));
+  await waitFor(() => expect(e.restoreEntry).toHaveBeenLastCalledWith("p-elara", "elara 2"));
+  await waitFor(() => expect(screen.queryByLabelText("New lookup key")).toBeNull());
 });

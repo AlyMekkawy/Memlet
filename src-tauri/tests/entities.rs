@@ -1,7 +1,7 @@
 mod common;
 
 use common::{Campaign, snapshot};
-use memlet_lib::campaign::save::EntryPatch;
+use memlet_lib::campaign::save::{EntityPatch, EntryPatch};
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::error::ErrorCode;
 use memlet_lib::store::entities::EntitySummary;
@@ -298,4 +298,77 @@ fn ent_12_a_type_in_use_stays_and_a_deleted_one_can_come_back() {
     session.delete_entity_type("ship").unwrap();
     assert_eq!(session.save_entity_type(None, "SHIP").unwrap(), "ship");
     assert_eq!(types(&session)[5], row("ship", "SHIP", false));
+}
+
+fn facts(type_key: Option<&str>, description: Option<&str>) -> EntryPatch {
+    EntryPatch {
+        entity: Some(EntityPatch {
+            type_key: type_key.map(String::from),
+            description: description.map(String::from),
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn ent_08_ent_09_type_and_description_are_saved_and_searchable() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let id = entity(&mut session, "Elara", "elara");
+    let saved = session
+        .save_entry(&id, facts(None, Some("silver hair")), 1)
+        .unwrap();
+    assert!(saved.changed);
+    let again = facts(Some("character"), Some("silver hair"));
+    assert!(!session.save_entry(&id, again, 1).unwrap().changed);
+    session
+        .save_entry(&id, facts(Some("place"), None), 1)
+        .unwrap();
+
+    let entity = session.get_entry(&id).unwrap().entity.unwrap();
+    assert_eq!(
+        (&*entity.type_key, &*entity.description),
+        ("place", "silver hair")
+    );
+    let body: String = session
+        .db
+        .query_row(
+            "SELECT body FROM entry_search WHERE entry_id = ?1",
+            [&id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(body.contains("silver hair"));
+
+    let bad = session
+        .save_entry(&id, facts(Some("ghost"), Some("x")), 1)
+        .err()
+        .unwrap();
+    assert_eq!(bad.code, ErrorCode::Validation);
+    assert_eq!(find(&session, &id).description, "silver hair");
+    let note = write(&mut session, "x");
+    assert!(session.get_entry(&note).unwrap().entity.is_none());
+    assert!(
+        session
+            .save_entry(&note, facts(None, Some("x")), 2)
+            .is_err()
+    );
+}
+
+#[test]
+fn ref_02_mentions_are_the_entries_that_link_here_except_deleted_ones() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let elara = entity(&mut session, "Elara", "elara");
+    let one = write(&mut session, "[[elara]] [[Elara]]");
+    let gone = write(&mut session, "[[elara]]");
+    write(&mut session, "elara, no link");
+    session.delete_entry(&gone).unwrap();
+    let ids: Vec<String> = session
+        .mentions(&elara)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(ids, [one]);
 }
