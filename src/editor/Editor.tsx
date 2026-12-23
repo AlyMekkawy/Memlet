@@ -57,7 +57,9 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow }
     const editor = view.current;
     if (!editor || !landing?.write) return;
     editor.focus();
-    editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
+    if (landing.back === undefined) {
+      editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
+    }
   }, [landing]);
 
   useEffect(() => {

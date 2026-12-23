@@ -39,7 +39,7 @@ export type Place = {
   kept: Kept;
 };
 type Trail = { now: Place; past: Place[] };
-export type Landing = { write: boolean; row?: string | null };
+export type Landing = { write: boolean; back?: string | null };
 export const cursors = new Map<string, { anchor: number; head: number }>();
 
 const MAX_PAST = 50;
@@ -125,9 +125,9 @@ export function useLanding(main: RefObject<HTMLElement | null>, place: Place, la
         if (part) part.scrollTop = top;
         return (part?.scrollTop ?? 0) < top - 1;
       });
-      const row = landing.row && idle() ? find(`[data-row="${landing.row}"]`) : null;
+      const row = landing.back && idle() ? find(`[data-row="${landing.back}"]`) : null;
       row?.focus({ preventScroll: true });
-      const waiting = short.length > 0 || (landing.row && !row && idle());
+      const waiting = short.length > 0 || (landing.back && !row && idle());
       if (waiting && performance.now() < until) frame = requestAnimationFrame(land);
       else stop();
     };

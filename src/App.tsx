@@ -157,7 +157,7 @@ export default function App() {
   }
 
   const goBack = () =>
-    void move(back, { write: trail.past[trail.past.length - 1]?.kept.writing ?? false, row: open(place) });
+    void move(back, { write: trail.past[trail.past.length - 1]?.kept.writing ?? false, back: open(place) });
 
   const go = (next: Partial<Place>, write = false) =>
     move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write });
