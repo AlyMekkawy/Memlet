@@ -19,9 +19,13 @@ const popout = poppedOut();
 onCloseRequested(() => void saveThenClose(popout ? undefined : closePopouts));
 
 const FIELD = `[contenteditable="true"], :is(textarea, input:not([type]), input[type="text"], input[type="search"]):not([readonly], :disabled)`;
+const inField = (target: EventTarget | null) => target instanceof Element && target.closest(FIELD) !== null;
 const refused = ({ dataTransfer, target }: DragEvent) =>
-  dataTransfer?.types.includes("Files") ||
-  (dataTransfer?.types.includes("text/uri-list") && !(target instanceof Element && target.closest(FIELD)));
+  dataTransfer?.types.includes("Files") || (dataTransfer?.types.includes("text/uri-list") && !inField(target));
+
+window.addEventListener("contextmenu", (e) => {
+  if (!inField(e.target)) e.preventDefault();
+});
 
 for (const type of ["dragover", "drop"] as const) {
   window.addEventListener(

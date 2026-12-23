@@ -48,6 +48,8 @@ vi.mock("./api/entries", () => ({
   nameWindow: vi.fn(async () => undefined),
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
+  onCloseRequested: vi.fn(() => () => undefined),
+  poppedOut: vi.fn(() => "n1"),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
@@ -344,4 +346,20 @@ test("POP-01 a page asked for in a pop-out waits for a campaign and for unsaved 
   await sent("Entities");
   expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();
   expect(await screen.findByText("Not saved, so this page stays open. The disk is full.")).toBeTruthy();
+});
+
+test("ENTRY-09 a right-click only opens a menu in a text field, so it can't offer Refresh", async () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  root.id = "root";
+  await act(() => import("./main"));
+  const view = await editor("torn");
+  const opens = (target: Element) => fireEvent.contextMenu(target);
+  expect(opens(view.contentDOM)).toBe(true);
+  expect(opens(view.contentDOM.querySelector(".cm-line") as Element)).toBe(true);
+  expect(opens(screen.getByLabelText("Title"))).toBe(true);
+  expect(opens(screen.getByRole("button", { name: "Keep on Top" }))).toBe(false);
+  expect(opens(screen.getByRole("main"))).toBe(false);
+  document.getSelection()?.selectAllChildren(screen.getByRole("main"));
+  expect(opens(screen.getByRole("main"))).toBe(false);
+  root.remove();
 });
