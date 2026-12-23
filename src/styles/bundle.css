@@ -133,7 +133,7 @@ button{cursor:pointer}
 .at-sechead[aria-expanded]:hover{color:var(--ink)}
 select.at-stamp{field-sizing:content}
 .app-heading{margin:0}
-.at-titlefield{display:block;width:100%;height:auto;overflow:hidden;resize:none;field-sizing:content;border-bottom-color:transparent;font:700 34px/1.15 var(--font-display)}
+.at-titlefield{display:block;width:100%;height:auto;padding-bottom:var(--space-1);overflow:hidden;resize:none;field-sizing:content;border-bottom-color:transparent;font:700 34px/1.15 var(--font-display)}
 .at-titlefield:hover,.at-titlefield:focus,.at-titlefield[aria-invalid=true]{border-bottom-color:var(--field-line)}
 .at-keys{margin:var(--space-3) 0}
 .at-keys li{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-1) 0}
