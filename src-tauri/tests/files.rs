@@ -3,6 +3,7 @@ mod common;
 use std::fs;
 
 use common::Campaign;
+use memlet_lib::error::{AppError, ErrorCode};
 use memlet_lib::files::{read_text, write_atomic};
 
 #[test]
@@ -84,4 +85,87 @@ fn file_04_refuses_text_that_is_not_utf8_and_leaves_it_alone() {
     assert_eq!(err.code, memlet_lib::error::ErrorCode::Encoding);
     assert!(err.message.contains("UTF-8"), "{}", err.message);
     assert_eq!(fs::read(&target).unwrap(), b"caf\xE9");
+}
+
+fn told(e: std::io::Error) -> String {
+    let told = AppError::from(e);
+    assert_eq!(told.code, ErrorCode::Io);
+    assert!(told.detail.is_some());
+    told.message
+}
+
+#[test]
+fn sys_02_a_file_error_says_what_is_wrong() {
+    for (codes, words) in [
+        (&[39, 112, 1295][..], "The disk is full. Free up some space"),
+        (&[32, 33, 1224], "is open in another program"),
+        (
+            &[5, 19],
+            "is read-only, protected by Windows or open in another program",
+        ),
+        (
+            &[2, 3, 15, 21, 53, 55, 59, 64, 67, 433, 1167, 1231],
+            "can't be found",
+        ),
+        (&[1], "couldn't be read or written"),
+    ] {
+        for code in codes {
+            let message = told(std::io::Error::from_raw_os_error(*code));
+            assert!(message.contains(words), "{code}: {message}");
+            assert!(message.contains("try again"), "{code}: {message}");
+        }
+    }
+}
+
+#[test]
+fn sys_02_a_file_error_names_the_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("note.md");
+    std::fs::write(&file, "old").unwrap();
+    let held = std::fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(&file)
+        .unwrap();
+
+    let read = read_text(&file).unwrap_err().message;
+    assert!(
+        read.starts_with("The file note.md is open in another program"),
+        "{read}"
+    );
+    let written = write_atomic(&file, "new").unwrap_err().message;
+    assert!(
+        written.starts_with("The file note.md") && written.contains("open in another program"),
+        "{written}"
+    );
+    drop(held);
+    assert_eq!(read_text(&file).unwrap(), "old");
+    let gone = read_text(&campaign.parent().join("lost.md")).unwrap_err();
+    assert!(gone.message.contains("lost.md can't be found"));
+}
+
+#[test]
+fn sys_02_a_database_error_says_what_is_wrong() {
+    use rusqlite::ffi;
+    for (code, words) in [
+        (ffi::SQLITE_FULL, "The disk is full. Free up some space"),
+        (ffi::SQLITE_BUSY, "in use by another program"),
+        (ffi::SQLITE_LOCKED, "in use by another program"),
+        (ffi::SQLITE_READONLY, "read-only"),
+        (ffi::SQLITE_PERM, "read-only"),
+        (ffi::SQLITE_CANTOPEN, "can't be reached"),
+        (ffi::SQLITE_IOERR_READ, "can't be reached"),
+        (ffi::SQLITE_CORRUPT, "database is damaged"),
+        (ffi::SQLITE_NOTADB, "database is damaged"),
+        (ffi::SQLITE_CORRUPT_VTAB, "search index is damaged"),
+        (ffi::SQLITE_ERROR, "couldn't be read or changed"),
+    ] {
+        let e = rusqlite::Error::SqliteFailure(ffi::Error::new(code), Some("raw words".into()));
+        let told = AppError::from(e);
+        assert_eq!(told.code, ErrorCode::Database);
+        assert!(told.message.contains(words), "{code}: {}", told.message);
+        assert!(!told.message.contains("raw words"));
+        assert_eq!(told.detail.as_deref(), Some("raw words"));
+    }
 }

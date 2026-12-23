@@ -139,6 +139,20 @@ test("CAMP-08 DATA-02 an upgrade is told in the top bar, with the backup's name"
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("SYS-02 a library's own words are never shown", () => {
+  const own = "Memlet didn't expect this problem. Try again. If it keeps happening, close Memlet and open it again.";
+  expect(api.messageOf(new TypeError("x is undefined"))).toBe(own);
+  expect(api.messageOf("window not found")).toBe(own);
+  expect(api.messageOf({ code: "IO", message: "The disk is full.", detail: "os error 112" })).toBe("The disk is full.");
+});
+
+test("CAMP-10 the welcome screen says when the settings were damaged", async () => {
+  m.recentCampaigns.mockRejectedValue({ code: "IO", message: "Memlet's settings were damaged.", detail: null });
+  render(<App />);
+  expect((await screen.findByRole("status")).textContent).toBe("Memlet's settings were damaged.");
+  expect(screen.getByRole("button", { name: "Open Campaign…" })).toBeTruthy();
+});
+
 test("CAMP-14 the default folder is offered first and can be changed", async () => {
   m.getSettings.mockResolvedValue({ ...settings, defaultFolder: "C:/Games" });
   m.pickFolder.mockResolvedValue("C:/New");

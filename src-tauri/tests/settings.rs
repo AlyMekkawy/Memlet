@@ -35,7 +35,9 @@ fn camp_10_marks_campaigns_that_are_gone() {
     settings.add_recent(&campaign.parent().join("Deleted"), "Deleted");
     settings.add_recent(&campaign.path(), "Dragonflight");
 
-    let recent = settings.recent_campaigns();
+    let file = campaign.parent().join("settings.json");
+    settings.save(&file).unwrap();
+    let recent = Settings::recents(&file).unwrap();
     assert_eq!(
         recent
             .iter()
@@ -67,12 +69,39 @@ fn camp_10_a_damaged_settings_file_is_set_aside_not_overwritten() {
     let file = dir.join("settings.json");
     std::fs::write(&file, b"{\"recent\": [trunc").unwrap();
 
-    assert_eq!(Settings::load(&file).unwrap(), Settings::default());
+    let told = Settings::load(&file).unwrap_err().message;
+    assert!(told.contains("settings.json.damaged"), "{told}");
     assert!(!file.exists());
-    assert_eq!(
-        std::fs::read(dir.join("settings.json.damaged")).unwrap(),
-        b"{\"recent\": [trunc"
+    let kept = dir.join("settings.json.damaged");
+    assert_eq!(std::fs::read(&kept).unwrap(), b"{\"recent\": [trunc");
+
+    assert_eq!(Settings::load(&file).unwrap(), Settings::default());
+    assert_eq!(Settings::recents(&file).unwrap_err().message, told);
+
+    Settings::default().save(&file).unwrap();
+    assert_eq!(Settings::recents(&file).unwrap(), []);
+    assert!(kept.exists());
+}
+
+#[test]
+fn camp_10_a_settings_file_in_use_is_reported_and_left_alone() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    std::fs::write(&file, r#"{"zoom": 125}"#).unwrap();
+    let held = std::fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(&file)
+        .unwrap();
+
+    let told = Settings::load(&file).unwrap_err().message;
+    assert!(
+        told.starts_with("The file settings.json is open in another program"),
+        "{told}"
     );
+    drop(held);
+    assert_eq!(Settings::load(&file).unwrap().zoom, 125);
 }
 
 #[test]

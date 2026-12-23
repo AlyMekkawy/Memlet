@@ -135,9 +135,12 @@ impl AppState {
         run: impl FnOnce(&mut Session) -> Result<T, AppError>,
     ) -> Result<T, AppError> {
         let mut guard = self.session();
-        let session = guard
-            .as_mut()
-            .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+        let session = guard.as_mut().ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Validation,
+                "No campaign is open. Open one first.",
+            )
+        })?;
         run(session)
     }
 
@@ -292,7 +295,7 @@ pub fn campaign_close(state: State<AppState>) {
 
 #[tauri::command]
 pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, AppError> {
-    Ok(Settings::load(&state.settings_file)?.recent_campaigns())
+    Settings::recents(&state.settings_file)
 }
 
 #[tauri::command(async)]
@@ -300,7 +303,7 @@ pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
     let path = state.with_session(|s| Ok(s.path.clone()))?;
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
         detail: Some(e.to_string()),
-        ..AppError::new(ErrorCode::Io, "The campaign folder could not be shown.")
+        ..AppError::new(ErrorCode::Io, "The campaign folder couldn't be shown. Check that its drive is connected, then try again.")
     })
 }
 

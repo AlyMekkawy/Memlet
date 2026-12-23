@@ -131,7 +131,10 @@ fn timestamp(at: time::OffsetDateTime) -> Result<String, AppError> {
     ))
     .map_err(|e| AppError {
         detail: Some(e.to_string()),
-        ..AppError::new(ErrorCode::Io, "The time could not be recorded.")
+        ..AppError::new(
+            ErrorCode::Io,
+            "Windows gave a date Memlet can't use. Check your computer's clock, then try again.",
+        )
     })
 }
 
@@ -261,7 +264,7 @@ fn not_upgraded(e: AppError, backup: &str) -> AppError {
 fn read_only() -> AppError {
     AppError::new(
         ErrorCode::ReadOnly,
-        "This campaign can't be changed because its files are read-only.",
+        "This campaign can't be changed, because its files or folder are read-only. Make them writable in Windows, then try again.",
     )
 }
 

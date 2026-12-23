@@ -68,11 +68,8 @@ pub(super) fn unreadable(e: std::io::Error) -> AppError {
 
 fn locked(e: AppError) -> AppError {
     AppError {
-        detail: e.detail,
-        ..AppError::new(
-            ErrorCode::Io,
-            "This map's SVG file is read-only or open in another program. Nothing was changed.",
-        )
+        message: format!("{} Nothing was changed.", e.message),
+        ..e
     }
 }
 
@@ -341,7 +338,7 @@ impl Session {
         let text = String::from_utf8(fs::read(path).map_err(unreadable)?).map_err(|_| {
             AppError::new(
                 ErrorCode::Encoding,
-                "This file isn't an SVG saved as UTF-8 text.",
+                "This file isn't an SVG saved as UTF-8 text. Save it as a plain SVG in your drawing program, then add it again.",
             )
         })?;
         svg::check(&text)?;

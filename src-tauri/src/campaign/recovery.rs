@@ -11,7 +11,7 @@ use ts_rs::TS;
 use super::Session;
 use super::import::{Failed, Outcome};
 use super::reconcile::{Stamp, hash};
-use crate::error::{AppError, ErrorCode};
+use crate::error::{AppError, DAMAGED as BROKEN, ErrorCode};
 use crate::files::read_text;
 use crate::store::entities;
 use crate::store::entries::{self, EntrySummary, EntryType};
@@ -71,7 +71,6 @@ pub struct Rebuilt {
 
 const SHARE_READ: u32 = 1;
 const SHARE_DELETE: u32 = 4;
-const BROKEN: &str = "The campaign database is damaged. Copy the whole campaign folder to a safe place before you change anything else.";
 const BAD_SEARCH: &str =
     "The search index is damaged. Press Rebuild Search and Links to repair it.";
 const BAD_LINKS: &str =
@@ -187,7 +186,7 @@ fn damage(db: &Connection) -> Result<BTreeSet<String>, AppError> {
         found.insert(match table.as_str() {
             "entry_references" => BAD_LINKS.into(),
             "maps" => format!(
-                "The map “{}” has no picture in the database.",
+                "The map “{}” has no picture in the database. Remove it on the Map page, then import its picture again.",
                 name("name")?
             ),
             "entities" => format!(
@@ -571,7 +570,9 @@ impl Session {
         }
         let old = self.entry_file(stem);
         if !fs::symlink_metadata(&old)?.is_file() {
-            return Err(changed("This is a link to a file somewhere else."));
+            return Err(changed(
+                "This is a link to a file somewhere else, so it can't be added. Put a copy of the file itself in the entries folder.",
+            ));
         }
         let text = read_text(&old)?;
         let known = uuid::Uuid::parse_str(stem)

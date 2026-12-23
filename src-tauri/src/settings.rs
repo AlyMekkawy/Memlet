@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use crate::commands::campaign::SettingsPatch;
 use crate::error::{AppError, ErrorCode};
-use crate::files::write_atomic;
+use crate::files::{failed, write_atomic};
 
 pub type Shortcuts = BTreeMap<String, Option<String>>;
 
@@ -189,17 +189,32 @@ fn is_shortcut(keys: &str) -> bool {
     }
 }
 
+fn damaged(file: &Path) -> PathBuf {
+    file.with_extension("json.damaged")
+}
+
+fn set_aside(kept: &Path) -> AppError {
+    AppError::new(
+        ErrorCode::Io,
+        &format!(
+            "Memlet's settings were damaged, so the default ones are used now. Your campaigns are not affected. Use Open Campaign to find them again. The damaged file is kept as {}.",
+            kept.display()
+        ),
+    )
+}
+
 impl Settings {
     pub fn load(file: &Path) -> Result<Settings, AppError> {
         let bytes = match fs::read(file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
-            result => result?,
+            result => result.map_err(failed(file))?,
         };
         match serde_json::from_slice(&bytes) {
             Ok(settings) => Ok(settings),
             Err(_) => {
-                fs::rename(file, file.with_extension("json.damaged"))?;
-                Ok(Settings::default())
+                let kept = damaged(file);
+                fs::rename(file, &kept).map_err(failed(file))?;
+                Err(set_aside(&kept))
             }
         }
     }
@@ -249,7 +264,8 @@ impl Settings {
 
     pub fn save(&self, file: &Path) -> Result<(), AppError> {
         if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir)?;
+            fs::create_dir_all(dir)
+                .map_err(|e| AppError::file(e, "The folder for Memlet's settings"))?;
         }
         let text = serde_json::to_string_pretty(self).map_err(|e| AppError {
             detail: Some(e.to_string()),
@@ -270,14 +286,19 @@ impl Settings {
         self.recent.truncate(MAX_RECENT);
     }
 
-    pub fn recent_campaigns(&self) -> Vec<RecentCampaign> {
-        self.recent
+    pub fn recents(file: &Path) -> Result<Vec<RecentCampaign>, AppError> {
+        let settings = Settings::load(file)?;
+        if !file.exists() && damaged(file).exists() {
+            return Err(set_aside(&damaged(file)));
+        }
+        Ok(settings
+            .recent
             .iter()
             .map(|r| RecentCampaign {
                 path: r.path.clone(),
                 name: r.name.clone(),
                 missing: !r.path.join("campaign.sqlite").is_file(),
             })
-            .collect()
+            .collect())
     }
 }

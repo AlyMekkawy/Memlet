@@ -286,7 +286,7 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
       {known.error && <Status text={known.error} />}
       {file && !overlay && <Status text="This map's SVG can't be read. Replace it with another one." />}
       {missing && (
-        <Status text="The picture of this map can't be shown. Its file may be missing from the campaign's assets folder." />
+        <Status text="The picture of this map can't be shown. Its file may be missing from the campaign's assets folder. Recovery on the Settings page can check." />
       )}
       <div
         ref={canvas}

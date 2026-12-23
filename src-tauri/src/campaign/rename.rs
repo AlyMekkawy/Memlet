@@ -9,7 +9,7 @@ use super::images::inside;
 use super::reconcile::hash;
 use super::{Session, now, svg};
 use crate::error::{AppError, ErrorCode};
-use crate::files::{read_text, write_atomic, write_synced};
+use crate::files::{failed, read_text, write_atomic, write_synced};
 use crate::store::entities::{self, EntitySummary};
 use crate::store::entries::{self, EntrySummary};
 use crate::store::index::{links, reindex_row, relabel, relink, search_rows};
@@ -44,33 +44,34 @@ pub(super) fn replace_links(text: &str, from: &str, to: &str) -> Option<String> 
     (kept > 0).then(|| out + &text[kept..])
 }
 
-fn blocked(title: &str, detail: String) -> AppError {
+fn blocked(title: &str, e: AppError) -> AppError {
     AppError {
-        detail: Some(detail),
-        ..AppError::new(
-            ErrorCode::RenameBlocked,
-            &format!(
-                "“{title}” links here, but its file is read-only, open in another program or not readable. Nothing was changed."
-            ),
-        )
+        code: ErrorCode::RenameBlocked,
+        message: format!(
+            "“{title}” links here, but its file can't be changed. {} Nothing was changed.",
+            e.message
+        ),
+        ..e
     }
 }
 
 fn unfinished(e: AppError) -> AppError {
     AppError {
-        detail: e.detail,
-        ..AppError::new(
-            ErrorCode::RenameBlocked,
-            "Some links still have to be updated, because a file is read-only or open in another program. Memlet tries again when you come back to its window.",
-        )
+        code: ErrorCode::RenameBlocked,
+        message: format!(
+            "Some links still have to be updated. {} Memlet also tries again when you come back to its window.",
+            e.message
+        ),
+        ..e
     }
 }
 
-fn writable(file: &Path) -> std::io::Result<()> {
+fn writable(file: &Path) -> Result<(), AppError> {
     OpenOptions::new()
         .access_mode(WRITE_AND_REPLACE)
         .open(file)
         .map(|_| ())
+        .map_err(failed(file))
 }
 
 fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
@@ -173,22 +174,22 @@ impl Session {
         let mut texts = Vec::new();
         for entry in self.linking(&plan.entity, &plan.from)? {
             let file = self.entry_file(&entry.id);
-            let refused = |detail: String| blocked(&entry.title, detail);
+            let refused = |e| blocked(&entry.title, e);
             if !file.exists() {
                 continue;
             }
-            let text = read_text(&file).map_err(|e| refused(e.message))?;
+            let text = read_text(&file).map_err(refused)?;
             let Some(new) = replace_links(&text, &plan.from, &plan.to) else {
                 continue;
             };
-            writable(&file).map_err(|e| refused(e.to_string()))?;
+            writable(&file).map_err(refused)?;
             plan.files.push((entry.id, hash(text.as_bytes())));
             texts.push((file, new));
         }
         let entity = self.entity(&plan.entry)?;
         if !entity.deleted && entity.key != plan.key {
             for (name, path) in maps::overlays(&self.db)? {
-                let refused = |detail: String| blocked(&name, detail);
+                let refused = |e| blocked(&name, e);
                 let Some(file) = self.overlay_target(&path) else {
                     continue;
                 };
@@ -197,14 +198,13 @@ impl Session {
                 }
                 let text = match read_text(&file) {
                     Err(e) if e.code == ErrorCode::Encoding => continue,
-                    text => text.map_err(|e| refused(e.message))?,
+                    text => text.map_err(refused)?,
                 };
-                let Some(new) = svg::replace_links(&text, &plan.from, &plan.to)
-                    .map_err(|e| refused(e.message))?
+                let Some(new) = svg::replace_links(&text, &plan.from, &plan.to).map_err(refused)?
                 else {
                     continue;
                 };
-                writable(&file).map_err(|e| refused(e.to_string()))?;
+                writable(&file).map_err(refused)?;
                 plan.maps.push((path, hash(text.as_bytes())));
                 texts.push((file, new));
             }
@@ -221,7 +221,7 @@ impl Session {
         for (file, text) in &texts {
             if let Err(e) = write_synced(&with_suffix(file, &suffix), text) {
                 let _ = self.finish_renames();
-                return Err(e.into());
+                return Err(failed(file)(e));
             }
         }
         Ok(plan)
@@ -359,8 +359,8 @@ impl Session {
         plan: &Rename,
         map: bool,
     ) -> Result<(), AppError> {
-        if hash(&fs::read(file)?) == *before {
-            return Ok(fs::rename(temp, file)?);
+        if hash(&fs::read(file).map_err(failed(file))?) == *before {
+            return fs::rename(temp, file).map_err(failed(file));
         }
         let new = match read_text(file) {
             Err(e) if map && e.code == ErrorCode::Encoding => None,

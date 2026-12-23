@@ -150,7 +150,9 @@ impl Session {
         let mut on_disk = BTreeSet::new();
         let mut stamps = HashMap::new();
         let mut touched = Vec::new();
-        for item in fs::read_dir(self.path.join("entries"))? {
+        let folder = fs::read_dir(self.path.join("entries"))
+            .map_err(|e| AppError::file(e, "The campaign's entries folder"))?;
+        for item in folder {
             let item = item?;
             let name = item.file_name().to_string_lossy().into_owned();
             let meta = item.metadata()?;
