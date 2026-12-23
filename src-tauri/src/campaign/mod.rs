@@ -15,7 +15,8 @@ mod svg;
 
 use reconcile::FileTable;
 
-use crate::error::{AppError, ErrorCode};
+use crate::error::{AppError, ErrorCode, primary_code};
+use crate::files::write_atomic;
 use crate::store;
 
 pub const DATA_VERSION: i64 = 3;
@@ -38,14 +39,18 @@ pub struct Session {
     files: FileTable,
     changed: Vec<(String, u64)>,
     images_changed: bool,
+    pub upgraded: Option<String>,
     _lock: File,
 }
 
 pub fn open(path: &Path) -> Result<Session, AppError> {
     let version = check(path)?;
     let lock = take_lock(path)?;
+    let mut upgraded = None;
     if version < DATA_VERSION {
-        return Err(back_up(path, version)?);
+        let backup = back_up(path, version)?;
+        store::upgrade::run(path, version).map_err(|e| not_upgraded(e, &backup))?;
+        upgraded = Some(backup);
     }
     for dir in SUBFOLDERS {
         fs::create_dir_all(path.join(dir))?;
@@ -58,13 +63,18 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         files: FileTable::default(),
         changed: Vec::new(),
         images_changed: false,
+        upgraded,
         _lock: lock,
     };
     let _ = session.finish_renames();
     match session.reconcile() {
-        Err(e) if e.code != ErrorCode::Database => Err(e),
-        _ => Ok(session),
+        Err(e) if e.code != ErrorCode::Database => return Err(e),
+        _ => {}
     }
+    if version == 0 {
+        let _ = session.rebuild_indexes();
+    }
+    Ok(session)
 }
 
 pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
@@ -180,9 +190,18 @@ pub fn check(path: &Path) -> Result<i64, AppError> {
     } else {
         store::open_read_only(path)?
     };
-    let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
-    if tables == 0 {
-        return Err(not_a_campaign());
+    let known = db.query_row(
+        "SELECT name, created_at, EXISTS (SELECT id, title, type, deleted, created_at, updated_at
+         FROM entries WHERE 0) FROM campaigns",
+        [],
+        |_| Ok(()),
+    );
+    match known {
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Err(not_a_campaign()),
+        Err(e) if primary_code(&e) == Some(rusqlite::ErrorCode::Unknown) => {
+            return Err(not_a_campaign());
+        }
+        known => known?,
     }
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version > DATA_VERSION {
@@ -194,16 +213,17 @@ pub fn check(path: &Path) -> Result<i64, AppError> {
     Ok(version)
 }
 
-fn back_up(path: &Path, version: i64) -> Result<AppError, AppError> {
+fn back_up(path: &Path, version: i64) -> Result<String, AppError> {
     let name = format!("campaign.sqlite.bak-v{version}");
     for suffix in ["", "-wal", "-journal"] {
         let source = path.join(format!("campaign.sqlite{suffix}"));
         if suffix.is_empty() || source.exists() {
             let copy = path.join(format!("{name}{suffix}"));
+            let original = fs::read(&source)?;
             if !copy.exists() {
-                fs::copy(&source, &copy)?;
+                write_atomic(&copy, &original)?;
             }
-            if fs::read(&copy)? != fs::read(&source)? {
+            if fs::read(&copy)? != original {
                 return Err(AppError::new(
                     ErrorCode::UpgradeNotAvailable,
                     &format!(
@@ -213,12 +233,17 @@ fn back_up(path: &Path, version: i64) -> Result<AppError, AppError> {
             }
         }
     }
-    Ok(AppError::new(
-        ErrorCode::UpgradeNotAvailable,
-        &format!(
-            "This campaign is from an older version of Memlet (version {version}). A backup was saved as {name} in its folder. Upgrading older campaigns isn't available yet, so it can't be opened."
+    Ok(name)
+}
+
+fn not_upgraded(e: AppError, backup: &str) -> AppError {
+    AppError {
+        message: format!(
+            "This campaign is from an older version of Memlet and couldn't be upgraded. Nothing was changed. {} A backup is in its folder as {backup}.",
+            e.message
         ),
-    ))
+        ..e
+    }
 }
 
 fn read_only() -> AppError {
@@ -231,6 +256,6 @@ fn read_only() -> AppError {
 fn not_a_campaign() -> AppError {
     AppError::new(
         ErrorCode::NotACampaign,
-        "This folder is not a Memlet campaign. A campaign folder contains a file named campaign.sqlite.",
+        "This folder isn't a Memlet campaign. A campaign folder has a file named campaign.sqlite that Memlet made.",
     )
 }

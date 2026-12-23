@@ -34,7 +34,7 @@ vi.mock("./api/entries", () => ({
 }));
 
 const m = vi.mocked(api);
-const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null };
+const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null, upgraded: null };
 
 const settings = {
   recent: [],
@@ -126,6 +126,17 @@ test("CAMP-10 an open campaign says when its recents could not be saved", async 
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
   expect((await within(screen.getByRole("main")).findByRole("status")).textContent).toBe("Settings could not be saved.");
+});
+
+test("CAMP-08 DATA-02 an upgrade is told in the top bar, with the backup's name", async () => {
+  m.openCampaign.mockResolvedValue({ ...strahd, upgraded: "campaign.sqlite.bak-v2" });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "This campaign was upgraded from an older version. The old database is kept in its folder as campaign.sqlite.bak-v2.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {

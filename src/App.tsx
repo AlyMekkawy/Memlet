@@ -120,6 +120,9 @@ export default function App() {
 
   async function opened(info: CampaignInfo) {
     void import("./editor/Editor");
+    const upgraded = info.upgraded
+      ? `This campaign was upgraded from an older version. The old database is kept in its folder as ${info.upgraded}.`
+      : "";
     let problem = "";
     const read = await getSettings().catch((e) => {
       problem = messageOf(e);
@@ -132,7 +135,7 @@ export default function App() {
     blank.current = null;
     panes.current = ALONE;
     setListed([]);
-    setNotice(problem);
+    setNotice([upgraded, problem].filter(Boolean).join(" "));
     setCampaign(info);
   }
 

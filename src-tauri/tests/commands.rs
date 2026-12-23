@@ -36,6 +36,21 @@ fn camp_15_reopening_after_a_ui_reload_works_but_another_instance_is_refused() {
 }
 
 #[test]
+fn camp_08_an_upgrade_is_told_once() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    rusqlite::Connection::open(campaign.path().join("campaign.sqlite"))
+        .unwrap()
+        .pragma_update(None, "user_version", 2)
+        .unwrap();
+
+    let info = app.open_campaign(&campaign.path()).unwrap();
+    assert_eq!(info.upgraded.as_deref(), Some("campaign.sqlite.bak-v2"));
+    let info = app.open_campaign(&campaign.path()).unwrap();
+    assert_eq!(info.upgraded, None);
+}
+
+#[test]
 fn file_01_focus_reconcile_reports_missing_and_unlisted_files() {
     let campaign = Campaign::copy();
     let app = state(&campaign);

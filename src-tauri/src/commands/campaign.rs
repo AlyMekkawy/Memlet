@@ -203,7 +203,7 @@ impl AppState {
         Some((changed, finished))
     }
 
-    fn start(&self, session: Session) -> Result<CampaignInfo, AppError> {
+    fn start(&self, mut session: Session) -> Result<CampaignInfo, AppError> {
         let name: String = session
             .db
             .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
@@ -217,6 +217,7 @@ impl AppState {
             path: session.path.clone(),
             name,
             recents_error,
+            upgraded: session.upgraded.take(),
         };
         *self.session() = Some(session);
         Ok(info)
@@ -230,6 +231,7 @@ pub struct CampaignInfo {
     pub path: PathBuf,
     pub name: String,
     pub recents_error: Option<AppError>,
+    pub upgraded: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
