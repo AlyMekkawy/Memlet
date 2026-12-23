@@ -23,7 +23,7 @@ const entity = (name: string, key: string, deleted = false): EntitySummary => ({
 });
 const elara = entity("Elara Moon", "elara");
 
-function open(text: string, entities: EntitySummary[] | null = [elara], onFollow: (target: Target) => void = () => undefined) {
+function open(text: string, entities: EntitySummary[] | null = [elara], onFollow: (target: Target, write: boolean) => void = () => undefined) {
   view = new EditorView({ state: editorState(text, () => undefined, { entities, onFollow }), parent: document.body });
   return view;
 }
@@ -79,9 +79,9 @@ test("REF-07 REF-08 Ctrl+click follows a link, a plain click doesn't", () => {
   press(ref(0), false);
   expect(follow).not.toHaveBeenCalled();
   press(ref(0), true);
-  expect(follow).toHaveBeenLastCalledWith({ entryId: "p-elara" });
+  expect(follow).toHaveBeenLastCalledWith({ entryId: "p-elara" }, false);
   press(ref(1), true);
-  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" }, false);
   press(ref(2), true);
   expect(follow).toHaveBeenCalledTimes(2);
 });
@@ -142,10 +142,10 @@ test("REF-07 Ctrl+Enter follows the link at the cursor, and is an ordinary key e
     view.dispatch({ selection: { anchor: at } });
     enter();
   }
-  expect(follow.mock.calls).toEqual(Array(3).fill([{ entryId: "p-elara" }]));
+  expect(follow.mock.calls).toEqual(Array(3).fill([{ entryId: "p-elara" }, true]));
   view.dispatch({ selection: { anchor: 16 } });
   enter();
-  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" }, true);
   view.dispatch({ selection: { anchor: 30 } });
   enter();
   expect(follow).toHaveBeenCalledTimes(4);

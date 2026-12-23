@@ -451,7 +451,7 @@ test("ENT-05 restoring asks for a new key when the old one is taken", async () =
 async function openText(text: string) {
   page("n1", "Harbor notes", false, text);
   await openTab("Journal");
-  fireEvent.click(await screen.findByRole("button", { name: /Harbor notes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Harbor notes/ }), { detail: 1 });
   await waitFor(() => expect(document.querySelector(".cm-content")).toBeTruthy());
 }
 

@@ -22,6 +22,8 @@ export type Place = {
   search: Search;
 };
 type Trail = { now: Place; past: Place[] };
+export type Landing = { write: boolean };
+export const cursors = new Map<string, { anchor: number; head: number }>();
 
 const MAX_PAST = 50;
 

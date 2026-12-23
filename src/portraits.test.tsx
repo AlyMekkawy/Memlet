@@ -198,6 +198,7 @@ test("PORT-02 PORT-05 a card shows the main picture, also right after it changes
     <Entities
       entryId={null}
       creating={false}
+      landing={{ write: false }}
       settings={DEFAULT_SETTINGS}
       onSettings={() => undefined}
       onOpen={() => undefined}

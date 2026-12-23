@@ -3,6 +3,7 @@ body{margin:0;background:var(--parchment);color:var(--ink);font:400 17px/1.65 va
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--focus-page);outline-offset:2px}
+[tabindex="-1"]:focus-visible{outline:none}
 .at-cover :focus-visible,.at-tab-main:focus-visible,.at-tab-tool:focus-visible{outline-color:var(--focus-cover)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .at-stage{padding:var(--space-4);display:flex;gap:var(--space-4);flex-wrap:wrap;align-items:center}
@@ -143,8 +144,10 @@ select.at-stamp{field-sizing:content}
 .at-colour{width:var(--size-icon-button);height:var(--size-icon-button);padding:0;border:1px solid var(--field-line);background:transparent;cursor:pointer}
 
 /* Entry editor */
-.at-editor{margin:var(--space-3) 0;background:var(--editor-background,transparent)}
-.at-editor .cm-editor{color:var(--editor-text,var(--ink));font:400 var(--editor-size,17px)/1.65 var(--editor-font,var(--font-body))}
+.at-entry:only-child{min-height:100%;display:flex;flex-direction:column}
+.at-writing{flex:1;display:flex}
+.at-editor{flex:1;min-width:0;display:flex;margin:var(--space-3) 0;background:var(--editor-background,transparent)}
+.at-editor .cm-editor{flex:1;min-width:0;color:var(--editor-text,var(--ink));font:400 var(--editor-size,17px)/1.65 var(--editor-font,var(--font-body))}
 .at-editor .cm-editor.cm-focused{outline:none}
 .at-editor .cm-scroller{font:inherit;overflow:visible}
 .at-editor .cm-content{min-height:14em;padding:var(--space-2) 0;caret-color:var(--editor-text,var(--ink))}

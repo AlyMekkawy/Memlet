@@ -9,6 +9,7 @@ import NewEntry from "../components/NewEntry";
 import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
+import type { Landing } from "../state/places";
 
 const GROUPS: [EntryType, string][] = [
   ["session", "Sessions"],
@@ -21,13 +22,14 @@ type Props = {
   creating: boolean;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  onOpen: (id: string | null) => void;
-  onOpenEntity: (id: string) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  landing: Landing;
+  onOpen: (id: string | null, write: boolean) => void;
+  onOpenEntity: (id: string, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
 };
 
-export default function Journal({ entryId, creating, settings, onSettings, onOpen, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
+export default function Journal({ entryId, creating, settings, onSettings, landing, onOpen, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState("");
@@ -125,9 +127,9 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
         })}
         {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Entry">
+      <section className="app-leaf at-leaf-right" aria-label="Entry" tabIndex={-1}>
         {creating ? (
-          <NewEntry onCreated={onOpen} onCancel={() => onOpen(entryId)} />
+          <NewEntry onCreated={(id) => onOpen(id, true)} onCancel={() => onOpen(entryId, false)} />
         ) : entryId ? (
           <EntryPage
             key={entryId}
@@ -136,6 +138,7 @@ export default function Journal({ entryId, creating, settings, onSettings, onOpe
             onSettings={onSettings}
             known={known}
             layout="page"
+            landing={landing}
             onFocusMode={onFocusMode}
             onOpenEntity={onOpenEntity}
             onOpenEntry={onOpenEntry}

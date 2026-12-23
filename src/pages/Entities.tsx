@@ -9,18 +9,20 @@ import NewEntity from "../components/NewEntity";
 import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
 import { useEntities } from "../state/entities";
+import type { Landing } from "../state/places";
 
 type Props = {
   entryId: string | null;
   creating: boolean;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  onOpen: (id: string | null) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  landing: Landing;
+  onOpen: (id: string | null, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry, onFocusMode }: Props) {
+export default function Entities({ entryId, creating, settings, onSettings, landing, onOpen, onOpenEntry, onFocusMode }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
@@ -31,7 +33,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
   const [editing, setEditing] = useState(false);
 
   if (creating) {
-    return <NewEntity entities={entities} types={types} onCreated={onOpen} onCancel={() => onOpen(entryId)} />;
+    return <NewEntity entities={entities} types={types} onCreated={(id) => onOpen(id, true)} onCancel={() => onOpen(entryId, false)} />;
   }
   if (entryId) {
     return (
@@ -42,10 +44,11 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
         onSettings={onSettings}
         known={known}
         layout="book"
+        landing={landing}
         onFocusMode={onFocusMode}
         onOpenEntity={onOpen}
         onOpenEntry={onOpenEntry}
-        onBack={() => onOpen(null)}
+        onBack={() => onOpen(null, false)}
       />
     );
   }
@@ -112,7 +115,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
       <ul className="app-list at-cards" aria-label="Entities">
         {shown.map((e) => (
           <li key={e.id}>
-            <button type="button" className="at-card" onClick={() => onOpen(e.entryId)}>
+            <button type="button" className="at-card" onClick={(click) => onOpen(e.entryId, click.detail === 0)}>
               {pictures.has(e.entryId) && (
                 <img
                   className="at-card-picture"

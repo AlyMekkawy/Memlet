@@ -14,7 +14,7 @@ const MAX_SESSIONS = 6;
 type Props = {
   campaign: CampaignInfo;
   settings: Settings;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean) => void;
   onClosed: () => void;
 };
 

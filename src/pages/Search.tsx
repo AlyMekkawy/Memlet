@@ -24,7 +24,7 @@ const nameOf = ({ isEntity, type }: EntrySummary) => KINDS.find(([kind]) => kind
 type Props = {
   search: Asked;
   onSearch: (search: Asked) => void;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean) => void;
 };
 
 export default function Search({ search, onSearch, onOpen }: Props) {
@@ -54,7 +54,7 @@ export default function Search({ search, onSearch, onOpen }: Props) {
     if (waiting) return;
     try {
       const best = (await searchEntries(search.words, search.kind))[0];
-      if (best && latest.current === search) onOpen(best.entry);
+      if (best && latest.current === search) onOpen(best.entry, true);
     } catch (e) {
       setRefused(messageOf(e));
     }
@@ -113,7 +113,7 @@ export default function Search({ search, onSearch, onOpen }: Props) {
         <ul className="app-list" aria-label="Results">
           {hits.map(({ entry, title, excerpt }) => (
             <li key={entry.id}>
-              <button type="button" className="at-row" onClick={() => onOpen(entry)}>
+              <button type="button" className="at-row" onClick={(e) => onOpen(entry, e.detail === 0)}>
                 <span className="at-title">
                   <Marked pieces={title} />
                 </span>

@@ -13,7 +13,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean) => void;
 };
 
 export default function Sessions({ settings, onSettings, onOpen }: Props) {
@@ -104,7 +104,7 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
                       shown
                         .filter((e) => e.sessionDate === day)
                         .map((e) => (
-                          <button key={e.id} type="button" className="at-textlink" onClick={() => onOpen(e)}>
+                          <button key={e.id} type="button" className="at-textlink" onClick={(click) => onOpen(e, click.detail === 0)}>
                             {settings.reflections && <MoodFace mood={e.mood} />}
                             {e.title}
                           </button>

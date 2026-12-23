@@ -7,7 +7,7 @@ import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
-import type { Panes, Side } from "../state/places";
+import type { Landing, Panes, Side } from "../state/places";
 
 const SIDES: Side[] = ["left", "right"];
 
@@ -17,12 +17,13 @@ type Props = {
   onPut: (id: string | null, side: Side) => void;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  onOpenEntity: (id: string) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  landing: Landing;
+  onOpenEntity: (id: string, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onLeave: () => void;
 };
 
-export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEntity, onOpenEntry, onLeave }: Props) {
+export default function Focus({ id, panes, onPut, settings, onSettings, landing, onOpenEntity, onOpenEntry, onLeave }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [listing, setListing] = useState(false);
@@ -32,13 +33,18 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
   const [over, setOver] = useState<Side | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
+  const textOf = (part: ParentNode | null | undefined) => part?.querySelector<HTMLElement>(".cm-content");
+
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || root.current?.querySelector(".cm-tooltip-autocomplete")) return;
+      if (e.target instanceof Element && e.target.closest("[data-escape]")) return;
       e.preventDefault();
       e.stopPropagation();
-      if (listing) setListing(false);
-      else onLeave();
+      if (listing) {
+        setListing(false);
+        textOf(root.current?.querySelector(".app-focus-main"))?.focus();
+      } else onLeave();
     };
     window.addEventListener("keydown", press, true);
     return () => window.removeEventListener("keydown", press, true);
@@ -50,7 +56,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
   function pick(target: string, open: () => void) {
     const shown = [...(root.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
     const there = shown.find((pane) => pane.dataset.entry === target);
-    if (there) there.querySelector<HTMLElement>(".cm-content")?.focus();
+    if (there) textOf(there)?.focus();
     else open();
   }
 
@@ -117,7 +123,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
                   entry={e}
                   current={e.id === id}
                   reflections={settings.reflections}
-                  onOpen={() => pick(e.id, () => onOpenEntry(e))}
+                  onOpen={() => pick(e.id, () => onOpenEntry(e, true))}
                   onDragStart={(event) => drag(event, e.id)}
                 >
                   {e.id !== id && (
@@ -147,6 +153,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
               key={key}
               data-entry={key}
               className={side ? "app-focus-pane" : "app-focus-main"}
+              tabIndex={-1}
               aria-label={side ? (side === "left" ? "Left pane" : "Right pane") : "Entry"}
             >
               {side && (
@@ -171,8 +178,9 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
                 onSettings={onSettings}
                 known={known}
                 layout={side ? "stack" : "focus"}
-                onOpenEntity={(target) => pick(target, () => onOpenEntity(target))}
-                onOpenEntry={(entry) => pick(entry.id, () => onOpenEntry(entry))}
+                landing={side ? undefined : landing}
+                onOpenEntity={(target, write) => pick(target, () => onOpenEntity(target, write))}
+                onOpenEntry={(entry, write) => pick(entry.id, () => onOpenEntry(entry, write))}
               />
             </section>
           ))}

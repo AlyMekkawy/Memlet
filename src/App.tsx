@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
@@ -16,7 +16,7 @@ import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { ALONE, back, NO_WORDS, open, PAGES, type Place, put, START, TABS, TOOLS, visit } from "./state/places";
+import { ALONE, back, cursors, NO_WORDS, open, PAGES, type Place, put, START, TABS, TOOLS, visit } from "./state/places";
 import { DEFAULT_SETTINGS } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
@@ -31,6 +31,8 @@ export default function App() {
   const [stuck, setStuck] = useState(false);
   const [warned, setWarned] = useState(false);
   const [asked, setAsked] = useState(0);
+  const [landing, setLanding] = useState({ write: false });
+  const main = useRef<HTMLElement>(null);
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
@@ -49,6 +51,11 @@ export default function App() {
     [],
   );
   useEffect(() => onRenameRefused(setNotice), []);
+  useEffect(() => {
+    if (!campaign || ![document.body, main.current].includes(document.activeElement as HTMLElement)) return;
+    const entry = open(place) && main.current?.querySelector<HTMLElement>(".app-focus-main, .at-leaf-right");
+    (entry || main.current)?.focus({ preventScroll: true });
+  }, [landing]);
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!ready || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
@@ -75,6 +82,8 @@ export default function App() {
     });
     setSettings(read);
     setTrail(START);
+    setLanding({ write: false });
+    cursors.clear();
     setNotice(problem);
     setCampaign(info);
   }
@@ -89,16 +98,18 @@ export default function App() {
     }
   }
 
-  async function move(step: (trail: typeof START) => typeof START) {
+  async function move(step: (trail: typeof START) => typeof START, write = false) {
     try {
       await flushAll();
     } catch {
       return;
     }
     setTrail(step);
+    setLanding({ write });
   }
 
-  const go = (next: Partial<Place>) => move((now) => visit(now, { ...now.now, creating: false, ...next }));
+  const go = (next: Partial<Place>, write?: boolean) =>
+    move((now) => visit(now, { ...now.now, creating: false, ...next }), write);
 
   function change(patch: SettingsPatch) {
     setSettings((now) => now && { ...now, ...patch });
@@ -108,9 +119,10 @@ export default function App() {
     });
   }
 
-  const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
-  const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
-  const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
+  const openEntry = (entryId: string | null, write?: boolean) => void go({ page: "Journal", entryId }, write);
+  const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);
+  const openSummary = (entry: EntrySummary, write?: boolean) =>
+    entry.isEntity ? openEntity(entry.id, write) : openEntry(entry.id, write);
   const startNew = () => void go({ page: making, creating: true });
   const openPage = (page: Place["page"]) => {
     if (page === "Search") setAsked(asked + 1);
@@ -121,7 +133,7 @@ export default function App() {
       ...(place.page !== "Search" && { search: NO_WORDS }),
     });
   };
-  const focusMode = () => void go({ focus: ALONE });
+  const focusMode = () => void go({ focus: ALONE }, true);
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
@@ -202,7 +214,7 @@ export default function App() {
         )}
       </header>)}
       <div className={focused ? "app-book app-focused" : "app-book"}>
-        <main className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
+        <main ref={main} tabIndex={-1} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
           {!ready ? (
             <Welcome onOpened={opened} />
           ) : focused ? (
@@ -214,7 +226,8 @@ export default function App() {
               onSettings={change}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
-              onLeave={() => void go({ focus: null })}
+              onLeave={() => void go({ focus: null }, true)}
+              landing={landing}
             />
           ) : place.page === "Home" ? (
             <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />
@@ -224,6 +237,7 @@ export default function App() {
               creating={place.creating}
               settings={settings}
               onSettings={change}
+              landing={landing}
               onOpen={openEntry}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
@@ -235,6 +249,7 @@ export default function App() {
               creating={place.creating}
               settings={settings}
               onSettings={change}
+              landing={landing}
               onOpen={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}

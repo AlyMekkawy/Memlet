@@ -12,7 +12,7 @@ import {
 import type { EntitySummary } from "../api/bindings/EntitySummary";
 
 export type Target = { entryId: string } | { create: string };
-export type Links = { entities: EntitySummary[] | null; onFollow: (target: Target) => void };
+export type Links = { entities: EntitySummary[] | null; onFollow: (target: Target, write: boolean) => void };
 type Match = { entity?: EntitySummary; shared: boolean };
 type Known = { entities: EntitySummary[]; match: ReturnType<typeof matcher> } | null;
 
@@ -192,7 +192,7 @@ export function references({ entities, onFollow }: Links): Extension {
             const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at <= row.from + l.to + 2);
             if (!link) return false;
             const target = state.field(known) && targetAt(state, row.from + link.from);
-            if (target) onFollow(target);
+            if (target) onFollow(target, true);
             return true;
           },
         },
@@ -205,7 +205,7 @@ export function references({ entities, onFollow }: Links): Extension {
         if (!link || event.button !== 0 || !event.ctrlKey) return false;
         const target = targetAt(view.state, view.posAtDOM(link));
         event.preventDefault();
-        if (target) onFollow(target);
+        if (target) onFollow(target, false);
         return true;
       },
     }),

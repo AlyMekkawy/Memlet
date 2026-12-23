@@ -16,7 +16,7 @@ type Props = {
   reflections: boolean;
   onEdit: (part: { typeKey?: string; description?: string }) => void;
   onSave: () => Promise<void>;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean) => void;
   onBack?: () => void;
   children?: ReactNode;
 };

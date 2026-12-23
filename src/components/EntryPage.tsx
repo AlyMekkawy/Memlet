@@ -13,6 +13,7 @@ import { codeOf, EntryBuffer } from "../state/autosave";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
 import Appearance, { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
+import type { Landing } from "../state/places";
 import EntityFacts from "./EntityFacts";
 import { MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
@@ -32,14 +33,15 @@ type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   known: Entities;
-  onOpenEntity: (id: string) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  onOpenEntity: (id: string, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onBack?: () => void;
   onFocusMode?: () => void;
   layout: "page" | "book" | "stack" | "focus";
+  landing?: Landing;
 };
 
-export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout }: Props) {
+export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout, landing }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -58,6 +60,8 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   const goodTitle = useRef("");
   const savedTitle = useRef("");
   const creating = useRef(false);
+  const foot = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -111,6 +115,11 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     };
   }, [id]);
 
+  useEffect(() => {
+    if (!pressed.current || document.activeElement !== document.body) return;
+    foot.current?.querySelector<HTMLElement>("button:last-child")?.focus();
+  }, [confirming, loaded?.entry.deleted]);
+
   const edit = (patch: EntryPatch) => buffer.current?.edit(patch);
   const flush = () => void buffer.current?.flush().catch(() => undefined);
 
@@ -138,16 +147,16 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     edit({ entity: { typeKey: next.typeKey, description: next.description } });
   }
 
-  async function follow(target: Target) {
+  async function follow(target: Target, write: boolean) {
     if ("entryId" in target) {
-      onOpenEntity(target.entryId);
+      onOpenEntity(target.entryId, write);
       return;
     }
     if (creating.current) return;
     creating.current = true;
     await act(async () => {
       const made = await createEntity(target.create, target.create.toLowerCase(), "other");
-      onOpenEntity(made.entry.id);
+      onOpenEntity(made.entry.id, true);
     });
     creating.current = false;
   }
@@ -323,13 +332,14 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       {notice && <Status text={notice} onDismiss={() => setNotice("")} />}
       {known.error && <Status text={known.error} />}
       {(!entity || layout !== "book") && portraits}
-      <div style={appearanceStyle(settings.editor)}>
+      <div className="at-writing" style={appearanceStyle(settings.editor)}>
         <Suspense fallback={null}>
           <Editor
             loaded={loaded}
+            landing={landing}
             onChange={(text) => edit({ text })}
             entities={known.ready ? known.entities : null}
-            onFollow={(target) => void follow(target)}
+            onFollow={(target, write) => void follow(target, write)}
           />
         </Suspense>
       </div>
@@ -351,7 +361,15 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           ))}
         </section>
       )}
-      {!bare && (<div className="app-actions">
+      {!bare && (<div
+        className="app-actions"
+        ref={foot}
+        data-escape={confirming || undefined}
+        onClick={() => (pressed.current = true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setConfirming(false);
+        }}
+      >
         <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
           Editor Appearance
         </button>
@@ -431,7 +449,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       <section className="app-leaf at-leaf-left" aria-label="Entity" onBlur={flush}>
         {facts}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Entity text">
+      <section className="app-leaf at-leaf-right" aria-label="Entity text" tabIndex={-1}>
         {article}
       </section>
     </>

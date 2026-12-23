@@ -2,16 +2,18 @@ import { EditorView } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import type { EntryFull } from "../api/bindings/EntryFull";
 import { editorState, textOf } from "./markdown";
+import { cursors, type Landing } from "../state/places";
 import { type Links, setEntities } from "./references";
 
-type Props = { loaded: EntryFull; onChange: (text: string) => void } & Links;
+type Props = { loaded: EntryFull; landing?: Landing; onChange: (text: string) => void } & Links;
 
-export default function Editor({ loaded, onChange, entities, onFollow }: Props) {
+export default function Editor({ loaded, landing, onChange, entities, onFollow }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const change = useRef(onChange);
   const follow = useRef(onFollow);
   const known = useRef(entities);
+  const { id } = loaded.entry;
 
   useEffect(() => {
     change.current = onChange;
@@ -24,9 +26,13 @@ export default function Editor({ loaded, onChange, entities, onFollow }: Props) 
     view.current = editor;
     return () => {
       view.current = null;
+      if (editor.state.doc.length > 0) {
+        const { anchor, head } = editor.state.selection.main;
+        cursors.set(id, { anchor, head });
+      }
       editor.destroy();
     };
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     const editor = view.current;
@@ -34,13 +40,25 @@ export default function Editor({ loaded, onChange, entities, onFollow }: Props) 
     const fresh = editor.state.doc.length === 0 && loaded.text === "";
     if (fresh || textOf(editor.state) !== loaded.text) {
       editor.setState(
-        editorState(loaded.text, (text) => change.current(text), {
-          entities: known.current,
-          onFollow: (target) => follow.current(target),
-        }),
+        editorState(
+          loaded.text,
+          (text) => change.current(text),
+          {
+            entities: known.current,
+            onFollow: (target, write) => follow.current(target, write),
+          },
+          cursors.get(id),
+        ),
       );
     }
-  }, [loaded.text, loaded.revision]);
+  }, [id, loaded.text, loaded.revision]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || !landing?.write) return;
+    editor.focus();
+    editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
+  }, [landing]);
 
   useEffect(() => {
     known.current = entities;

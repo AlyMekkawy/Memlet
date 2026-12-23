@@ -688,3 +688,54 @@ test("NAV-09 a conflict message can be dismissed", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByText(/A\.conflict-1\.md/)).toBeNull();
 });
+
+const inText = () => waitFor(() => expect(document.activeElement?.className).toContain("cm-content"));
+
+test("ENTRY-01 a row opened with the keyboard puts the cursor in the text, a click leaves it on the row", async () => {
+  add("One", "note", {}, "first");
+  add("Two", "note", {}, "second");
+  await openApp("Journal");
+  const row = (name: string) => leaf("Entries").findByRole("button", { name: new RegExp(`^${name}`) });
+  const one = await row("One");
+  one.focus();
+  fireEvent.click(one, { detail: 1 });
+  await editors();
+  await screen.findByDisplayValue("One");
+  expect(document.activeElement).toBe(one);
+  fireEvent.click(await row("Two"), { detail: 0 });
+  await screen.findByDisplayValue("Two");
+  await inText();
+  fireEvent.click(await row("Two"), { detail: 1 });
+  (await row("Two")).focus();
+  fireEvent.click(await row("Two"), { detail: 0 });
+  await inText();
+});
+
+test("ENTRY-01 an entry opened with the mouse from Home keeps the keyboard on its page, not nowhere", async () => {
+  add("One", "session", {}, "first");
+  await openApp();
+  fireEvent.click(await screen.findByRole("button", { name: /^One/ }), { detail: 1 });
+  await editors();
+  expect(document.activeElement).toBe(screen.getByRole("region", { name: "Entry" }));
+});
+
+test("ENTRY-11 deleting keeps the keyboard on the choice, and Escape means Keep", async () => {
+  add("One", "note", {}, "first");
+  await openEntry("One");
+  const button = (name: string) => screen.getByRole("button", { name });
+  const press = (name: string) => {
+    button(name).focus();
+    fireEvent.click(button(name));
+  };
+  press("Delete Entry");
+  expect(document.activeElement).toBe(button("Keep"));
+  fireEvent.keyDown(button("Keep"), { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+  expect(document.activeElement).toBe(button("Delete Entry"));
+  expect(m.deleteEntry).not.toHaveBeenCalledWith("One");
+  press("Delete Entry");
+  press("Delete");
+  await waitFor(() => expect(document.activeElement).toBe(button("Restore Entry")));
+  press("Restore Entry");
+  await waitFor(() => expect(document.activeElement).toBe(button("Delete Entry")));
+});

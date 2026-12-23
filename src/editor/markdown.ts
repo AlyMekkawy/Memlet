@@ -300,11 +300,17 @@ function closeFormatting(view: EditorView, from: number, to: number, key: string
   return put(key, 1);
 }
 
+const MARGIN = 72;
 const brackets = ["(", "[", "{", "'", '"', "`", "*", "_"];
 
 const NO_LINKS: Links = { entities: [], onFollow: () => undefined };
 
-export function editorState(text: string, onChange: (text: string) => void, links = NO_LINKS): EditorState {
+export function editorState(
+  text: string,
+  onChange: (text: string) => void,
+  links = NO_LINKS,
+  cursor = { anchor: 0, head: 0 },
+): EditorState {
   const bom = text.startsWith(BOM) ? BOM : "";
   const doc = text.slice(bom.length);
   const crlf = doc.includes("\r\n") && !/(^|[^\r])\n|\r(?!\n)/.test(doc);
@@ -326,6 +332,7 @@ export function editorState(text: string, onChange: (text: string) => void, link
     references(links),
     keymap.of([...closeBracketsKeymap, ...foldKeymap, ...historyKeymap, ...defaultKeymap]),
     EditorView.lineWrapping,
+    EditorView.cursorScrollMargin.of(MARGIN),
     EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),
     EditorView.contentAttributes.of({
       "aria-label": "Entry text",
@@ -335,5 +342,6 @@ export function editorState(text: string, onChange: (text: string) => void, link
       if (u.docChanged) onChange(textOf(u.state));
     }),
   ];
-  return EditorState.create({ doc, extensions });
+  const at = (place: number) => Math.min(place, doc.length);
+  return EditorState.create({ doc, extensions, selection: { anchor: at(cursor.anchor), head: at(cursor.head) } });
 }

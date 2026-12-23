@@ -20,7 +20,7 @@ type Props = {
   entry: EntrySummary;
   current?: boolean;
   reflections: boolean;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean) => void;
   onDragStart?: (e: DragEvent) => void;
   children?: ReactNode;
 };
@@ -28,7 +28,12 @@ type Props = {
 export default function EntryRow({ entry, current, reflections, onOpen, onDragStart, children }: Props) {
   return (
     <li draggable={onDragStart !== undefined} onDragStart={onDragStart}>
-      <button type="button" className="at-row" aria-current={current || undefined} onClick={() => onOpen(entry)}>
+      <button
+        type="button"
+        className="at-row"
+        aria-current={current || undefined}
+        onClick={(e) => onOpen(entry, e.detail === 0)}
+      >
         <span className="at-title">{entry.title}</span> <span className="at-sub">{details(entry)}</span>
         {reflections && entry.type === "session" && <MoodFace mood={entry.mood} />}
       </button>

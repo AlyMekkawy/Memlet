@@ -202,6 +202,39 @@ test("FOCUS-01 a message about your files still shows, and a page shortcut leave
   expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();
 });
 
+test("FOCUS-02 the cursor stays at its place going into focus mode and out of it", async () => {
+  await focusOn(/Old Map/);
+  const view = await textIn(middle, "torn");
+  await waitFor(() => expect(document.activeElement).toBe(view.contentDOM));
+  act(() => view.dispatch({ selection: { anchor: 6 } }));
+  escape();
+  await screen.findByRole("navigation", { name: "Pages" });
+  const back = await textIn(middle, "torn");
+  await waitFor(() => expect(document.activeElement).toBe(back.contentDOM));
+  expect(back.state.selection.main.head).toBe(6);
+});
+
+test("FOCUS-02 Escape on the entry list puts the cursor back in the text", async () => {
+  await focusOn(/Old Map/);
+  const view = await textIn(middle, "torn");
+  click("Entries");
+  expect(document.activeElement).toBe(screen.getByLabelText("Filter by title"));
+  escape();
+  expect(document.activeElement).toBe(view.contentDOM);
+});
+
+test("FOCUS-05 Escape while a pane asks about deleting keeps the entry and focus mode", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+  screen.getByRole("button", { name: "Delete Entry" }).focus();
+  click("Delete Entry");
+  escape();
+  expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Entries" })).toBeTruthy();
+});
+
 const pane = (name: string) => screen.getByRole("region", { name });
 const type = (view: EditorView, text: string) =>
   act(() => view.dispatch({ changes: { from: 0, insert: text } }));
