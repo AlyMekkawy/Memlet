@@ -7,7 +7,7 @@ import { closePopouts } from "../api/entries";
 import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
 import { flushAll } from "../state/autosave";
-import { byPlayDate, useEntries } from "../state/entries";
+import { arrows, byPlayDate, useEntries } from "../state/entries";
 
 const MAX_SESSIONS = 6;
 
@@ -46,7 +46,7 @@ export default function Home({ campaign, settings, onNew, onOpen, onClosed }: Pr
   }
 
   return (
-    <section>
+    <section onKeyDown={arrows}>
       <h2 className="app-page-title">{campaign.name}</h2>
       <div className="at-orn">
         <i />

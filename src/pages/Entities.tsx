@@ -8,6 +8,7 @@ import EntryPage from "../components/EntryPage";
 import NewEntity from "../components/NewEntity";
 import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
+import { arrows } from "../state/entries";
 import { useEntities } from "../state/entities";
 import { type Keeping, type Landing, useKeep } from "../state/places";
 
@@ -68,12 +69,12 @@ export default function Entities({ kept, keep, entryId, creating, settings, onSe
   const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
 
   return (
-    <section>
+    <section onKeyDown={arrows}>
       <h2 className="app-page-title">Entities</h2>
       <div className="at-orn">
         <i />
       </div>
-      <div className="app-actions">
+      <div className="app-actions app-filter">
         <input
           type="search"
           className="at-field at-grow"
@@ -104,15 +105,6 @@ export default function Entities({ kept, keep, entryId, creating, settings, onSe
         </button>
       </div>
       {editing && <EntityTypes types={types} />}
-      <label className="at-check-label">
-        <input
-          type="checkbox"
-          className="at-check"
-          checked={deleted}
-          onChange={(e) => setDeleted(e.currentTarget.checked)}
-        />
-        Include deleted entities
-      </label>
       {error && (
         <p className="at-meta app-status" role="alert">
           {error}
@@ -140,6 +132,15 @@ export default function Entities({ kept, keep, entryId, creating, settings, onSe
       </ul>
       {empty && <Paige mood={error ? "worried" : "idle"} />}
       {empty && !error && <p className="at-meta app-status">No entities here.</p>}
+      <label className="at-check-label app-last">
+        <input
+          type="checkbox"
+          className="at-check"
+          checked={deleted}
+          onChange={(e) => setDeleted(e.currentTarget.checked)}
+        />
+        Include deleted entities
+      </label>
     </section>
   );
 }

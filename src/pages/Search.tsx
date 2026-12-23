@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Piece } from "../api/bindings/Piece";
 import type { SearchHit } from "../api/bindings/SearchHit";
@@ -8,7 +8,7 @@ import { onEntryChanged } from "../api/entries";
 import { searchEntries } from "../api/search";
 import { details } from "../components/EntryRow";
 import Paige from "../components/Paige";
-import { useReloading } from "../state/entries";
+import { arrows, useReloading } from "../state/entries";
 import type { Search as Asked } from "../state/places";
 
 const DELAY = 150;
@@ -30,7 +30,6 @@ type Props = {
 export default function Search({ search, onSearch, onOpen }: Props) {
   const [asked, setAsked] = useState(search);
   const [refused, setRefused] = useState("");
-  const list = useRef<HTMLDivElement>(null);
   const latest = useRef(search);
   latest.current = search;
 
@@ -60,17 +59,8 @@ export default function Search({ search, onSearch, onOpen }: Props) {
     }
   }
 
-  function press(e: KeyboardEvent) {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    const from = e.target as HTMLElement;
-    if (!step || from.tagName === "SELECT") return;
-    e.preventDefault();
-    const stops = [...(list.current?.querySelectorAll<HTMLElement>("input, .at-row") ?? [])];
-    stops[stops.indexOf(from) + step]?.focus();
-  }
-
   return (
-    <section ref={list} onKeyDown={press}>
+    <section onKeyDown={arrows}>
       <h2 className="app-page-title">Search</h2>
       <div className="at-orn">
         <i />

@@ -6,7 +6,7 @@ import EntryRow from "../components/EntryRow";
 import { MoodFace, MoodPicker } from "../components/Mood";
 import Paige from "../components/Paige";
 import { monthName, monthOf, monthWeeks, shiftMonth, thisMonth } from "../state/dates";
-import { byPlayDate, useEntries } from "../state/entries";
+import { arrows, byPlayDate, useEntries } from "../state/entries";
 import { type Keeping, useKeep } from "../state/places";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -33,7 +33,7 @@ export default function Sessions({ kept, keep, settings, onSettings, onNew, onOp
 
   return (
     <>
-      <section className="app-leaf at-leaf-left" aria-label="Sessions" data-scroll="list">
+      <section className="app-leaf at-leaf-left" aria-label="Sessions" data-scroll="list" onKeyDown={arrows}>
         <h2 className="app-page-title app-list-title">Sessions</h2>
         <div className="at-orn">
           <i />

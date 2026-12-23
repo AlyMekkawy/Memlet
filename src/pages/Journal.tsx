@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryType } from "../api/bindings/EntryType";
 import type { Settings } from "../api/bindings/Settings";
@@ -7,7 +7,7 @@ import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
-import { useEntries } from "../state/entries";
+import { arrows, byPlayDate, useEntries } from "../state/entries";
 import { type Keeping, type Landing, useKeep } from "../state/places";
 
 const GROUPS: [EntryType, string][] = [
@@ -16,24 +16,33 @@ const GROUPS: [EntryType, string][] = [
   ["note", "Notes"],
 ];
 
+const LATEST = 5;
+
 type Props = Keeping & {
   entryId: string | null;
   fresh: boolean;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   landing: Landing;
+  onShow: (id: string) => void;
   onOpenEntity: (id: string, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
 };
 
-export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
+export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onShow, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState(kept.query ?? "");
   const [type, setType] = useState(kept.type ?? "");
   const [deleted, setDeleted] = useState(kept.deleted ?? false);
-  useKeep(keep, { query, type, deleted });
+  const [all, setAll] = useState(kept.all ?? false);
+  useKeep(keep, { query, type, deleted, all });
+
+  const last = entryId ? undefined : entries.find((e) => !e.isEntity && !e.deleted)?.id;
+  useEffect(() => {
+    if (last) onShow(last);
+  }, [last]);
 
   const wanted = query.trim().toLowerCase();
   const shown = entries.filter(
@@ -51,12 +60,12 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
 
   return (
     <>
-      <section className="app-leaf at-leaf-left" aria-label="Entries" data-scroll="list">
+      <section className="app-leaf at-leaf-left" aria-label="Entries" data-scroll="list" onKeyDown={arrows}>
         <h2 className="app-page-title app-list-title">Journal</h2>
         <div className="at-orn">
           <i />
         </div>
-        <div className="app-actions">
+        <div className="app-actions app-filter">
           <input
             type="search"
             className="at-field at-grow"
@@ -80,15 +89,6 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
             ))}
           </select>
         </div>
-        <label className="at-check-label">
-          <input
-            type="checkbox"
-            className="at-check"
-            checked={deleted}
-            onChange={(e) => setDeleted(e.currentTarget.checked)}
-          />
-          Include deleted entries
-        </label>
         {error && (
           <p className="at-meta app-status" role="alert">
             {error}
@@ -98,6 +98,10 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
           const group = shown.filter((e) => e.type === key);
           if (group.length === 0) return null;
           const open = !collapsed.includes(key);
+          const sessions = key === "session";
+          if (sessions) group.sort(byPlayDate);
+          const short = sessions && !all && !wanted && !type;
+          const rows = group.filter((e, n) => !short || n < LATEST || e.id === entryId);
           return (
             <section key={key}>
               <button type="button" className="at-sechead" aria-expanded={open} onClick={() => toggle(key)}>
@@ -110,7 +114,7 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
               </button>
               {open && (
                 <ul className="app-list">
-                  {group.map((e) => (
+                  {rows.map((e) => (
                     <EntryRow
                       key={e.id}
                       entry={e}
@@ -121,10 +125,24 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
                   ))}
                 </ul>
               )}
+              {open && rows.length < group.length && (
+                <button type="button" className="at-textlink at-more" onClick={() => setAll(true)}>
+                  All Sessions
+                </button>
+              )}
             </section>
           );
         })}
         {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}
+        <label className="at-check-label app-last">
+          <input
+            type="checkbox"
+            className="at-check"
+            checked={deleted}
+            onChange={(e) => setDeleted(e.currentTarget.checked)}
+          />
+          Include deleted entries
+        </label>
       </section>
       <section className="app-leaf at-leaf-right" aria-label="Entry" data-scroll="page" tabIndex={-1}>
         {entryId ? (

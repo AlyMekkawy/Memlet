@@ -8,6 +8,8 @@ html,body,#root{height:100%}
 .app-page{padding:var(--space-6) var(--space-7);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 .app-page-title{margin:0 0 var(--space-2);font:700 34px/1.15 var(--font-display);color:var(--ink)}
 .app-actions{display:flex;gap:var(--space-4);align-items:center;flex-wrap:wrap;margin:var(--space-4) 0}
+.app-filter{position:sticky;top:0;z-index:1;margin:var(--space-2) 0 var(--space-3);padding:var(--space-2) 0;background:var(--parchment)}
+.app-last{margin-top:var(--space-5)}
 .app-status{font-style:italic}
 .app-list{list-style:none;margin:0;padding:0}
 .app-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);padding:0;overflow:hidden}

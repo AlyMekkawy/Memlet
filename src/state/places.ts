@@ -18,6 +18,7 @@ export type Kept = {
   query?: string;
   type?: string;
   deleted?: boolean;
+  all?: boolean;
   month?: string | null;
   mood?: number | null;
   view?: View;
@@ -67,8 +68,8 @@ export function put(p: Place, id: string | null, side: Side): Place {
   return { ...p, focus: { ...p.focus, [side]: id } };
 }
 
-function inside({ query, type, deleted, month, mood, scroll }: Kept): Kept {
-  const kept = { query, type, deleted, month, mood, scroll: { ...scroll, page: 0, facts: 0 } };
+function inside({ query, type, deleted, all, month, mood, scroll }: Kept): Kept {
+  const kept = { query, type, deleted, all, month, mood, scroll: { ...scroll, page: 0, facts: 0 } };
   return Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
 }
 
@@ -92,6 +93,7 @@ export function useKeep(keep: RefObject<Kept>, now: Kept) {
 }
 
 const PATIENCE = 2000;
+const ROOM = 90;
 const INPUTS = ["keydown", "pointerdown", "wheel"];
 export const ENTRIES = ".app-focus-main, .at-leaf-right";
 
@@ -113,8 +115,17 @@ export function useLanding(main: RefObject<HTMLElement | null>, place: Place, la
     const idle = () => [document.body, page, region].includes(document.activeElement as HTMLElement);
     const wanted = Object.entries(place.kept.scroll ?? {});
     const until = performance.now() + PATIENCE;
+    let seeking = place.page === "Journal" && place.kept.scroll?.list === undefined;
     let frame = 0;
 
+    const seek = () => {
+      const list = find('[data-scroll="list"]');
+      const row = list?.querySelector(".at-row[aria-current]");
+      if (!list || !row) return;
+      seeking = false;
+      const [box, at] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
+      if (at.top < box.top + ROOM || at.bottom > box.bottom) list.scrollTop += at.top - box.top - box.height / 3;
+    };
     const stop = () => {
       cancelAnimationFrame(frame);
       INPUTS.forEach((type) => window.removeEventListener(type, stop, true));
@@ -125,9 +136,10 @@ export function useLanding(main: RefObject<HTMLElement | null>, place: Place, la
         if (part) part.scrollTop = top;
         return (part?.scrollTop ?? 0) < top - 1;
       });
+      if (seeking) seek();
       const row = landing.back && idle() ? find(`[data-row="${landing.back}"]`) : null;
       row?.focus({ preventScroll: true });
-      const waiting = short.length > 0 || (landing.back && !row && idle());
+      const waiting = seeking || short.length > 0 || (landing.back && !row && idle());
       if (waiting && performance.now() < until) frame = requestAnimationFrame(land);
       else stop();
     };

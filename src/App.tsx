@@ -327,6 +327,7 @@ export default function App() {
               settings={settings}
               onSettings={change}
               landing={landing}
+              onShow={(entryId) => setTrail((now) => ({ ...now, now: { ...now.now, entryId } }))}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}

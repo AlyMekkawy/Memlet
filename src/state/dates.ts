@@ -55,3 +55,5 @@ export const localDay = (timestamp: string) =>
     month: "short",
     year: "numeric",
   });
+
+export const playDay = (date: string) => localDay(`${date}T00:00`);

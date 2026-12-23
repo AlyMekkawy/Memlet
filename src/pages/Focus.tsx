@@ -7,7 +7,7 @@ import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import { Saving } from "../components/Status";
 import { useEntities } from "../state/entities";
-import { useEntries } from "../state/entries";
+import { arrows, useEntries } from "../state/entries";
 import type { Landing, Panes, Side } from "../state/places";
 
 const SIDES: Side[] = ["left", "right"];
@@ -104,7 +104,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
       {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
       <div className="app-focus-row">
         {listing && (
-          <section className="app-focus-list" aria-label="Entries">
+          <section className="app-focus-list" aria-label="Entries" onKeyDown={arrows}>
             <input
               type="search"
               className="at-field at-wide"

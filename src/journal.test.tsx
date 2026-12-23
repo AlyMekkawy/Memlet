@@ -857,3 +857,76 @@ test("EDIT-01 Ctrl+F finds words in the open entry from anywhere on the page", a
   await tab("Home");
   expect(ctrlF()).toBe(true);
 });
+
+const day = (n: number) => `2026-10-${String(n).padStart(2, "0")}`;
+
+test("ENTRY-13 only the five latest sessions show until All Sessions, by play date and not by last edit", async () => {
+  for (let n = 1; n <= 8; n++) {
+    add(`S${n}`, "session", { sessionDate: day(n), updatedAt: `2026-12-0${9 - n}T10:00:00.000Z` });
+  }
+  add("Note", "note", { updatedAt: "2026-12-20T10:00:00.000Z" });
+  await openApp("Journal");
+  await waitFor(() => expect(titles("Entries")).toEqual(["S8", "S7", "S6", "S5", "S4", "Note"]));
+  expect(leaf("Entries").getByRole("button", { name: "Sessions 8" })).toBeTruthy();
+  fireEvent.click(leaf("Entries").getByRole("button", { name: "All Sessions" }));
+  expect(titles("Entries")).toHaveLength(9);
+  expect(leaf("Entries").queryByRole("button", { name: "All Sessions" })).toBeNull();
+  await tab("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(titles("Entries")).toHaveLength(9));
+});
+
+test("ENTRY-13 ENTRY-15 a filter looks through every session, and an older open one stays listed", async () => {
+  for (let n = 1; n <= 8; n++) add(`S${n}`, "session", { sessionDate: day(n) });
+  await openApp("Journal");
+  await waitFor(() => expect(titles("Entries")).toHaveLength(6));
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "s2" } });
+  expect(titles("Entries")).toEqual(["S2"]);
+  fireEvent.click(leaf("Entries").getByRole("button", { name: /^S2/ }));
+  await screen.findByDisplayValue("S2");
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "" } });
+  expect(titles("Entries")).toEqual(["S8", "S7", "S6", "S5", "S4", "S2"]);
+  fireEvent.change(screen.getByLabelText("Filter by type"), { target: { value: "session" } });
+  expect(titles("Entries")).toHaveLength(8);
+});
+
+test("ENTRY-13 the Journal opens on the entry you edited last, and Back leaves the Journal at once", async () => {
+  add("Old", "note", { updatedAt: "2026-11-01T10:00:00.000Z" });
+  add("Latest", "theory", { updatedAt: "2026-12-05T10:00:00.000Z" });
+  add("Gone", "note", { updatedAt: "2026-12-09T10:00:00.000Z", deleted: true });
+  add("Someone", "note", { updatedAt: "2026-12-10T10:00:00.000Z", isEntity: true });
+  await openApp("Journal");
+  expect(await screen.findByDisplayValue("Latest")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Focus Mode" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Leave Focus Mode" }));
+  await screen.findByDisplayValue("Latest");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Home", current: "page" })).toBeTruthy());
+});
+
+test("ENTRY-13 the arrow keys go through the list", async () => {
+  add("A", "note", { updatedAt: "2026-12-05T10:00:00.000Z" });
+  add("B", "note");
+  await openApp("Journal");
+  await screen.findByDisplayValue("A");
+  const arrow = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
+  const row = (name: RegExp) => leaf("Entries").getByRole("button", { name });
+  screen.getByLabelText("Filter by title").focus();
+  arrow("ArrowDown");
+  expect(document.activeElement).toBe(row(/^Notes/));
+  arrow("ArrowDown");
+  arrow("ArrowDown");
+  expect(document.activeElement).toBe(row(/^B/));
+  arrow("ArrowDown");
+  expect(document.activeElement).toBe(row(/^B/));
+  arrow("ArrowUp");
+  expect(document.activeElement).toBe(row(/^A/));
+});
+
+test("ENTRY-13 every date in a list looks the same", async () => {
+  add("S", "session", { sessionDate: "2026-12-01" });
+  add("N", "note", { updatedAt: "2026-12-01T12:00:00.000Z" });
+  await openApp("Journal");
+  const sub = async (name: RegExp) => (await leaf("Entries").findByRole("button", { name })).querySelector(".at-sub")?.textContent;
+  expect(`Edited ${await sub(/^S /)}`).toBe(await sub(/^N /));
+});

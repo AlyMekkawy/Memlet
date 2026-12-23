@@ -1,6 +1,6 @@
 import type { DragEvent, ReactNode } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
-import { localDay } from "../state/dates";
+import { localDay, playDay } from "../state/dates";
 import { MoodFace } from "./Mood";
 
 export function details(entry: EntrySummary) {
@@ -8,7 +8,7 @@ export function details(entry: EntrySummary) {
   return [
     entry.deleted && "Deleted",
     session && entry.sessionNumber !== null && `No. ${entry.sessionNumber}`,
-    session && (entry.sessionDate ?? "No date"),
+    session && (entry.sessionDate ? playDay(entry.sessionDate) : "No date"),
     entry.type === "theory" && entry.status && entry.status[0].toUpperCase() + entry.status.slice(1),
     !session && `Edited ${localDay(entry.updatedAt)}`,
   ]
