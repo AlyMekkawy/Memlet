@@ -105,6 +105,12 @@ test("EDIT-01 a link title may run over two lines", () => {
   expect(lines()).toEqual(["end", "a", " c"]);
 });
 
+test("SYS-01 a picture or a page from the internet in an entry loads nothing", () => {
+  open('end\n![map](https://x.y/a.png)\n[site](https://x.y)\n<img src="https://x.y/b.png">');
+  expect(view.dom.querySelector("[src], [href], [style*=url]")).toBeNull();
+  expect(lines()[1]).toBe("![map](https://x.y/a.png)");
+});
+
 test("EDIT-02 a link definition stays as typed", () => {
   open('end\n\n[harbor]: http://x "Title"');
   expect(lines()[2]).toBe('[harbor]: http://x "Title"');

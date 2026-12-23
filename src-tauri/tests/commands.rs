@@ -5,7 +5,13 @@ use std::time::{Duration, Instant};
 
 use common::Campaign;
 use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
+use memlet_lib::commands::windows::browser_args;
 use memlet_lib::error::ErrorCode;
+use tauri::utils::config::Config;
+
+fn config() -> Config {
+    serde_json::from_str(include_str!("../tauri.conf.json")).unwrap()
+}
 
 fn state(campaign: &Campaign) -> AppState {
     AppState::new(campaign.parent().join("app-data").join("settings.json"))
@@ -181,9 +187,33 @@ fn pop_03_a_frozen_window_being_closed_no_longer_holds_up_the_rest() {
 
 #[test]
 fn entry_09_the_main_window_ignores_browser_keys_like_f5() {
-    let config: serde_json::Value =
-        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-    assert_eq!(config["app"]["windows"][0]["browserAcceleratorKeys"], false);
+    assert!(!config().app.windows[0].browser_accelerator_keys);
+}
+
+#[test]
+fn sys_01_pop_01_every_window_keeps_the_browser_offline_with_the_same_flags() {
+    let config = config();
+    let flags = browser_args(&config);
+    for flag in [
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--no-proxy-server",
+    ] {
+        assert!(flags.split(' ').any(|given| given == flag), "{flag}");
+    }
+    for window in &config.app.windows {
+        assert_eq!(window.additional_browser_args.as_deref(), Some(flags));
+    }
+}
+
+#[test]
+fn sys_01_pages_may_only_load_from_the_app_itself() {
+    let policy = config().app.security.csp.unwrap().to_string();
+    assert!(policy.starts_with("default-src 'self';"));
+    for source in policy.split([' ', ';']).filter(|s| s.contains([':', '*'])) {
+        assert!(["data:", "http://atreya-asset.localhost"].contains(&source));
+    }
 }
 
 #[test]

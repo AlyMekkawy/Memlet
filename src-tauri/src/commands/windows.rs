@@ -1,8 +1,8 @@
 use std::time::Instant;
 
 use tauri::{
-    AppHandle, CloseRequestApi, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State,
-    WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
+    AppHandle, CloseRequestApi, Config, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize,
+    State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
 };
 
 use super::campaign::{Answer, AppState};
@@ -32,6 +32,13 @@ fn bring_forward(window: &WebviewWindow) {
     let _ = window.set_focus();
 }
 
+pub fn browser_args(config: &Config) -> &str {
+    let mut windows = config.app.windows.iter();
+    let main = windows.find(|window| window.label == MAIN);
+    main.and_then(|window| window.additional_browser_args.as_deref())
+        .unwrap_or_default()
+}
+
 #[tauri::command(async)]
 pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
     let title = state.changing(&app, |s| s.get_entry(&id))?.entry.title;
@@ -47,6 +54,7 @@ pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result
             .always_on_top(true)
             .disable_drag_drop_handler()
             .browser_accelerator_keys(false)
+            .additional_browser_args(browser_args(app.config()))
             .build()
             .map(|_| ())
             .map_err(|e| failed("The entry could not be opened in its own window.", e))
