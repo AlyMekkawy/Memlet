@@ -123,6 +123,23 @@ impl Session {
         outcome
     }
 
+    fn keep_links(&self, key: &str) -> Result<(), AppError> {
+        let key = key.trim().to_lowercase();
+        let named = self.list_entities()?.into_iter().find(|entity| {
+            !entity.deleted && entity.key != key && entity.name.trim().to_lowercase() == key
+        });
+        match named {
+            Some(entity) => Err(AppError::new(
+                ErrorCode::KeyTaken,
+                &format!(
+                    "An entity is already called “{}”, and links to that name would open this file instead. Import it on its own to choose another name and lookup key.",
+                    entity.name.trim()
+                ),
+            )),
+            None => Ok(()),
+        }
+    }
+
     fn import_file(&mut self, item: &ImportItem) -> Result<String, AppError> {
         let text = read_source(&item.path)?;
         let title = lossy(item.path.file_stem());
@@ -134,6 +151,9 @@ impl Session {
                 let name = item.name.as_ref().unwrap_or(&title);
                 let key = item.key.clone().unwrap_or(name.replace(['[', ']'], ""));
                 let kind = item.type_key.as_deref().unwrap_or("other");
+                if item.key.is_none() {
+                    self.keep_links(&key)?;
+                }
                 return self.add_entity(name, &key, kind, &text);
             }
         };

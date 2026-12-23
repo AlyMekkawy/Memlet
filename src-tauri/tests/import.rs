@@ -171,6 +171,33 @@ fn imp_05_entities_take_their_name_and_key_from_the_file_in_any_alphabet() {
 }
 
 #[test]
+fn imp_05_a_file_never_takes_links_from_an_entity_that_has_its_name() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let tom = session.create_entity("Tom", "tomas", "other").unwrap();
+    let diary = source(&campaign, "Diary.md", b"met [[Tom]]");
+    let twin = source(&campaign, "TOM.md", b"someone else");
+    assert_eq!(done(&session.import(vec![item(&diary, PageKind::Note)])), 1);
+    let outcome = session.import(vec![item(&twin, PageKind::Entity)]);
+    assert_eq!(outcome.done, 0);
+    let reason = reasons(&outcome)[0].1.to_string();
+    assert!(reason.contains("already called “Tom”"), "{reason}");
+    assert_eq!(session.mentions(&tom.entry.id).unwrap().len(), 1);
+
+    let asked = ImportItem {
+        key: Some("tom".into()),
+        ..item(&twin, PageKind::Entity)
+    };
+    assert_eq!(done(&session.import(vec![asked])), 1);
+
+    session.create_entity("Zed", "zeta", "other").unwrap();
+    let zed = find(&session, "Zed").id;
+    session.delete_entry(&zed).unwrap();
+    let new = source(&campaign, "Zed.md", b"");
+    assert_eq!(done(&session.import(vec![item(&new, PageKind::Entity)])), 1);
+}
+
+#[test]
 fn imp_06_each_file_fails_alone_with_its_reason_and_leaves_nothing_behind() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();
