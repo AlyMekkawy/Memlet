@@ -6,17 +6,33 @@ use rusqlite::Transaction;
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::Session;
+use super::reconcile::hash;
+use super::{Session, now, svg};
 use crate::error::{AppError, ErrorCode};
-use crate::files::write_atomic;
+use crate::files::{read_text, write_atomic};
+use crate::store::maps::{self, MapSummary};
 use crate::store::portraits::{self, Portrait};
-use crate::store::{assets, entries};
+use crate::store::{assets, entities, entries};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../src/api/bindings/")]
 pub struct Refused {
     pub name: String,
     pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct ImportedMaps {
+    pub maps: Vec<MapSummary>,
+    pub refused: Vec<Refused>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct MapOverlay {
+    pub text: String,
+    pub version: String,
 }
 
 pub struct Image {
@@ -47,6 +63,16 @@ pub(super) fn unreadable(e: std::io::Error) -> AppError {
     AppError {
         detail: Some(e.to_string()),
         ..AppError::new(ErrorCode::Io, message)
+    }
+}
+
+fn locked(e: AppError) -> AppError {
+    AppError {
+        detail: e.detail,
+        ..AppError::new(
+            ErrorCode::Io,
+            "This map's SVG file is read-only or open in another program. Nothing was changed.",
+        )
     }
 }
 
@@ -250,5 +276,144 @@ impl Session {
             }
             Ok(())
         })
+    }
+
+    pub fn list_maps(&self) -> Result<Vec<MapSummary>, AppError> {
+        maps::list(&self.db)
+    }
+
+    pub fn import_maps(&mut self, paths: &[PathBuf]) -> Result<ImportedMaps, AppError> {
+        let (ids, refused) = each_file(paths, |path| self.import_map(path));
+        let mut maps = self.list_maps()?;
+        maps.retain(|map| ids.contains(&map.id));
+        Ok(ImportedMaps { maps, refused })
+    }
+
+    fn import_map(&mut self, path: &Path) -> Result<String, AppError> {
+        let image = read_image(path)?;
+        let known = self.identical(&image)?.into_iter().next();
+        let id = uuid::Uuid::new_v4().to_string();
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let name = Some(stem.trim())
+            .filter(|name| !name.is_empty())
+            .unwrap_or("Map");
+        let now = now()?;
+        self.keep_image(known, &image, "maps", |tx, image| {
+            maps::insert(tx, &id, name, image, &now)
+        })?;
+        Ok(id)
+    }
+
+    pub fn rename_map(&mut self, id: &str, name: &str) -> Result<(), AppError> {
+        maps::rename(&self.db, id, name)?;
+        self.images_changed = true;
+        Ok(())
+    }
+
+    pub fn remove_map(&mut self, id: &str) -> Result<(), AppError> {
+        maps::delete(&self.db, id)?;
+        self.images_changed = true;
+        Ok(())
+    }
+
+    fn overlay_file(&self, map: &str) -> Result<PathBuf, AppError> {
+        maps::overlay_path(&self.db, map)?
+            .and_then(|path| inside(&self.path, &path))
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::NotFound,
+                    "This map's SVG file is missing from the campaign's map folder. Put it back, or add an SVG again.",
+                )
+            })
+    }
+
+    pub fn overlay(&self, map: &str) -> Result<MapOverlay, AppError> {
+        let text = read_text(&self.overlay_file(map)?)?;
+        let version = hash(text.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        Ok(MapOverlay { text, version })
+    }
+
+    pub fn set_overlay(&mut self, map: &str, path: &Path) -> Result<Option<String>, AppError> {
+        let known = maps::overlay_path(&self.db, map)?;
+        let text = String::from_utf8(fs::read(path).map_err(unreadable)?).map_err(|_| {
+            AppError::new(
+                ErrorCode::Encoding,
+                "This file isn't an SVG saved as UTF-8 text.",
+            )
+        })?;
+        svg::check(&text)?;
+        if map.contains(['/', '\\', ':']) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "This map can't have an SVG, because its id isn't valid.",
+            ));
+        }
+        let relative = format!("map/{map}.svg");
+        let file = self.path.join(&relative);
+        let old = match fs::read(&file) {
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            old => Some(old?),
+        };
+        let mut kept = None;
+        if let Some(old) = &old
+            && *old != text.as_bytes()
+        {
+            let name = format!("{map}.replaced-{}.svg", now()?.replace(':', "-"));
+            write_atomic(&file.with_file_name(&name), old)?;
+            kept = Some(name);
+        }
+        if let Err(e) = write_atomic(&file, &text) {
+            if let Some(name) = kept {
+                let _ = fs::remove_file(file.with_file_name(name));
+            }
+            return Err(locked(e));
+        }
+        if known.as_ref() != Some(&relative)
+            && let Err(e) = maps::set_overlay(&self.db, map, &relative)
+        {
+            if old.is_none() {
+                let _ = fs::remove_file(&file);
+            }
+            return Err(e);
+        }
+        self.images_changed = true;
+        Ok(kept)
+    }
+
+    pub fn link_region(
+        &mut self,
+        map: &str,
+        region: usize,
+        key: Option<&str>,
+        version: &str,
+    ) -> Result<(), AppError> {
+        let key = key.map(entities::valid_key).transpose()?;
+        if let Some(key) = &key
+            && !self
+                .list_entities()?
+                .iter()
+                .any(|e| !e.deleted && e.key == *key)
+        {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "No entity has this lookup key any more. Pick another.",
+            ));
+        }
+        let now = self.overlay(map)?;
+        if now.version != version {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "This map's SVG file was changed in the meantime. Check the region, then try again.",
+            ));
+        }
+        let text = svg::set_link(&now.text, region, key.as_deref())?;
+        if text != now.text {
+            write_atomic(&self.overlay_file(map)?, &text).map_err(locked)?;
+            self.images_changed = true;
+        }
+        Ok(())
     }
 }

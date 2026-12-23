@@ -9,6 +9,7 @@ pub mod images;
 mod reconcile;
 mod rename;
 pub mod save;
+mod svg;
 
 use reconcile::FileTable;
 

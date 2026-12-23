@@ -4,8 +4,9 @@ use tauri::http::{Response, StatusCode, header};
 use tauri::{AppHandle, State};
 
 use super::campaign::AppState;
-use crate::campaign::images::{Refused, read_image};
+use crate::campaign::images::{ImportedMaps, MapOverlay, Refused, read_image};
 use crate::error::AppError;
+use crate::store::maps::MapSummary;
 use crate::store::portraits::Portrait;
 
 pub const SCHEME: &str = "atreya-asset";
@@ -72,4 +73,62 @@ pub fn portrait_reorder(
     later: bool,
 ) -> Result<(), AppError> {
     state.changing(&app, |s| s.move_portrait(&id, later))
+}
+
+#[tauri::command(async)]
+pub fn map_list(state: State<AppState>) -> Result<Vec<MapSummary>, AppError> {
+    state.with_session(|s| s.list_maps())
+}
+
+#[tauri::command(async)]
+pub fn map_import(
+    app: AppHandle,
+    state: State<AppState>,
+    paths: Vec<PathBuf>,
+) -> Result<ImportedMaps, AppError> {
+    state.changing(&app, |s| s.import_maps(&paths))
+}
+
+#[tauri::command(async)]
+pub fn map_rename(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    name: String,
+) -> Result<(), AppError> {
+    state.changing(&app, |s| s.rename_map(&id, &name))
+}
+
+#[tauri::command(async)]
+pub fn map_remove(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
+    state.changing(&app, |s| s.remove_map(&id))
+}
+
+#[tauri::command(async)]
+pub fn map_overlay_get(state: State<AppState>, id: String) -> Result<MapOverlay, AppError> {
+    state.with_session(|s| s.overlay(&id))
+}
+
+#[tauri::command(async)]
+pub fn map_overlay_set(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    path: PathBuf,
+) -> Result<Option<String>, AppError> {
+    state.changing(&app, |s| s.set_overlay(&id, &path))
+}
+
+#[tauri::command(async)]
+pub fn map_region_link(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    region: usize,
+    key: Option<String>,
+    version: String,
+) -> Result<(), AppError> {
+    state.changing(&app, |s| {
+        s.link_region(&id, region, key.as_deref(), &version)
+    })
 }

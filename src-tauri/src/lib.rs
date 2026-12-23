@@ -71,6 +71,13 @@ pub fn run() {
             images::portrait_remove,
             images::portrait_set_primary,
             images::portrait_reorder,
+            images::map_list,
+            images::map_import,
+            images::map_rename,
+            images::map_remove,
+            images::map_overlay_get,
+            images::map_overlay_set,
+            images::map_region_link,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
