@@ -12,6 +12,7 @@ import "./styles/bundle.css";
 import "./styles/app.css";
 import App from "./App";
 import { closePopouts, onCloseRequested, poppedOut } from "./api/entries";
+import Crash from "./components/Crash";
 import PopOut from "./pages/PopOut";
 import { saveThenClose } from "./state/autosave";
 
@@ -42,6 +43,6 @@ for (const type of ["dragover", "drop"] as const) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {popout ? <PopOut id={popout} /> : <App />}
+    <Crash onReload={() => window.location.reload()}>{popout ? <PopOut id={popout} /> : <App />}</Crash>
   </React.StrictMode>,
 );
