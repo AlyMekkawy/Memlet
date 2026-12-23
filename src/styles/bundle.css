@@ -70,8 +70,8 @@ button{cursor:pointer}
 .at-portrait:disabled{cursor:default;color:var(--muted)}
 .at-portrait:hover:enabled{border-bottom-color:var(--rule)}
 .at-portrait[aria-pressed=true]{border-bottom-color:var(--oxblood)}
-.at-portrait img{display:block;height:84px;min-width:44px;max-width:100%;object-fit:cover}
-.at-portrait-main img{height:240px}
+.at-portrait img{display:block;height:84px;min-width:44px;max-width:112px;object-fit:cover}
+.at-portrait-main img{height:240px;max-width:100%}
 
 /* Map: a picture with its regions drawn over it */
 .at-map{overflow:clip;container-type:size;display:grid;place-items:center;border:1px solid var(--rule);touch-action:none;user-select:none;cursor:grab}

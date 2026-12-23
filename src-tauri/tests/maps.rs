@@ -257,6 +257,18 @@ fn map_03_linking_a_region_changes_only_its_attribute() {
 }
 
 #[test]
+fn map_03_a_link_refused_for_an_outside_change_reloads_the_map() {
+    let campaign = Campaign::copy();
+    let (mut session, map, path) = with_overlay(&campaign);
+    let seen = version(&session, &map);
+    fs::write(&path, SVG.replace("<rect ", "<rect  ")).unwrap();
+    session.take_images_changed();
+    assert!(session.link_region(&map, RECT, None, &seen).is_err());
+    assert!(session.take_images_changed());
+    link(&mut session, &map, RECT, Some("harbor"));
+}
+
+#[test]
 fn map_03_a_link_that_cant_be_made_changes_nothing() {
     let campaign = Campaign::copy();
     let (mut session, map, path) = with_overlay(&campaign);

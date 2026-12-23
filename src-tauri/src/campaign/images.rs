@@ -405,6 +405,7 @@ impl Session {
         self.settle()?;
         let now = self.overlay(map)?;
         if now.version != version {
+            self.images_changed = true;
             return Err(AppError::new(
                 ErrorCode::Validation,
                 "This map's SVG file was changed in the meantime. Check the region, then try again.",
