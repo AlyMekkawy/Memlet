@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EntryFull } from "../api/bindings/EntryFull";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryPatch } from "../api/bindings/EntryPatch";
@@ -20,7 +20,7 @@ import { MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
 import Status from "./Status";
 
-const Editor = lazy(() => import("../editor/Editor"));
+let Editor: typeof import("../editor/Editor").default | undefined;
 
 const STATUSES = ["open", "supported", "disproved", "uncertain"];
 const NOTES = [
@@ -69,7 +69,8 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     let alive = true;
     const load = async () => {
       try {
-        const full = await getEntry(id);
+        const [full, editor] = await Promise.all([getEntry(id), import("../editor/Editor")]);
+        Editor = editor.default;
         if (!alive || entry.dirty || full.revision < entry.revision) return;
         entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
@@ -339,7 +340,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       {known.error && <Status text={known.error} />}
       {(!entity || layout !== "book") && portraits}
       <div className="at-writing" style={appearanceStyle(settings.editor)}>
-        <Suspense fallback={null}>
+        {Editor && (
           <Editor
             loaded={loaded}
             landing={landing}
@@ -347,7 +348,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
             entities={known.ready ? known.entities : null}
             onFollow={(target, write) => void follow(target, write)}
           />
-        </Suspense>
+        )}
       </div>
       {!entity && !bare && entry.type === "session" && settings.reflections && (
         <section className="at-reflection">
