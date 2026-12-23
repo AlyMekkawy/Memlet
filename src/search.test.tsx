@@ -250,3 +250,22 @@ test("SRCH-04 a result opens at the word you searched for, with the word marked"
     cleanup();
   }
 });
+
+test("SRCH-02 the number of results is announced, and 50 says there may be more", async () => {
+  await openSearch();
+  const said = () => within(screen.getByRole("main")).getByRole("status");
+  const status = said();
+  expect(status.textContent).toBe("");
+  await type("drag");
+  await waitFor(() => expect(status.textContent).toBe("2 results."));
+  ask.mockResolvedValue(Array.from({ length: 50 }, (_, n) => hit(`Harbour ${n}`)));
+  await type("harb");
+  await waitFor(() => expect(status.textContent).toBe("Only the first 50 results are shown. Another word narrows them down."));
+  ask.mockResolvedValue([hit("Harbour")]);
+  await type("harbour");
+  await waitFor(() => expect(status.textContent).toBe("1 result."));
+  ask.mockResolvedValue([]);
+  await type("x");
+  await waitFor(() => expect(status.textContent).toBe("Nothing found."));
+  expect(said()).toBe(status);
+});

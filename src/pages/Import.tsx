@@ -15,7 +15,7 @@ const KINDS: [PageKind, string][] = [
   ["entity", "Entity"],
 ];
 
-export type Listed = ImportFile & { kind: PageKind };
+export type Listed = ImportFile & { kind: PageKind; unreadable: boolean };
 type Props = { files: Listed[]; onFiles: Dispatch<SetStateAction<Listed[]>> };
 
 export default function Import({ files, onFiles: setFiles }: Props) {
@@ -24,7 +24,8 @@ export default function Import({ files, onFiles: setFiles }: Props) {
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
   const busy = useRef(false);
-  const shared = files.every((f) => f.kind === files[0].kind) ? files[0]?.kind : "";
+  const readable = files.filter((f) => !f.unreadable);
+  const shared = readable.every((f) => f.kind === readable[0].kind) ? readable[0]?.kind : "";
 
   async function run(action: () => Promise<void>) {
     if (busy.current) return;
@@ -45,7 +46,7 @@ export default function Import({ files, onFiles: setFiles }: Props) {
     run(async () => {
       const paths = await pickMarkdown();
       if (paths.length === 0) return;
-      const found = await previewImport(paths);
+      const found = (await previewImport(paths)).map((n) => ({ ...n, unreadable: n.error !== null }));
       setFiles((now) => {
         const kept = now.map((f) => ({ ...f, ...found.find((n) => n.path === f.path) }));
         const added = found.filter((n) => !now.some((f) => f.path === n.path));
@@ -84,7 +85,7 @@ export default function Import({ files, onFiles: setFiles }: Props) {
         <button type="button" className="at-textlink" onClick={() => void choose()}>
           Choose Files…
         </button>
-        {files.length > 0 && (
+        {readable.length > 0 && (
           <>
             <label className="at-check-label">
               All files as
@@ -93,7 +94,7 @@ export default function Import({ files, onFiles: setFiles }: Props) {
             <button
               type="button"
               className="at-textlink"
-              onClick={() => void bring(files.map(({ path, kind }) => ({ path, kind })))}
+              onClick={() => void bring(readable.map(({ path, kind }) => ({ path, kind })))}
             >
               Import All
             </button>
@@ -125,17 +126,21 @@ export default function Import({ files, onFiles: setFiles }: Props) {
             {f.head && <span className="at-excerpt">{f.head.replace(/\n\s*\n/g, "\n")}</span>}
             {f.error && <p className="at-meta app-status">{f.error}</p>}
             <div className="app-actions">
-              <label className="at-check-label">
-                Import as
-                <Kinds value={f.kind} onChange={(kind) => change(f.path, kind)} />
-              </label>
-              <button
-                type="button"
-                className="at-textlink"
-                onClick={() => (f.kind === "entity" ? setAsking(f.path) : void bring([{ path: f.path, kind: f.kind }]))}
-              >
-                Import
-              </button>
+              {!f.unreadable && (
+                <>
+                  <label className="at-check-label">
+                    Import as
+                    <Kinds value={f.kind} onChange={(kind) => change(f.path, kind)} />
+                  </label>
+                  <button
+                    type="button"
+                    className="at-textlink"
+                    onClick={() => (f.kind === "entity" ? setAsking(f.path) : void bring([{ path: f.path, kind: f.kind }]))}
+                  >
+                    Import
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="at-textlink"

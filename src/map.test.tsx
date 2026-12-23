@@ -164,6 +164,7 @@ test("MAP-05 a map is renamed in place, and a refused name says why", async () =
   m.renameMap.mockRejectedValueOnce({ code: "VALIDATION", message: "Give the map a name." });
   await openMap();
   await canvas();
+  press("Edit Map");
   press("Rename");
   const field = screen.getByLabelText("Map name") as HTMLInputElement;
   expect(field.value).toBe("Surface");
@@ -184,6 +185,7 @@ test("MAP-01 removing a map asks first and says the files stay", async () => {
   });
   await openMap();
   await canvas();
+  press("Edit Map");
   press("Remove Map…");
   expect(m.removeMap).not.toHaveBeenCalled();
   expect(screen.getByText("Remove this map? Its files stay in the campaign folder.")).toBeTruthy();
@@ -198,6 +200,7 @@ test("MAP-02 an SVG is added or replaced, and the replaced one is named", async 
   await openMap();
   await canvas();
   m.pickSvg.mockResolvedValueOnce(null);
+  press("Edit Map");
   press("Replace SVG…");
   await waitFor(() => expect(m.pickSvg).toHaveBeenCalled());
   expect(m.setOverlay).not.toHaveBeenCalled();
@@ -210,6 +213,7 @@ test("MAP-02 an SVG is added or replaced, and the replaced one is named", async 
   fireEvent.change(screen.getByLabelText("Shown map"), { target: { value: "b" } });
   m.setOverlay.mockRejectedValueOnce({ code: "VALIDATION", message: "This SVG is damaged." });
   await screen.findByRole("img", { name: "Map of Sky" });
+  press("Edit Map");
   press("Add SVG…");
   expect((await screen.findByRole("alert")).textContent).toBe("This SVG is damaged.");
   expect(m.setOverlay).toHaveBeenLastCalledWith("b", "C:/new.svg");
@@ -383,4 +387,35 @@ test("NAV-05 Back returns to the same part of the map and the same region", asyn
   await picture();
   expect(await view()).toEqual(before);
   expect((await screen.findByRole("button", { name: "Harbor" })).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("MAP-05 renaming, the SVG and removing stay behind Edit Map", async () => {
+  await openMap();
+  await canvas();
+  expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+  press("Edit Map");
+  expect(button("Edit Map").getAttribute("aria-expanded")).toBe("true");
+  for (const name of ["Rename", "Replace SVG…", "Remove Map…"]) expect(button(name)).toBeTruthy();
+  press("Edit Map");
+  expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+});
+
+test("MAP-03 a double-click or a second Enter opens the region's entity", async () => {
+  await openMap();
+  await picture();
+  await waitFor(() => button("Harbor"));
+  fireEvent.doubleClick(button("North gate"));
+  fireEvent.doubleClick(button("Region 3"));
+  fireEvent.keyDown(button("Harbor"), { key: " " });
+  fireEvent.keyDown(button("Harbor"), { key: " " });
+  expect(button("Open Harbor")).toBeTruthy();
+  fireEvent.keyDown(button("Harbor"), { key: "Enter" });
+  expect(await screen.findByText("Elara's page")).toBeTruthy();
+  expect(entriesApi.getEntry).toHaveBeenCalledWith("p-Harbor");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await picture();
+  await waitFor(() => button("Harbor"));
+  vi.mocked(entriesApi.getEntry).mockClear();
+  fireEvent.doubleClick(button("Harbor"));
+  await waitFor(() => expect(entriesApi.getEntry).toHaveBeenCalledWith("p-Harbor"));
 });

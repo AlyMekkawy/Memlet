@@ -162,14 +162,14 @@ test("Q21 only one confirmation is open at a time", async () => {
 test("RECV-02 rebuilding says how many entries were read", async () => {
   await openRecovery();
   m.rebuildIndexes.mockResolvedValueOnce({ done: 48, kept: 1 });
-  click("Rebuild Indexes");
+  click("Rebuild Search and Links");
   expect(
     await screen.findByText("Search and links rebuilt from 48 entries. 1 entry has no readable text file, so it kept what it had."),
   ).toBeTruthy();
   m.rebuildIndexes.mockRejectedValueOnce({ message: "The campaign database could not be read." });
   await waitFor(() => expect(m.scanCampaign).toHaveBeenCalledTimes(2));
   await screen.findByText("No problems found.");
-  click("Rebuild Indexes");
+  click("Rebuild Search and Links");
   expect((await screen.findByRole("alert")).textContent).toBe("The campaign database could not be read.");
 });
 

@@ -72,8 +72,10 @@ pub struct Rebuilt {
 const SHARE_READ: u32 = 1;
 const SHARE_DELETE: u32 = 4;
 const BROKEN: &str = "The campaign database is damaged. Copy the whole campaign folder to a safe place before you change anything else.";
-const BAD_SEARCH: &str = "The search index is damaged. Rebuild the indexes to repair it.";
-const BAD_LINKS: &str = "Some links are not up to date. Rebuild the indexes to repair them.";
+const BAD_SEARCH: &str =
+    "The search index is damaged. Press Rebuild Search and Links to repair it.";
+const BAD_LINKS: &str =
+    "Some links are not up to date. Press Rebuild Search and Links to repair them.";
 const PICTURES: [&str; 7] = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"];
 
 enum Spot {

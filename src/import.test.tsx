@@ -191,3 +191,18 @@ test("IMP-01 the chosen files are still listed after you visit another page", as
   expect(names()).toEqual(["Docks.md", "Tom.md"]);
   expect(row("Tom.md").getByLabelText<HTMLSelectElement>("Import as").value).toBe("theory");
 });
+
+test("IMP-02 a file that can't be read offers only Remove and is left out of Import All", async () => {
+  const bad = file("Bad", { head: "", error: "This file isn't saved as UTF-8 text." });
+  await openImport(file("Docks"), bad);
+  expect(row("Bad.md").getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove"]);
+  expect(row("Bad.md").queryByLabelText("Import as")).toBeNull();
+  fireEvent.change(screen.getByLabelText("All files as"), { target: { value: "theory" } });
+  click("Import All");
+  await screen.findByText("1 file imported.");
+  expect(m.runImport).toHaveBeenCalledExactlyOnceWith([{ path: "D:/Docks.md", kind: "theory" }]);
+  expect(names()).toEqual(["Bad.md"]);
+  expect(screen.queryByRole("button", { name: "Import All" })).toBeNull();
+  await choose(file("Bad"));
+  expect(row("Bad.md").getByRole("button", { name: "Import" })).toBeTruthy();
+});

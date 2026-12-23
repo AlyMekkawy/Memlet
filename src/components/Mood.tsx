@@ -1,10 +1,13 @@
 const MOUTHS = [
-  "M4.9 11.6c1-2.6 5.2-2.6 6.2 0",
+  "M4.7 12c.8-3.3 5.8-3.3 6.6 0z",
   "M5.2 11.1c1.2-1.2 4.4-1.2 5.6 0",
   "M5.3 10.6h5.4",
   "M5.2 10.1c1.2 1.3 4.4 1.3 5.6 0",
   "M4.7 9.5c.8 3.3 5.8 3.3 6.6 0z",
 ];
+
+const NAMES = ["Awful", "Bad", "Okay", "Good", "Great"];
+const nameOf = (mood: number) => `${NAMES[mood - 1]}, mood ${mood} of 5`;
 
 const Face = ({ mood }: { mood: number }) => (
   <svg viewBox="0 0 16 16" className="at-face" aria-hidden="true">
@@ -15,7 +18,7 @@ const Face = ({ mood }: { mood: number }) => (
 export function MoodFace({ mood }: { mood: number | null }) {
   if (!mood) return null;
   return (
-    <span className="at-rowmood" role="img" aria-label={`Mood ${mood} of 5`}>
+    <span className="at-rowmood" role="img" aria-label={nameOf(mood)} title={NAMES[mood - 1]}>
       <Face mood={mood} />
     </span>
   );
@@ -31,18 +34,20 @@ export function MoodPicker({ label, value, onChange }: Props) {
   return (
     <div className="at-moods" role="group" aria-label={label}>
       <span className="at-group-label">{label}</span>
-      {MOUTHS.map((_, i) => (
+      {NAMES.map((name, i) => (
         <button
-          key={i}
+          key={name}
           type="button"
           className="at-mood"
-          aria-label={`Mood ${i + 1} of 5`}
+          title={name}
+          aria-label={nameOf(i + 1)}
           aria-pressed={value === i + 1}
           onClick={() => onChange(value === i + 1 ? null : i + 1)}
         >
           <Face mood={i + 1} />
         </button>
       ))}
+      {value && <span className="at-meta at-mood-name">{NAMES[value - 1]}</span>}
     </div>
   );
 }

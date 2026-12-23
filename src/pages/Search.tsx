@@ -12,6 +12,7 @@ import { arrows, useReloading } from "../state/entries";
 import type { Search as Asked } from "../state/places";
 
 const DELAY = 150;
+const MOST = 50;
 const NONE: SearchHit[] = [];
 const KINDS: [PageKind, string][] = [
   ["session", "Sessions"],
@@ -42,6 +43,14 @@ export default function Search({ search, onSearch, onOpen }: Props) {
   const waiting = search.words.trim() === "";
   const problem = waiting ? "" : refused || error;
   const hits = waiting || problem ? NONE : value;
+
+  const nothing = !waiting && !problem && value !== NONE && hits.length === 0;
+  const said =
+    hits.length === MOST
+      ? `Only the first ${MOST} results are shown. Another word narrows them down.`
+      : hits.length > 0
+        ? `${hits.length} ${hits.length === 1 ? "result" : "results"}.`
+        : nothing && "Nothing found.";
 
   function change(next: Asked) {
     setRefused("");
@@ -98,6 +107,10 @@ export default function Search({ search, onSearch, onOpen }: Props) {
           {problem}
         </p>
       )}
+      {nothing && <Paige />}
+      <p className="at-meta app-status" role="status">
+        {said}
+      </p>
       {hits.length > 0 && (
         <ul className="app-list" aria-label="Results">
           {hits.map(({ entry, title, excerpt }) => (
@@ -124,14 +137,6 @@ export default function Search({ search, onSearch, onOpen }: Props) {
         </>
       )}
       {problem && <Paige mood="worried" />}
-      {!waiting && !problem && value !== NONE && hits.length === 0 && (
-        <>
-          <Paige />
-          <p className="at-meta app-status" role="status">
-            Nothing found.
-          </p>
-        </>
-      )}
     </section>
   );
 }

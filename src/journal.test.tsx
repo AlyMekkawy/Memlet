@@ -685,7 +685,11 @@ test("SESS-01 SESS-02 DATE-01 sessions are sorted and sit on their day; a click 
 test("SESS-03 SESS-04 SESS-05 mood and notes save apart from the text; the same face clears", async () => {
   add("S", "session", {}, "body");
   await openEntry("S");
-  fireEvent.click(await screen.findByRole("button", { name: "Mood 4 of 5" }));
+  const faces = within(await screen.findByRole("group", { name: "Mood" }));
+  expect(faces.getAllByRole("button").map((face) => face.title)).toEqual(["Awful", "Bad", "Okay", "Good", "Great"]);
+  expect(faces.queryByText("Good")).toBeNull();
+  fireEvent.click(faces.getByRole("button", { name: "Good, mood 4 of 5" }));
+  expect(faces.getByText("Good")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("What stood out"), {
     target: { value: "the storm" },
   });
@@ -705,7 +709,7 @@ test("SESS-03 SESS-04 SESS-05 mood and notes save apart from the text; the same 
       notes: "shh",
     },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Mood 4 of 5" }));
+  fireEvent.click(screen.getByRole("button", { name: "Good, mood 4 of 5" }));
   await act(flushAll);
   expect(store.get("S")?.reflection.mood).toBeNull();
 });
@@ -714,8 +718,8 @@ test("SESS-06 SESS-07 SESS-08 faces show and filter, and vanish without losing d
   addSessions();
   await openApp("Sessions");
   await waitFor(() => expect(titles("Sessions")).toHaveLength(4));
-  expect(screen.getAllByRole("img", { name: "Mood 4 of 5" })).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Mood 4 of 5" }));
+  expect(screen.getAllByRole("img", { name: "Good, mood 4 of 5" })).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Good, mood 4 of 5" }));
   expect(titles("Sessions")).toEqual(["Two"]);
   expect(screen.queryByLabelText("Show reflections")).toBeNull();
   await tab("Settings");

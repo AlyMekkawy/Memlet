@@ -126,6 +126,7 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
   const { status, run } = useNotice();
   const [name, setName] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState(kept.region ?? null);
   const [view, setView] = useState(kept.view ?? START);
   useKeep(keep, { region: picked, view });
@@ -141,7 +142,13 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
   const regions = overlay?.regions ?? [];
   const region = regions.find((r) => r.index === picked);
   const live = known.entities.filter((e) => !e.deleted).sort((a, b) => a.name.localeCompare(b.name));
-  const target = live.find((e) => e.key === region?.entity);
+  const targetOf = (key?: string | null) => live.find((e) => e.key === key);
+  const target = targetOf(region?.entity);
+
+  function openLinked(key?: string | null) {
+    const linked = targetOf(key);
+    if (linked) onOpenEntity(linked.entryId);
+  }
 
   const zoom = (factor: number, x = 0, y = 0) =>
     setView((now) => {
@@ -215,7 +222,10 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
     <>
       <div className="app-actions">
         {children}
-        {name !== null ? (
+        <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          Edit Map
+        </button>
+        {!editing ? null : name !== null ? (
           <form
             className="at-check-label"
             onSubmit={(e) => {
@@ -326,10 +336,12 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
                     "aria-label": r.name,
                     "aria-pressed": r === region,
                     onClick: () => setPicked(r.index),
+                    onDoubleClick: () => openLinked(r.entity),
                     onKeyDown: (e: KeyboardEvent) => {
                       if (e.key !== "Enter" && e.key !== " ") return;
                       e.preventDefault();
-                      setPicked(r.index);
+                      if (e.key === "Enter" && r === region) openLinked(r.entity);
+                      else setPicked(r.index);
                     },
                   },
                   <title>{r.name}</title>,
@@ -374,10 +386,10 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
         ) : (
           <span className="at-meta app-status">
             {regions.length > 0
-              ? "Click a region to see its name."
+              ? "Click a region to see its name. Double-click it to open its entity."
               : overlay
                 ? "This SVG has no shapes to click."
-                : !map.overlay && "Add an SVG to make parts of this map clickable."}
+                : !map.overlay && "Use Edit Map to add an SVG that makes parts of this map clickable."}
           </span>
         )}
         <span className="at-meta app-new">{Math.round(view.z * 100)}%</span>
