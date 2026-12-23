@@ -52,6 +52,7 @@ pub fn run() {
             windows::popout_open,
             windows::popouts_close,
             windows::entry_show,
+            windows::page_show,
             entries::entry_list,
             entries::entry_get,
             entries::entry_create,

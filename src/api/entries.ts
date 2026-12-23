@@ -29,6 +29,7 @@ export function poppedOut() {
 export const popOut = (id: string) => invoke<null>("popout_open", { id });
 export const closePopouts = () => invoke<null>("popouts_close");
 export const showEntry = (id: string) => invoke<null>("entry_show", { id });
+export const showPage = (page: string) => invoke<null>("page_show", { page });
 export const keepOnTop = (on: boolean) => getCurrentWebviewWindow().setAlwaysOnTop(on);
 export const nameWindow = (title: string) => getCurrentWebviewWindow().setTitle(title);
 
@@ -41,3 +42,4 @@ export const onEntryChanged = (run: (change: EntryChanged) => void) => on("entry
 export const onReconcileFinished = (run: (result: ReconcileFinished) => void) => on("reconcile-finished", run);
 export const onCloseRequested = (run: () => void) => on<null>("close-requested", run);
 export const onShowEntry = (run: (entry: EntrySummary) => void) => on("show-entry", run);
+export const onShowPage = (run: (page: string) => void) => on("show-page", run);

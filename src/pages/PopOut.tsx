@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { Settings } from "../api/bindings/Settings";
 import { getSettings, messageOf, onSettingsChanged, updateSettings } from "../api/campaign";
-import { closeWindow, keepOnTop, nameWindow, showEntry } from "../api/entries";
+import { closeWindow, keepOnTop, nameWindow, showEntry, showPage } from "../api/entries";
 import EntryPage from "../components/EntryPage";
 import { Saving } from "../components/Status";
 import { onCloseFailed, onRenameRefused } from "../state/autosave";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
+import { PAGES } from "../state/places";
 import { DEFAULT_SETTINGS, useZoom } from "../state/settings";
+import { comboOf, NEW, shortcutsOf } from "../state/shortcuts";
 
 export default function PopOut({ id }: { id: string }) {
   const known = useEntities();
@@ -23,6 +25,20 @@ export default function PopOut({ id }: { id: string }) {
   useZoom(settings, (patch) => {
     setSettings((now) => now && { ...now, ...patch });
     run(updateSettings(patch));
+  });
+  useLayoutEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (!settings || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
+      const combo = comboOf(e);
+      const shortcuts = shortcutsOf(settings.shortcuts);
+      const page = combo === NEW ? NEW : PAGES.find((name) => combo && shortcuts[name] === combo);
+      if (!page) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) run(showPage(page));
+    };
+    window.addEventListener("keydown", press, true);
+    return () => window.removeEventListener("keydown", press, true);
   });
   useEffect(() => onSettingsChanged(setSettings), []);
   useEffect(() => onCloseFailed(setStuck), []);

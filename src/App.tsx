@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
@@ -13,6 +13,7 @@ import {
   listEntries,
   onReconcileFinished,
   onShowEntry,
+  onShowPage,
   saveEntry,
 } from "./api/entries";
 import { Saving } from "./components/Status";
@@ -78,6 +79,13 @@ export default function App() {
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
   useEffect(() => onSettingsChanged((next) => setSettings((now) => now && next)), []);
   useEffect(() => onShowEntry((entry) => openSummary(entry)), []);
+  const showPage = useEffectEvent((name: string) => {
+    if (!ready) return;
+    const page = PAGES.find((known) => known === name);
+    if (page) openPage(page);
+    else if (name === NEW) void startNew();
+  });
+  useEffect(() => onShowPage((name) => showPage(name)), []);
   useEffect(
     () =>
       onCloseFailed((failed, reason) => {

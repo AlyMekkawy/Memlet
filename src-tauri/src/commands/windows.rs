@@ -93,6 +93,14 @@ pub fn entry_show(app: AppHandle, state: State<AppState>, id: String) -> Result<
 }
 
 #[tauri::command]
+pub fn page_show(app: AppHandle, page: String) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.emit_to(MAIN, "show-page", page);
+        bring_forward(&window);
+    }
+}
+
+#[tauri::command]
 pub fn close_heard(window: Window, state: State<AppState>) {
     if let Some(gate) = state.closing().get_mut(window.label()) {
         gate.heard();

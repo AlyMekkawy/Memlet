@@ -31,6 +31,7 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: vi.fn(() => () => undefined),
   onReconcileFinished: vi.fn(),
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
