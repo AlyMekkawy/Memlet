@@ -1,4 +1,4 @@
-import type { DragEvent, ReactNode } from "react";
+import { type DragEvent, memo, type ReactNode } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { localDay, playDay } from "../state/dates";
 import { MoodFace } from "./Mood";
@@ -31,7 +31,13 @@ type Props = {
   children?: ReactNode;
 };
 
-export default function EntryRow({ entry, current, typed, reflections, onOpen, onDragStart, children }: Props) {
+const alike = <T extends object>(a: T, b: T) =>
+  (Object.keys({ ...a, ...b }) as (keyof T)[]).every((key) => a[key] === b[key]);
+
+export const sameRow = <T extends { entry: EntrySummary }>({ entry: a, ...before }: T, { entry: b, ...after }: T) =>
+  alike(a, b) && alike(before, after);
+
+export default memo(function EntryRow({ entry, current, typed, reflections, onOpen, onDragStart, children }: Props) {
   return (
     <li draggable={onDragStart !== undefined} onDragStart={onDragStart}>
       <button
@@ -47,4 +53,4 @@ export default function EntryRow({ entry, current, typed, reflections, onOpen, o
       {children}
     </li>
   );
-}
+}, sameRow);

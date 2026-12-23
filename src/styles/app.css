@@ -48,7 +48,7 @@ html,body,#root{height:100%}
 .app-focus-main~.app-focus-pane{border-right:0;border-left:1px solid var(--rule)}
 .app-focus-pane .at-titlefield{font-size:21px}
 .app-focus-head{display:flex;align-items:center;justify-content:space-between;padding:var(--space-1) 0;border-bottom:1px solid var(--rule);cursor:grab}
-.app-focus-list li{position:relative}
+.app-focus-list li{position:relative;content-visibility:auto;contain-intrinsic-size:auto 45px;overflow-clip-margin:4px}
 .app-focus-sides{position:absolute;right:var(--space-3);bottom:var(--space-1);display:flex;gap:var(--space-3)}
 .app-focus-list .at-sub{padding-right:84px}
 .app-drop{position:absolute;inset:0 50% 0 0;display:flex;align-items:center;justify-content:center;border:2px dashed var(--rule);background:var(--parchment);color:var(--muted);font:italic 400 16px var(--font-body);opacity:.9}

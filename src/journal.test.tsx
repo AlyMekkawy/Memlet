@@ -12,8 +12,12 @@ import * as campaignApi from "./api/campaign";
 import * as api from "./api/entries";
 import EntryPage from "./components/EntryPage";
 import { flushAll, saveThenClose } from "./state/autosave";
-import { today } from "./state/dates";
+import { localDay, today } from "./state/dates";
 
+vi.mock("./state/dates", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./state/dates")>();
+  return { ...real, localDay: vi.fn(real.localDay) };
+});
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
   recentCampaigns: vi.fn(async () => [{ path: "C:/G", name: "Strahd", missing: false }]),
@@ -619,6 +623,20 @@ test("ENTRY-13 many outside changes reload the list twice at most", async () => 
   await waitFor(() => expect(titles("Entries")).toHaveLength(2));
   await act(async () => undefined);
   expect(m.listEntries.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+test("ENTRY-13 a saved entry and a filter draw no other row again", async () => {
+  for (const id of ["A", "B", "C"]) add(id, "note");
+  m.listEntries.mockImplementation(async () => structuredClone([...store.values()].map((f) => f.entry)));
+  await openEntry("A");
+  vi.mocked(localDay).mockClear();
+  act(() => void change("B", (full) => ({ ...full, entry: { ...full.entry, title: "Better" } })));
+  await waitFor(() => expect(titles("Entries")).toEqual(["A", "Better", "C"]));
+  await act(async () => undefined);
+  expect(localDay).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "b" } });
+  expect(titles("Entries")).toEqual(["Better"]);
+  expect(localDay).toHaveBeenCalledTimes(1);
 });
 
 test("ENTRY-15 the list filters by title and type", async () => {
