@@ -789,6 +789,38 @@ fn recv_03_a_picture_named_in_an_entry_is_never_deleted() {
 }
 
 #[test]
+fn recv_03_a_picture_named_in_other_capitals_or_an_unlisted_file_is_never_deleted() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    asset(&session, "m1", "assets/maps/m1.png", Some(b"world"));
+    map(&session, "World", "m1", None);
+    for name in ["Harbour.png", "Straße Ü.png", "Loose_note.png", "spare.png"] {
+        fs::write(campaign.path().join("assets/maps").join(name), "world").unwrap();
+    }
+    note(
+        &mut session,
+        "Diary",
+        "![[harbour.PNG]] ![](stra\u{df}e%20\u{fc}.png)",
+    );
+    fs::write(file(&campaign, "Stray"), "![[loose_note.png]]").unwrap();
+    let found = session.scan().unwrap();
+    assert_eq!(found.duplicates[0].spare, 1);
+    let held = fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(file(&campaign, "Stray"));
+    assert!(session.scan().unwrap().duplicates.is_empty());
+    drop(held);
+    let outcome = fix(&mut session, Repair::Images, &[&found.duplicates[0].id]);
+    assert_eq!((outcome.done, outcome.failed.len()), (1, 0));
+    let maps = campaign.path().join("assets/maps");
+    for name in ["m1.png", "Harbour.png", "Straße Ü.png", "Loose_note.png"] {
+        assert!(maps.join(name).exists(), "{name}");
+    }
+    assert!(!maps.join("spare.png").exists());
+}
+
+#[test]
 fn recv_03_images_outside_the_assets_folder_are_never_deleted() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();

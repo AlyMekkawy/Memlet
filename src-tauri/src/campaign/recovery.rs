@@ -468,12 +468,23 @@ impl Session {
                 groups.entry(hash(&bytes)).or_default().push(picture);
             }
         }
+        groups.retain(|_, pictures| pictures.len() > 1);
+        if groups.is_empty() {
+            return Ok(Vec::new());
+        }
+        let texts = self.every_text().ok();
         let mut same = Vec::new();
-        for (hash, mut pictures) in groups.into_iter().filter(|(_, p)| p.len() > 1) {
+        for (hash, mut pictures) in groups {
             for picture in &mut pictures {
                 let name = picture.file.file_name().unwrap_or_default();
-                let named = index::names_file(&self.db, &name.to_string_lossy());
-                picture.needed |= named.unwrap_or(true);
+                let name = name.to_string_lossy();
+                picture.needed |=
+                    [name.replace(' ', "%20"), name.into_owned()]
+                        .iter()
+                        .any(|name| {
+                            let name = index::plain(name).to_lowercase();
+                            texts.as_ref().is_none_or(|texts| texts.contains(&name))
+                        });
             }
             let best = (0..pictures.len()).min_by_key(|n| {
                 let p = &pictures[*n];
@@ -490,6 +501,16 @@ impl Session {
             }
         }
         Ok(same)
+    }
+
+    fn every_text(&self) -> Result<String, AppError> {
+        let mut texts = index::bodies(&self.db)?;
+        let mut files = Vec::new();
+        files_in(&self.path.join("entries"), &mut files)?;
+        for file in files {
+            texts.push(String::from_utf8_lossy(&fs::read(file)?).into_owned());
+        }
+        Ok(index::plain(&texts.join("\n")).to_lowercase())
     }
 
     pub fn repair(&mut self, kind: Repair, ids: &[String]) -> Result<Outcome, AppError> {

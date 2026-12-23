@@ -89,16 +89,14 @@ pub fn reindex_row(
     Ok(old.as_ref() != Some(&row) || known != found)
 }
 
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     text.replace(['#', '*', '_', '`', '~', '=', '>', '[', ']'], " ")
 }
 
-pub fn names_file(db: &Connection, name: &str) -> Result<bool, AppError> {
-    Ok(db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM entry_search WHERE instr(body, ?1) OR instr(body, ?2))",
-        [plain(name), plain(&name.replace(' ', "%20"))],
-        |r| r.get(0),
-    )?)
+pub fn bodies(db: &Connection) -> Result<Vec<String>, AppError> {
+    let mut query = db.prepare("SELECT body FROM entry_search")?;
+    let bodies = query.query_map([], |r| r.get(0))?;
+    Ok(bodies.collect::<Result<_, _>>()?)
 }
 
 fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
