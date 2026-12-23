@@ -846,3 +846,14 @@ test("NAV-05 Back returns to the month and mood you were looking at", async () =
   expect(await screen.findByText("June 2026")).toBeTruthy();
   expect(leaf("Sessions").getByRole("button", { name: /2/, pressed: true })).toBeTruthy();
 });
+
+test("EDIT-01 Ctrl+F finds words in the open entry from anywhere on the page", async () => {
+  add("One", "note", {}, "a dragon");
+  await openEntry("One");
+  const ctrlF = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "f", code: "KeyF", ctrlKey: true });
+  screen.getByLabelText("Filter by title").focus();
+  expect(ctrlF()).toBe(false);
+  expect(document.activeElement).toBe(screen.getByLabelText("Find in this entry"));
+  await tab("Home");
+  expect(ctrlF()).toBe(true);
+});

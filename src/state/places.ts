@@ -39,7 +39,7 @@ export type Place = {
   kept: Kept;
 };
 type Trail = { now: Place; past: Place[] };
-export type Landing = { write: boolean; back?: string | null };
+export type Landing = { write: boolean; back?: string | null; words?: string };
 export const cursors = new Map<string, { anchor: number; head: number }>();
 
 const MAX_PAST = 50;
@@ -93,11 +93,11 @@ export function useKeep(keep: RefObject<Kept>, now: Kept) {
 
 const PATIENCE = 2000;
 const INPUTS = ["keydown", "pointerdown", "wheel"];
-const PAGES_OF_ENTRIES = ".app-focus-main, .at-leaf-right";
+export const ENTRIES = ".app-focus-main, .at-leaf-right";
 
 export function scrolls(main: HTMLElement | null): Kept {
   const parts = [...(main?.parentElement?.querySelectorAll<HTMLElement>("[data-scroll]") ?? [])];
-  const text = main?.querySelector(PAGES_OF_ENTRIES)?.querySelector(".cm-content");
+  const text = main?.querySelector(ENTRIES)?.querySelector(".cm-content");
   return {
     scroll: Object.fromEntries(parts.map((part) => [part.dataset.scroll, part.scrollTop])),
     writing: text !== null && text !== undefined && text === document.activeElement,
@@ -109,7 +109,7 @@ export function useLanding(main: RefObject<HTMLElement | null>, place: Place, la
     const page = main.current;
     if (!page) return;
     const find = (selector: string) => page.parentElement?.querySelector<HTMLElement>(selector);
-    const region = (open(place) && find(PAGES_OF_ENTRIES)) || page;
+    const region = (open(place) && find(ENTRIES)) || page;
     const idle = () => [document.body, page, region].includes(document.activeElement as HTMLElement);
     const wanted = Object.entries(place.kept.scroll ?? {});
     const until = performance.now() + PATIENCE;

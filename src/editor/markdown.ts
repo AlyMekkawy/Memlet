@@ -23,6 +23,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
+import { find } from "./find";
 import { type Links, references } from "./references";
 
 const BOM = "\uFEFF";
@@ -373,6 +374,7 @@ export function editorState(
     arrows,
     preview,
     references(links),
+    find,
     Prec.high(
       keymap.of([
         { key: "Mod-b", run: toggle("StrongEmphasis", "**") },

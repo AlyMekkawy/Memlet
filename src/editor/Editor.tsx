@@ -1,8 +1,9 @@
 import { EditorView } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import type { EntryFull } from "../api/bindings/EntryFull";
+import { jumpTo, openFind } from "./find";
 import { editorState, textOf } from "./markdown";
-import { cursors, type Landing } from "../state/places";
+import { cursors, ENTRIES, type Landing } from "../state/places";
 import { type Links, setEntities } from "./references";
 
 type Props = { loaded: EntryFull; landing?: Landing; onChange: (text: string) => void } & Links;
@@ -57,10 +58,25 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow, 
   }, [id, loaded.text, loaded.revision]);
 
   useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "f" || !e.ctrlKey || e.altKey || e.shiftKey || !view.current) return;
+      const pane = document.activeElement?.closest("[data-entry]") ?? document;
+      const editors = pane.querySelector(ENTRIES)?.querySelector(".at-editor") ?? pane.querySelector(".at-editor");
+      if (editors !== host.current) return;
+      e.preventDefault();
+      openFind(view.current);
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
+
+  useEffect(() => {
     const editor = view.current;
-    if (!editor || !landing?.write) return;
+    if (!editor || !landing) return;
+    const found = landing.words !== undefined && jumpTo(editor, landing.words);
+    if (!landing.write) return;
     editor.focus();
-    if (landing.back === undefined) {
+    if (!found && landing.back === undefined) {
       editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main.head) });
     }
   }, [landing]);

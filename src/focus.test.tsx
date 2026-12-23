@@ -337,6 +337,39 @@ test("FOCUS-05 a pane shows what was changed somewhere else", async () => {
   await textIn(pane("Left pane"), "Changed elsewhere.");
 });
 
+test("FOCUS-04 the side panes are still there the next time you enter focus mode", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  await screen.findByRole("region", { name: "Left pane" });
+  escape();
+  escape();
+  await screen.findByRole("navigation", { name: "Pages" });
+  fireEvent.click(await screen.findByRole("button", { name: "Focus Mode" }));
+  await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+});
+
+test("EDIT-01 FOCUS-02 Ctrl+F searches the pane you are in, and Escape closes only the find field", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  const view = await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+  const main = await textIn(middle, "torn");
+  escape();
+  for (const [at, name] of [[view, "Left pane"], [main, "Entry"]] as const) {
+    at.focus();
+    fireEvent.keyDown(at.contentDOM, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(within(pane(name)).getByLabelText("Find in this entry")).toBe(document.activeElement);
+    escape();
+    expect(screen.queryByLabelText("Find in this entry")).toBeNull();
+    fireEvent.keyDown(at.contentDOM, { key: "f", code: "KeyF", ctrlKey: true });
+    at.focus();
+    escape();
+    expect(screen.queryByLabelText("Find in this entry")).toBeNull();
+  }
+  expect(screen.getByRole("button", { name: "Leave Focus Mode" })).toBeTruthy();
+});
+
 test("FOCUS-04 a file or web link dropped on the app never replaces it, but text fields still take a link", async () => {
   document.body.innerHTML = `<div id="root"></div><p>page</p><input name="title"><input name="keys" readonly><input type="date"><div contenteditable="true"><b>text</b></div>`;
   await act(async () => void (await import("./main")));
@@ -356,16 +389,4 @@ test("FOCUS-04 a file or web link dropped on the app never replaces it, but text
     expect(drop(taken, ["Files", ...link]), taken).toBe(true);
   }
   expect(drop("p", ["application/x-memlet-entry"])).toBe(false);
-});
-
-test("FOCUS-04 the side panes are still there the next time you enter focus mode", async () => {
-  await focusOn(/Old Map/);
-  click("Entries");
-  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
-  await screen.findByRole("region", { name: "Left pane" });
-  escape();
-  escape();
-  await screen.findByRole("navigation", { name: "Pages" });
-  fireEvent.click(await screen.findByRole("button", { name: "Focus Mode" }));
-  await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
 });

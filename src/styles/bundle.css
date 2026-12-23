@@ -118,6 +118,8 @@ button{cursor:pointer}
 .at-ref{color:var(--oxblood);font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .at-ref-new{text-decoration-style:dashed;font-weight:400}
 .at-mark{background:var(--highlight);color:inherit;padding:0 2px}
+.at-mark-now{background:var(--oxblood);color:var(--parchment)}
+.at-mark-now .at-ref{color:inherit}
 .at-moods{display:flex;align-items:flex-end;gap:var(--space-1);margin:var(--space-2) 0}
 .at-mood:hover{color:var(--ink)}
 .at-face,.at-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
@@ -174,6 +176,11 @@ select.at-stamp{field-sizing:content}
 .at-editor .cm-line.md-quote{padding-left:var(--space-3)}
 
 .md-rule{background:linear-gradient(var(--rule),var(--rule)) center/100% 1px no-repeat}
+
+/* Find field: a ruled strip above the text */
+.at-editor .cm-panels{border:0;background:var(--parchment);color:inherit}
+.md-find{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) 0;border-bottom:1px solid var(--rule)}
+.md-find .at-meta{white-space:nowrap}
 
 /* Link suggestions */
 .at-editor .cm-tooltip.md-hint{margin-top:2px;padding:var(--space-1) var(--space-2);border:1px solid var(--rule);background:var(--parchment);color:var(--ink-soft);font:400 13px/1.35 var(--font-ui)}

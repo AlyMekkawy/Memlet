@@ -159,8 +159,8 @@ export default function App() {
   const goBack = () =>
     void move(back, { write: trail.past[trail.past.length - 1]?.kept.writing ?? false, back: open(place) });
 
-  const go = (next: Partial<Place>, write = false) =>
-    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write });
+  const go = (next: Partial<Place>, write = false, words?: string) =>
+    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words });
 
   function change(patch: SettingsPatch) {
     setSettings((now) => now && { ...now, ...patch });
@@ -170,10 +170,9 @@ export default function App() {
     });
   }
 
-  const openEntry = (entryId: string | null, write?: boolean) => void go({ page: "Journal", entryId }, write);
   const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);
-  const openSummary = (entry: EntrySummary, write?: boolean) =>
-    entry.isEntity ? openEntity(entry.id, write) : openEntry(entry.id, write);
+  const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string) =>
+    void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words);
 
   async function make(create: () => Promise<EntryFull>, fresh: boolean) {
     if (making.current) return;

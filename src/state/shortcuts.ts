@@ -18,7 +18,7 @@ export const BACK = "Alt+Left";
 
 const KEPT = [
   NEW,
-  ...["A", "B", "C", "I", "U", "V", "X", "Y", "Z", "/", "[", "]"].map((key) => `Ctrl+${key}`),
+  ...["A", "B", "C", "F", "I", "U", "V", "X", "Y", "Z", "/", "[", "]"].map((key) => `Ctrl+${key}`),
   ...["K", "V", "Z", "[", "]", "\\"].map((key) => `Ctrl+Shift+${key}`),
   ...["Alt+A", "Alt+U", "Alt+F4", "Alt+Shift+A"],
 ];

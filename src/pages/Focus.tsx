@@ -40,7 +40,8 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || root.current?.querySelector(".cm-tooltip-autocomplete")) return;
-      if (e.target instanceof Element && e.target.closest("[data-escape]")) return;
+      const from = e.target instanceof Element ? e.target : null;
+      if (from?.closest("[data-escape]") || from?.closest(".at-editor")?.querySelector(".md-find")) return;
       e.preventDefault();
       e.stopPropagation();
       if (listing) {
