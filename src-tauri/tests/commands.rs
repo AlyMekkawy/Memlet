@@ -4,9 +4,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use common::Campaign;
+use memlet_lib::campaign::save::EntryPatch;
 use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
 use memlet_lib::commands::windows::browser_args;
 use memlet_lib::error::ErrorCode;
+use memlet_lib::store::entries::EntryType;
 use tauri::utils::config::{Config, NSISInstallerMode, WebviewInstallMode};
 
 fn config() -> Config {
@@ -48,6 +50,49 @@ fn camp_08_an_upgrade_is_told_once() {
     assert_eq!(info.upgraded.as_deref(), Some("campaign.sqlite.bak-v2"));
     let info = app.open_campaign(&campaign.path()).unwrap();
     assert_eq!(info.upgraded, None);
+}
+
+#[test]
+fn pop_01_a_window_left_open_through_a_ui_reload_still_notices_newer_text() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    app.open_campaign(&campaign.path()).unwrap();
+    let save = |id: &str, text: &str, base: u64| {
+        let patch = EntryPatch {
+            text: Some(text.into()),
+            ..Default::default()
+        };
+        app.with_session(|s| s.save_entry(id, patch, base)).unwrap()
+    };
+    let made = app
+        .with_session(|s| s.create_entry(EntryType::Note, "Two windows"))
+        .unwrap();
+    let id = made.entry.id;
+    let first = save(&id, "one", made.revision).revision;
+    let seen = save(&id, "two", first).revision;
+
+    app.open_campaign(&campaign.path()).unwrap();
+
+    let reloaded = app.with_session(|s| s.get_entry(&id)).unwrap();
+    assert_eq!((reloaded.revision, reloaded.text.as_str()), (seen, "two"));
+    let newer = save(&id, "from the main window", seen);
+    assert!(newer.revision > seen && newer.conflict_copy.is_none());
+    let copy = save(&id, "from the other window", seen).conflict_copy;
+    let kept = campaign.path().join("entries").join(copy.unwrap());
+    assert_eq!(
+        std::fs::read_to_string(kept).unwrap(),
+        "from the main window"
+    );
+}
+
+#[test]
+fn camp_09_reopening_after_a_ui_reload_recreates_missing_subfolders() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    app.open_campaign(&campaign.path()).unwrap();
+    std::fs::remove_dir_all(campaign.path().join("map")).unwrap();
+    app.open_campaign(&campaign.path()).unwrap();
+    assert!(campaign.path().join("map").is_dir());
 }
 
 #[test]

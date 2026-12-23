@@ -52,9 +52,6 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         store::upgrade::run(path, version).map_err(|e| not_upgraded(e, &backup))?;
         upgraded = Some(backup);
     }
-    for dir in SUBFOLDERS {
-        fs::create_dir_all(path.join(dir))?;
-    }
     let mut session = Session {
         path: path.to_path_buf(),
         db: store::open(path)?,
@@ -66,15 +63,30 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         upgraded,
         _lock: lock,
     };
-    let _ = session.finish_renames();
-    match session.reconcile() {
-        Err(e) if e.code != ErrorCode::Database => return Err(e),
-        _ => {}
-    }
+    session.settle_in()?;
     if version == 0 {
         let _ = session.rebuild_indexes();
     }
     Ok(session)
+}
+
+impl Session {
+    fn settle_in(&mut self) -> Result<Vec<(String, u64)>, AppError> {
+        for dir in SUBFOLDERS {
+            fs::create_dir_all(self.path.join(dir))?;
+        }
+        let _ = self.finish_renames();
+        match self.reconcile() {
+            Err(e) if e.code == ErrorCode::Database => Ok(Vec::new()),
+            found => found,
+        }
+    }
+
+    pub fn reopen(&mut self) -> Result<(), AppError> {
+        let outside = self.settle_in()?;
+        self.changed.extend(outside);
+        Ok(())
+    }
 }
 
 pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {

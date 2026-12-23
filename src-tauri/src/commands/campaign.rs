@@ -164,13 +164,12 @@ impl AppState {
     pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
         let target = std::fs::canonicalize(path).ok();
         let mut held = self.session();
-        if target.is_some()
-            && held
-                .as_ref()
-                .and_then(|s| std::fs::canonicalize(&s.path).ok())
-                == target
+        if let Some(session) = held.as_mut()
+            && target.is_some()
+            && std::fs::canonicalize(&session.path).ok() == target
         {
-            *held = None;
+            session.reopen()?;
+            return self.describe(session);
         }
         drop(held);
         let session = campaign::open(path)?;
@@ -204,6 +203,12 @@ impl AppState {
     }
 
     fn start(&self, mut session: Session) -> Result<CampaignInfo, AppError> {
+        let info = self.describe(&mut session)?;
+        *self.session() = Some(session);
+        Ok(info)
+    }
+
+    fn describe(&self, session: &mut Session) -> Result<CampaignInfo, AppError> {
         let name: String = session
             .db
             .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
@@ -213,14 +218,12 @@ impl AppState {
                 settings.save(&self.settings_file)
             })
             .err();
-        let info = CampaignInfo {
+        Ok(CampaignInfo {
             path: session.path.clone(),
             name,
             recents_error,
             upgraded: session.upgraded.take(),
-        };
-        *self.session() = Some(session);
-        Ok(info)
+        })
     }
 }
 
