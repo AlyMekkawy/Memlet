@@ -776,3 +776,28 @@ fn recv_03_images_outside_the_assets_folder_are_never_deleted() {
     assert_eq!(map_image(&session, "Outside"), "o1");
     every_map_and_portrait_has_its_picture(&session);
 }
+
+#[test]
+fn recv_03_no_image_is_deleted_while_the_database_itself_is_damaged() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    note(&mut session, "Diary", "[[a]] [[b]]");
+    let id = two_maps(&mut session);
+    session
+        .db
+        .execute_batch(
+            "PRAGMA writable_schema = ON;
+             UPDATE sqlite_schema SET sql = 'CREATE INDEX references_target ON entry_references(raw)'
+             WHERE name = 'references_target';
+             PRAGMA writable_schema = OFF;",
+        )
+        .unwrap();
+    drop(session);
+    let mut session = open(&campaign.path()).unwrap();
+    let damage = session.scan().unwrap().damage;
+    assert!(damage[0].contains("database is damaged"), "{damage:?}");
+    let before = snapshot(&campaign.path().join("assets"));
+    let error = session.repair(Repair::Images, &[id]).unwrap_err();
+    assert!(error.message.contains("damaged"));
+    assert_eq!(snapshot(&campaign.path().join("assets")), before);
+}

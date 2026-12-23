@@ -13,7 +13,7 @@ export type ShortcutPage = keyof typeof DEFAULTS;
 export type Shortcuts = Record<ShortcutPage, string | null>;
 type Saved = { [page in string]?: string | null };
 
-export const LATER: ShortcutPage[] = ["Map", "Recovery"];
+export const LATER: ShortcutPage[] = ["Map"];
 export const NEW = "Ctrl+N";
 export const BACK = "Alt+Left";
 

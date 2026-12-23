@@ -2,7 +2,7 @@ import type { PageKind } from "../api/bindings/PageKind";
 
 export const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 
-export const TOOLS = ["Import", "Settings"] as const;
+export const TOOLS = ["Import", "Recovery", "Settings"] as const;
 export const PAGES = [...TABS, "Search", ...TOOLS] as const;
 
 export type Side = "left" | "right";

@@ -586,6 +586,12 @@ impl Session {
     }
 
     fn merge_images(&mut self, ids: &[String], outcome: &mut Outcome) -> Result<(), AppError> {
+        if damage(&self.db).map_or(true, |found| found.contains(BROKEN)) {
+            return Err(AppError::new(
+                ErrorCode::Database,
+                "The campaign database is damaged, so no image was deleted.",
+            ));
+        }
         let root = self.path.canonicalize()?;
         let uses = uses(&self.db)?;
         let mut groups = self.same_images(&root)?;

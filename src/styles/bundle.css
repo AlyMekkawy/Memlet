@@ -50,6 +50,10 @@ button{cursor:pointer}
 .at-files .at-title{font:700 16px/1.3 var(--font-body)}
 .at-files .at-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line}
 .at-files li>*{margin:var(--space-2) 0 0}
+.at-problems li{padding:var(--space-2) 0;border-bottom:1px solid var(--rule)}
+.at-problems .at-title{font:500 16px/1.3 var(--font-body)}
+.at-problems .at-meta{margin:var(--space-1) 0 0}
+.at-problems .at-textlink{margin-right:var(--space-2)}
 .at-row[aria-current=true]{background:linear-gradient(90deg,var(--row-selected),var(--parchment));box-shadow:inset 0 -1px 0 var(--rule)}
 .at-row[aria-current=true] .at-title{font-weight:700}
 .at-row[aria-current=true]::before{content:"";position:absolute;left:5px;top:-2px;width:10px;height:26px;background:var(--oxblood);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}

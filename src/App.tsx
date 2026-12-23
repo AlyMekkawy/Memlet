@@ -10,6 +10,7 @@ import Focus from "./pages/Focus";
 import Home from "./pages/Home";
 import Import from "./pages/Import";
 import Journal from "./pages/Journal";
+import Recovery from "./pages/Recovery";
 import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
@@ -245,6 +246,8 @@ export default function App() {
             />
           ) : place.page === "Import" ? (
             <Import />
+          ) : place.page === "Recovery" ? (
+            <Recovery onOpen={openSummary} />
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />
           ) : (
