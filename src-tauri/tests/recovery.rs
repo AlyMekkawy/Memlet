@@ -761,6 +761,34 @@ fn recv_03_a_file_that_two_rows_or_an_overlay_use_is_never_deleted() {
 }
 
 #[test]
+fn recv_03_a_picture_named_in_an_entry_is_never_deleted() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let id = two_maps(&mut session);
+    let named = ["Old_Harbour 1.png", "In a link 2.png", "m2.png"];
+    for name in &named[..2] {
+        fs::write(campaign.path().join("assets/maps").join(name), "world").unwrap();
+    }
+    fs::write(campaign.path().join("assets/maps/spare.png"), "world").unwrap();
+    note(
+        &mut session,
+        "Trip",
+        "![[Old_Harbour 1.png]] ![map](../assets/maps/In%20a%20link%202.png) ![](m2.png)",
+    );
+    assert_eq!(session.scan().unwrap().duplicates[0].spare, 2);
+    assert_eq!(fix(&mut session, Repair::Images, &[&id]).done, 2);
+    for name in named {
+        assert!(
+            campaign.path().join("assets/maps").join(name).exists(),
+            "{name}"
+        );
+    }
+    assert!(!campaign.path().join("assets/maps/spare.png").exists());
+    assert_eq!(map_image(&session, "World"), "m2");
+    every_map_and_portrait_has_its_picture(&session);
+}
+
+#[test]
 fn recv_03_images_outside_the_assets_folder_are_never_deleted() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();

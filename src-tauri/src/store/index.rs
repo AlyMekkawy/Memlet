@@ -89,8 +89,20 @@ pub fn reindex_row(
     Ok(old.as_ref() != Some(&row) || known != found)
 }
 
+fn plain(text: &str) -> String {
+    text.replace(['#', '*', '_', '`', '~', '=', '>', '[', ']'], " ")
+}
+
+pub fn names_file(db: &Connection, name: &str) -> Result<bool, AppError> {
+    Ok(db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM entry_search WHERE instr(body, ?1) OR instr(body, ?2))",
+        [plain(name), plain(&name.replace(' ', "%20"))],
+        |r| r.get(0),
+    )?)
+}
+
 fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
-    let mut body = text.replace(['#', '*', '_', '`', '~', '=', '>', '[', ']'], " ");
+    let mut body = plain(text);
     let entity = db
         .query_row(
             "SELECT display_name, lookup_key, visual_description FROM entities WHERE entry_id = ?1",

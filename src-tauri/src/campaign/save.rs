@@ -193,7 +193,7 @@ impl Session {
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.entry_file(&id);
         write_atomic(&file, text)?;
-        if let Err(e) = self.insert_page(&id, entry_type, title, text, extra) {
+        if let Err(e) = self.insert_page(&id, entry_type, title, extra) {
             let _ = fs::remove_file(&file);
             return Err(e);
         }
@@ -205,7 +205,6 @@ impl Session {
         id: &str,
         entry_type: EntryType,
         title: &str,
-        text: &str,
         extra: impl FnOnce(&Transaction, &str) -> Result<(), AppError>,
     ) -> Result<(), AppError> {
         let now = now()?;
@@ -213,9 +212,10 @@ impl Session {
         let tx = self.db.transaction()?;
         entries::insert(&tx, id, entry_type, title, &now)?;
         extra(&tx, id)?;
-        reindex(&tx, id, text)?;
         let mut stamp = Stamp::of(&file)?;
+        let text = read_text(&file)?;
         stamp.hash = Some(hash(text.as_bytes()));
+        reindex(&tx, id, &text)?;
         tx.commit()?;
         self.files.stamps.insert(id.to_string(), stamp);
         Ok(())

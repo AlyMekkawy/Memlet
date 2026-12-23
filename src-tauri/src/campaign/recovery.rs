@@ -469,7 +469,12 @@ impl Session {
             }
         }
         let mut same = Vec::new();
-        for (hash, mut pictures) in groups {
+        for (hash, mut pictures) in groups.into_iter().filter(|(_, p)| p.len() > 1) {
+            for picture in &mut pictures {
+                let name = picture.file.file_name().unwrap_or_default();
+                let named = index::names_file(&self.db, &name.to_string_lossy());
+                picture.needed |= named.unwrap_or(true);
+            }
             let best = (0..pictures.len()).min_by_key(|n| {
                 let p = &pictures[*n];
                 (p.asset.is_none(), !p.map, !p.needed)
@@ -538,7 +543,7 @@ impl Session {
         };
         let new = self.entry_file(&id);
         let title = stray_title(stem, &text);
-        let added = self.insert_page(&id, EntryType::Note, &title, &text, |_, _| {
+        let added = self.insert_page(&id, EntryType::Note, &title, |_, _| {
             if known { Ok(()) } else { move_to(&old, &new) }
         });
         if let Err(e) = added {
