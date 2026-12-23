@@ -821,6 +821,33 @@ fn recv_03_a_picture_named_in_other_capitals_or_an_unlisted_file_is_never_delete
 }
 
 #[test]
+fn recv_03_port_06_each_owner_keeps_its_copy_and_a_merge_tells_the_pages() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let picture = campaign.parent().join("face.png");
+    fs::write(&picture, common::png("face")).unwrap();
+    let paths = [picture];
+    let owners = ["Elara", "Tom"].map(|name| note(&mut session, name, ""));
+    for owner in &owners {
+        assert!(session.add_portraits(owner, &paths).unwrap().is_empty());
+    }
+    let map = session.import_maps(&paths).unwrap().maps.remove(0);
+    assert!(session.scan().unwrap().duplicates.is_empty());
+    let portraits = session.list_portraits().unwrap();
+    let spare = portraits.iter().find(|p| p.id != map.image_id).unwrap();
+    session.remove_portrait(&spare.id).unwrap();
+    session.take_images_changed();
+    let found = session.scan().unwrap().duplicates.remove(0);
+    assert_eq!(found.spare, 1);
+    assert_eq!(fix(&mut session, Repair::Images, &[&found.id]).done, 1);
+    assert!(session.take_images_changed());
+    assert_eq!(session.list_portraits().unwrap().len(), 1);
+    assert_eq!(session.list_maps().unwrap()[0].image_id, map.image_id);
+    assert!(session.image_file(&map.image_id).unwrap().is_some());
+    assert!(session.image_file(&spare.id).unwrap().is_none());
+}
+
+#[test]
 fn recv_03_images_outside_the_assets_folder_are_never_deleted() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();

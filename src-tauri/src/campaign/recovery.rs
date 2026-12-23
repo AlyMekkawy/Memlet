@@ -683,6 +683,7 @@ impl Session {
             )?;
             tx.execute("DELETE FROM assets WHERE id = ?1", [asset])?;
             tx.commit()?;
+            self.images_changed = true;
         }
         fs::remove_file(&spare.file).map_err(|e| {
             busy(e, "A spare copy couldn't be deleted, because it's read-only or open in another program. Nothing is lost. Close it, then scan again.")
