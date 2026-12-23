@@ -50,7 +50,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   const [date, setDate] = useState("");
   const [status, setStatus] = useState("open");
   const [reflection, setReflection] = useState<Reflection | null>(null);
-  const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState("");
   const [problem, setProblem] = useState({ title: "", number: "" });
@@ -93,7 +92,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       }
     };
     const entry = new EntryBuffer(id, {
-      onStatus: setSaving,
       onConflict: (file) =>
         setConflict(`This entry was also changed outside Memlet. That version is kept in the entries folder as ${file}.`),
       onStale: () => void load(),
@@ -225,13 +223,10 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           <option value="session">Session</option>
         </select>)}
         {entry.deleted && <span className="at-meta">Deleted</span>}
-        <span className="at-meta app-status app-saving" role="status">
-          {saving}
-        </span>
         {onFocusMode && (
           <button
             type="button"
-            className="at-iconbtn"
+            className="at-iconbtn app-new"
             aria-label="Pop Out"
             title="Open in its own window"
             onClick={() => void act(() => popOut(id))}

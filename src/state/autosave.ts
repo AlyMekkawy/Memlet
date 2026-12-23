@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import { messageOf } from "../api/campaign";
 import { closeHeard, closeRefused, closeWindow, saveEntry } from "../api/entries";
@@ -5,7 +6,6 @@ import { closeHeard, closeRefused, closeWindow, saveEntry } from "../api/entries
 export const SAVE_DELAY = 600;
 
 type Hooks = {
-  onStatus: (status: string) => void;
   onConflict: (file: string) => void;
   onStale: () => void;
   onBlocked: () => void;
@@ -16,6 +16,37 @@ const open = new Set<EntryBuffer>();
 type Failed = (failed: boolean, message?: string) => void;
 const watchers = new Set<Failed>();
 const closeFailed: Failed = (failed, message) => watchers.forEach((run) => run(failed, message));
+
+type Saving = { text: string; failed: boolean };
+const QUIET: Saving = { text: "", failed: false };
+const savers = new Set<(saving: Saving) => void>();
+let staying = false;
+
+function tell() {
+  const states = [...open].map((buffer) => buffer.state);
+  const failure = states.find((s) => s.failed);
+  staying &&= failure !== undefined;
+  const next = failure
+    ? { failed: true, text: `${staying ? "Not saved, so this page stays open." : "Not saved."} ${failure.text}` }
+    : (states.find((s) => s.text === "Saving…") ?? states.find((s) => s.text) ?? QUIET);
+  savers.forEach((run) => run(next));
+}
+
+export function stayed() {
+  staying = true;
+  tell();
+}
+
+export function onSaving(run: (saving: Saving) => void) {
+  savers.add(run);
+  return () => void savers.delete(run);
+}
+
+export function useSaving() {
+  const [saving, setSaving] = useState(QUIET);
+  useEffect(() => onSaving(setSaving), []);
+  return saving;
+}
 
 const refusals = new Set<(message: string) => void>();
 
@@ -34,6 +65,7 @@ export const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 export class EntryBuffer {
   revision = 0;
   stale = false;
+  state = QUIET;
   private textRevision = 0;
   private patch: EntryPatch = {};
   private held: EntryPatch = {};
@@ -55,6 +87,11 @@ export class EntryBuffer {
     return Object.keys(this.held).length > 0;
   }
 
+  private report(text: string, failed = false) {
+    this.state = { text, failed };
+    tell();
+  }
+
   loaded(revision: number) {
     this.revision = revision;
     this.textRevision = revision;
@@ -63,7 +100,7 @@ export class EntryBuffer {
 
   edit(part: EntryPatch) {
     this.patch = { ...this.patch, ...part };
-    this.hooks.onStatus("Saving…");
+    this.report("Saving…");
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.send().catch(() => undefined), SAVE_DELAY);
   }
@@ -88,7 +125,10 @@ export class EntryBuffer {
   close() {
     void this.flush()
       .catch(() => undefined)
-      .finally(() => open.delete(this));
+      .finally(() => {
+        open.delete(this);
+        tell();
+      });
   }
 
   private async save() {
@@ -112,12 +152,13 @@ export class EntryBuffer {
           this.hooks.onBlocked();
           refusals.forEach((run) => run(`The new name wasn't saved. ${messageOf(e)}`));
         }
-        this.hooks.onStatus(`Not saved. ${messageOf(e)}`);
+        const waiting = Object.keys(this.patch).length > 0;
+        this.report(waiting ? messageOf(e) : "", waiting);
         throw e;
       }
     }
     if (saved) {
-      this.hooks.onStatus("Saved");
+      this.report("Saved");
       closeFailed(false);
     }
     if (this.stale) queueMicrotask(this.hooks.onStale);

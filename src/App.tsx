@@ -15,6 +15,7 @@ import {
   onShowEntry,
   saveEntry,
 } from "./api/entries";
+import { Saving } from "./components/Status";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
@@ -25,7 +26,7 @@ import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
-import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
+import { flushAll, onCloseFailed, onRenameRefused, stayed } from "./state/autosave";
 import { today } from "./state/dates";
 import { BLANK } from "./state/entries";
 import { ALONE, back, cursors, NO_WORDS, open, PAGES, type Place, put, START, TABS, TOOLS, visit } from "./state/places";
@@ -113,12 +114,17 @@ export default function App() {
     }
   }
 
+  const saved = () =>
+    flushAll().then(
+      () => true,
+      () => {
+        stayed();
+        return false;
+      },
+    );
+
   async function move(step: (trail: typeof START) => typeof START, write = false) {
-    try {
-      await flushAll();
-    } catch {
-      return;
-    }
+    if (!(await saved())) return;
     setTrail(step);
     setLanding({ write });
   }
@@ -142,9 +148,12 @@ export default function App() {
   async function make(create: () => Promise<EntryFull>, fresh: boolean) {
     if (making.current) return;
     making.current = true;
+    if (!(await saved())) {
+      making.current = false;
+      return;
+    }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     try {
-      await flushAll();
       const { entry } = await create();
       await go({ page: "Journal", entryId: entry.id, fresh }, true);
     } catch (e) {
@@ -209,6 +218,7 @@ export default function App() {
             {campaign.name} · {place.page}
           </span>
         )}
+        {ready && !focused && <Saving />}
         {message && (
           <>
             <span className="app-campaign app-status" role="alert">

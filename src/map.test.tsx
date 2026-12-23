@@ -1,4 +1,4 @@
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { EntitySummary } from "./api/bindings/EntitySummary";
@@ -244,10 +244,10 @@ test("MAP-03 a region is highlighted and named by click or keyboard", async () =
   await waitFor(() => button("North gate"));
   press("North gate");
   expect(button("North gate").getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByRole("status").textContent).toBe("North gate");
+  expect(within(screen.getByRole("main")).getByRole("status").textContent).toBe("North gate");
   for (const key of ["Enter", " "]) {
     fireEvent.keyDown(button("Harbor"), { key });
-    expect(screen.getByRole("status").textContent).toBe("Harbor");
+    expect(within(screen.getByRole("main")).getByRole("status").textContent).toBe("Harbor");
     expect(button("North gate").getAttribute("aria-pressed")).toBe("false");
     press("North gate");
   }

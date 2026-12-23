@@ -5,6 +5,7 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import Appearance from "../components/Appearance";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
+import { Saving } from "../components/Status";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
 import type { Landing, Panes, Side } from "../state/places";
@@ -86,6 +87,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
         <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
           Editor Appearance
         </button>
+        <Saving />
         <button
           type="button"
           className="at-iconbtn app-new"

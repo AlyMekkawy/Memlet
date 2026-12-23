@@ -19,7 +19,11 @@ html,body,#root{height:100%}
 .app-search{margin-left:auto;width:220px;display:flex;align-items:center;gap:var(--space-2);text-align:left}
 .app-search>:last-child{margin-left:auto}
 .app-search+.app-new{margin-left:0}
-.app-saving{margin-left:auto}
+.app-saving{flex:1;min-width:0;max-height:30px;margin:-1px 0;overflow:hidden;font:400 13px/15px var(--font-ui);color:var(--muted)}
+.app-unsaved{font-weight:700;color:var(--oxblood)}
+.at-cover .app-saving{color:var(--cover-muted)}
+.at-cover .app-unsaved{color:var(--cover-ink)}
+@media (max-width:1000px){.app-unsaved{order:1;flex-basis:100%;max-height:none}}
 .app-tabs .at-tab-main+.at-tab-tool{margin-top:auto}
 .app-focused{padding:var(--space-4)}
 .app-page:has(.app-focus){padding:0;overflow:hidden}

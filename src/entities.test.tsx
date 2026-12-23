@@ -395,7 +395,8 @@ test("ENT-10 a blocked rename puts the old name back and names the entry", async
   fireEvent.change(name, { target: { value: "Queen" } });
   fireEvent.blur(name);
   await waitFor(() => expect(name.value).toBe("Elara"));
-  expect(screen.getByRole("status").textContent).toContain("Ledger");
+  expect(screen.getByRole("alert").textContent).toContain("Ledger");
+  expect(screen.getByRole("status").textContent).toBe("");
 });
 
 test("REF-05 a key change lists the entries first and only runs when confirmed", async () => {

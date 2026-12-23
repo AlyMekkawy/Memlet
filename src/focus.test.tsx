@@ -152,7 +152,8 @@ test("FOCUS-02 text that can't be saved keeps focus mode open", async () => {
   m.saveEntry.mockRejectedValue({ code: "IO", message: "The disk is full." });
   act(() => view.dispatch({ changes: { from: 0, insert: "New. " } }));
   click("Leave Focus Mode");
-  expect(await screen.findByText(/The disk is full/)).toBeTruthy();
+  expect(await screen.findByText("Not saved, so this page stays open. The disk is full.")).toBeTruthy();
+  expect(screen.getByRole("status").closest(".app-focus-bar")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Leave Focus Mode" })).toBeTruthy();
 });
 

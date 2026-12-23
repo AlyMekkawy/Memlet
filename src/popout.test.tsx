@@ -180,7 +180,8 @@ test("POP-03 a window that can't save says so, stays, and offers to close anyway
   type(await editor("torn"), "New. ");
   m.saveEntry.mockRejectedValueOnce({ message: "The disk is full." });
   await act(() => saveThenClose());
-  expect(screen.getByText(/The disk is full/)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Not saved. The disk is full.");
+  expect(screen.getByRole("status").closest(".app-focus-bar")).toBeTruthy();
   expect(m.closeRefused).toHaveBeenCalledOnce();
   expect(m.closeWindow).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Close Without Saving" }));
@@ -225,7 +226,7 @@ test("POP-03 Close Without Saving lets other windows save first, and asks again 
 test("POP-03 text typed while a campaign's windows close is saved before the campaign closes", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
-  const buffer = new EntryBuffer("n1", { onStatus() {}, onConflict() {}, onStale() {}, onBlocked() {}, onSaved() {} });
+  const buffer = new EntryBuffer("n1", { onConflict() {}, onStale() {}, onBlocked() {}, onSaved() {} });
   m.closePopouts.mockImplementationOnce(async () => {
     buffer.edit({ text: "Late." });
     return null;
@@ -245,4 +246,13 @@ test("POP-04 the entry still opens when the settings can't be read", async () =>
   render(<PopOut id="n1" />);
   await editor("torn");
   expect(screen.getByText("The settings file is locked.")).toBeTruthy();
+});
+
+test("ENT-10 POP-03 a window says why a new name wasn't saved", async () => {
+  render(<PopOut id="p1" />);
+  await editor("healer");
+  m.saveEntry.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "“Ledger” links here." });
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Queen" } });
+  await act(() => flushAll().catch(() => undefined));
+  expect(screen.getByRole("alert").textContent).toContain("Ledger");
 });

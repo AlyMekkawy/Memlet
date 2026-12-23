@@ -4,7 +4,8 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { getSettings, messageOf, onSettingsChanged, updateSettings } from "../api/campaign";
 import { closeWindow, keepOnTop, nameWindow, showEntry } from "../api/entries";
 import EntryPage from "../components/EntryPage";
-import { onCloseFailed } from "../state/autosave";
+import { Saving } from "../components/Status";
+import { onCloseFailed, onRenameRefused } from "../state/autosave";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
 import { DEFAULT_SETTINGS } from "../state/settings";
@@ -22,6 +23,7 @@ export default function PopOut({ id }: { id: string }) {
 
   useEffect(() => onSettingsChanged(setSettings), []);
   useEffect(() => onCloseFailed(setStuck), []);
+  useEffect(() => onRenameRefused(setNotice), []);
   useEffect(() => {
     getSettings().then(setSettings, (e) => {
       setNotice(messageOf(e));
@@ -40,6 +42,7 @@ export default function PopOut({ id }: { id: string }) {
   return (
     <main className="at-page app-popout">
       <div className="app-actions app-focus-bar">
+        <Saving />
         {notice && (
           <span className="at-meta app-status" role="alert">
             {notice}

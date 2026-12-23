@@ -415,7 +415,14 @@ test("a failed save keeps you on the page with the text and the reason, and the 
   m.saveEntry.mockRejectedValue({ message: "The disk is full." });
   typeText(view, "precious");
   fireEvent.click(screen.getByRole("button", { name: "Home" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Not saved. The disk is full."));
+  const stays = "Not saved, so this page stays open. The disk is full.";
+  const status = () => within(screen.getByRole("banner")).getByRole("status").textContent;
+  await waitFor(() => expect(status()).toBe(stays));
+  expect(screen.queryByRole("alert")).toBeNull();
+  ctrlN();
+  await act(async () => undefined);
+  expect(m.createEntry).not.toHaveBeenCalled();
+  expect(status()).toBe(stays);
   await act(saveThenClose);
   expect(m.closeWindow).not.toHaveBeenCalled();
   expect((await editors())[0].state.doc.toString()).toBe("precious");

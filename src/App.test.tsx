@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { SLEEPY } from "./components/Paige";
@@ -120,7 +120,7 @@ test("CAMP-10 an open campaign says when its recents could not be saved", async 
   });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
-  expect((await screen.findByRole("status")).textContent).toBe("Settings could not be saved.");
+  expect((await within(screen.getByRole("main")).findByRole("status")).textContent).toBe("Settings could not be saved.");
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {
