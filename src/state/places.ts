@@ -1,29 +1,38 @@
-export const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
+import type { PageKind } from "../api/bindings/PageKind";
 
-export const PAGES = [...TABS, "Settings"] as const;
+export const TABS = ["Home", "Journal", "Entities", "Map", "Sessions"] as const;
+
+export const TOOLS = ["Import", "Recovery", "Settings"] as const;
+export const PAGES = [...TABS, "Search", ...TOOLS] as const;
 
 export type Side = "left" | "right";
 export type Panes = Record<Side, string | null>;
 export const ALONE: Panes = { left: null, right: null };
 
+export type Search = { words: string; kind: PageKind | null };
+export const NO_WORDS: Search = { words: "", kind: null };
+
 export type Place = {
   page: (typeof PAGES)[number];
   entryId: string | null;
   entityId: string | null;
+  mapId: string | null;
   creating: boolean;
   focus: Panes | null;
+  search: Search;
 };
 type Trail = { now: Place; past: Place[] };
 
 const MAX_PAST = 50;
 
 export const START: Trail = {
-  now: { page: "Home", entryId: null, entityId: null, creating: false, focus: null },
+  now: { page: "Home", entryId: null, entityId: null, mapId: null, creating: false, focus: null, search: NO_WORDS },
   past: [],
 };
 
 export const open = (p: Place) => (p.page === "Journal" ? p.entryId : p.page === "Entities" ? p.entityId : null);
-const same = (a: Place, b: Place) => a.page === b.page && a.creating === b.creating && open(a) === open(b);
+const same = (a: Place, b: Place) =>
+  a.page === b.page && a.creating === b.creating && open(a) === open(b) && (a.page !== "Map" || a.mapId === b.mapId);
 
 function settle(p: Place): Place {
   const id = open(p);

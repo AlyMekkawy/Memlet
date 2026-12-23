@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import asleep from "../mascots/Living Book/paige-asleep.svg";
 import happy from "../mascots/Living Book/paige-happy.svg";
 import idle from "../mascots/Living Book/paige-idle.svg";
+import searching from "../mascots/Living Book/paige-searching.svg";
 import worried from "../mascots/Living Book/paige-worried.svg";
 
-const ART = { asleep, happy, idle, worried };
+const ART = { asleep, happy, idle, searching, worried };
 export const SLEEPY = 5 * 60_000;
 
-export default function Paige({ mood = "idle" }: { mood?: "idle" | "happy" | "worried" }) {
+export default function Paige({ mood = "idle" }: { mood?: "idle" | "happy" | "worried" | "searching" }) {
   const [sleeping, setSleeping] = useState(false);
 
   useEffect(() => {

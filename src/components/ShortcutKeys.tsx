@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   comboOf,
   DEFAULTS,
-  LATER,
   NEW,
   BACK,
   problemWith,
@@ -65,7 +64,6 @@ export default function ShortcutKeys({ saved, onChange }: Props) {
                 Clear
               </button>
             )}
-            {LATER.includes(page) && <span className="at-meta">Not available yet</span>}
           </li>
         ))}
       </ul>

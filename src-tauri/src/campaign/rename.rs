@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::images::inside;
 use super::reconcile::hash;
-use super::{Session, now};
+use super::{Session, now, svg};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{read_text, write_atomic, write_synced};
 use crate::store::entities::{self, EntitySummary};
 use crate::store::entries::{self, EntrySummary};
 use crate::store::index::{links, reindex_row, relabel, relink, search_rows};
+use crate::store::maps;
 
 const WRITE_AND_REPLACE: u32 = 0x4000_0000 | 0x0001_0000;
 
@@ -25,6 +27,8 @@ pub struct Rename {
     from: String,
     to: String,
     files: Vec<(String, [u8; 32])>,
+    #[serde(default)]
+    maps: Vec<(String, [u8; 32])>,
 }
 
 pub(super) fn replace_links(text: &str, from: &str, to: &str) -> Option<String> {
@@ -62,6 +66,13 @@ fn unfinished(e: AppError) -> AppError {
     }
 }
 
+fn writable(file: &Path) -> std::io::Result<()> {
+    OpenOptions::new()
+        .access_mode(WRITE_AND_REPLACE)
+        .open(file)
+        .map(|_| ())
+}
+
 fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(suffix);
@@ -71,6 +82,12 @@ fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
 impl Session {
     fn renames(&self) -> PathBuf {
         self.path.join(".atreya").join("tx")
+    }
+
+    fn overlay_target(&self, relative: &str) -> Option<PathBuf> {
+        let path = Path::new(relative);
+        let folder = inside(&self.path, path.parent()?.to_str()?)?;
+        Some(folder.join(path.file_name()?))
     }
 
     fn entity(&self, entry: &str) -> Result<EntitySummary, AppError> {
@@ -123,6 +140,7 @@ impl Session {
             from: old.key,
             to: key,
             files: Vec::new(),
+            maps: Vec::new(),
         })
     }
 
@@ -137,15 +155,21 @@ impl Session {
             key: entity.key,
             name: name.into(),
             files: Vec::new(),
+            maps: Vec::new(),
         };
         let plan = self.prepare(plan)?;
         self.run(plan)
     }
 
-    fn prepare(&mut self, mut plan: Rename) -> Result<Rename, AppError> {
+    pub(super) fn settle(&mut self) -> Result<(), AppError> {
         self.finish_renames()?;
         let outside = self.reconcile()?;
         self.changed.extend(outside);
+        Ok(())
+    }
+
+    fn prepare(&mut self, mut plan: Rename) -> Result<Rename, AppError> {
+        self.settle()?;
         let mut texts = Vec::new();
         for entry in self.linking(&plan.entity, &plan.from)? {
             let file = self.entry_file(&entry.id);
@@ -157,12 +181,33 @@ impl Session {
             let Some(new) = replace_links(&text, &plan.from, &plan.to) else {
                 continue;
             };
-            OpenOptions::new()
-                .access_mode(WRITE_AND_REPLACE)
-                .open(&file)
-                .map_err(|e| refused(e.to_string()))?;
+            writable(&file).map_err(|e| refused(e.to_string()))?;
             plan.files.push((entry.id, hash(text.as_bytes())));
             texts.push((file, new));
+        }
+        let entity = self.entity(&plan.entry)?;
+        if !entity.deleted && entity.key != plan.key {
+            for (name, path) in maps::overlays(&self.db)? {
+                let refused = |detail: String| blocked(&name, detail);
+                let Some(file) = self.overlay_target(&path) else {
+                    continue;
+                };
+                if inside(&self.path, &path).is_none() {
+                    continue;
+                }
+                let text = match read_text(&file) {
+                    Err(e) if e.code == ErrorCode::Encoding => continue,
+                    text => text.map_err(|e| refused(e.message))?,
+                };
+                let Some(new) = svg::replace_links(&text, &plan.from, &plan.to)
+                    .map_err(|e| refused(e.message))?
+                else {
+                    continue;
+                };
+                writable(&file).map_err(|e| refused(e.to_string()))?;
+                plan.maps.push((path, hash(text.as_bytes())));
+                texts.push((file, new));
+            }
         }
         if texts.is_empty() {
             return Ok(plan);
@@ -220,6 +265,7 @@ impl Session {
         let applied = self.apply(&plan);
         let finished = self.finish_renames();
         applied?;
+        self.images_changed |= !plan.maps.is_empty();
         if finished.is_ok() {
             for (id, _) in &plan.files {
                 if let Ok((stamp, _)) = self.read_entry(id) {
@@ -275,17 +321,22 @@ impl Session {
         )?;
         let id = path.file_stem().unwrap_or_default().to_string_lossy();
         let mut problem = None;
-        for (entry, before) in &plan.files {
-            if entry.contains(['/', '\\', ':']) {
-                continue;
-            }
-            let file = self.entry_file(entry);
+        let entries = plan
+            .files
+            .iter()
+            .filter(|(entry, _)| !entry.contains(['/', '\\', ':']))
+            .map(|(entry, before)| (self.entry_file(entry), before, false));
+        let maps = plan
+            .maps
+            .iter()
+            .filter_map(|(path, before)| Some((self.overlay_target(path)?, before, true)));
+        for (file, before, map) in entries.chain(maps) {
             let temp = with_suffix(&file, &format!(".tmp-{id}"));
             if !temp.exists() {
                 continue;
             }
             let swapped = if done && file.exists() {
-                self.swap(&file, &temp, before, &plan)
+                self.swap(&file, &temp, before, &plan, map)
             } else {
                 Ok(())
             };
@@ -306,11 +357,17 @@ impl Session {
         temp: &Path,
         before: &[u8; 32],
         plan: &Rename,
+        map: bool,
     ) -> Result<(), AppError> {
         if hash(&fs::read(file)?) == *before {
             return Ok(fs::rename(temp, file)?);
         }
-        match replace_links(&read_text(file)?, &plan.from, &plan.to) {
+        let new = match read_text(file) {
+            Err(e) if map && e.code == ErrorCode::Encoding => None,
+            text if map => svg::replace_links(&text?, &plan.from, &plan.to).unwrap_or(None),
+            text => replace_links(&text?, &plan.from, &plan.to),
+        };
+        match new {
             Some(text) => write_atomic(file, &text),
             None => Ok(()),
         }
