@@ -983,3 +983,20 @@ test("ENTRY-03 a long title wraps, never holds a line break, and Enter goes on t
   expect(fireEvent.keyDown(title, { key: "Enter" })).toBe(false);
   await inText();
 });
+
+test("ENTRY-13 a row clicked the moment the list appears stays open", async () => {
+  add("Old", "note", { updatedAt: "2026-11-01T10:00:00.000Z" });
+  add("Latest", "note", { updatedAt: "2026-12-05T10:00:00.000Z" });
+  const watch = new MutationObserver(() => {
+    const row = [...document.querySelectorAll<HTMLElement>('[aria-label="Entries"] .at-row')].find((r) => r.textContent?.startsWith("Old"));
+    if (!row) return;
+    watch.disconnect();
+    row.click();
+  });
+  await openApp();
+  watch.observe(document.body, { childList: true, subtree: true });
+  await tab("Journal");
+  expect(await screen.findByDisplayValue("Old")).toBeTruthy();
+  await act(async () => new Promise((done) => setTimeout(done, 50)));
+  expect(screen.queryByDisplayValue("Latest")).toBeNull();
+});
