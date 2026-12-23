@@ -192,6 +192,6 @@ test("THEME-05 Paige is happy about a new campaign", async () => {
   m.openCampaign.mockResolvedValue(strahd);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
-  await screen.findByText("No sessions yet.");
+  await screen.findByText(/^Press Ctrl\+N/);
   expect(paige()).toBe("happy");
 });

@@ -598,7 +598,7 @@ test("ENT-08 an entity that was made a session opens as an entity from Home and 
     fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
     fireEvent.click(await screen.findByRole("button", { name: tab }));
     await screen.findByRole("button", { name: tab, current: "page" });
-    fireEvent.click(await screen.findByRole("button", { name: /Elara/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /Elara/ })).pop() as HTMLElement);
     expect(await screen.findByRole("region", { name: "Entity" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Entities", current: "page" })).toBeTruthy();
     cleanup();

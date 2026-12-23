@@ -69,3 +69,5 @@ export function arrows(e: KeyboardEvent<HTMLElement>) {
   e.preventDefault();
   stops[from + step]?.focus();
 }
+
+export const FIRST_STEP = "Press Ctrl+N and write what happened. Type [[ in it to link a person or a place.";

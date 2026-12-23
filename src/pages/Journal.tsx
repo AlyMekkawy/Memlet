@@ -7,7 +7,7 @@ import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
-import { arrows, byPlayDate, useEntries } from "../state/entries";
+import { arrows, byPlayDate, FIRST_STEP, useEntries } from "../state/entries";
 import { type Keeping, type Landing, useKeep } from "../state/places";
 
 const GROUPS: [EntryType, string][] = [
@@ -31,7 +31,7 @@ type Props = Keeping & {
 };
 
 export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onShow, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
-  const { entries, error } = useEntries();
+  const { entries, ready, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState(kept.query ?? "");
   const [type, setType] = useState(kept.type ?? "");
@@ -160,10 +160,13 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
             onOpenEntry={onOpenEntry}
           />
         ) : (
-          <>
-            <Paige mood={error ? "worried" : "idle"} />
-            <p className="at-meta app-status">Pick an entry on the left, or start a new one.</p>
-          </>
+          ready &&
+          !last && (
+            <>
+              <Paige mood={error ? "worried" : "idle"} />
+              {!error && <p className="at-meta app-status">{FIRST_STEP}</p>}
+            </>
+          )
         )}
       </section>
     </>

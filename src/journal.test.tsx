@@ -655,10 +655,13 @@ test("HOME-01 HOME-02 Home lists six sessions by play date and offers New Note",
   addSessions();
   for (let n = 0; n < 4; n++) add(`Old ${n}`, "session", { sessionDate: `2026-01-0${n + 1}` });
   await openApp();
-  const shown = () => screen.queryAllByRole("listitem").map((row) => row.querySelector(".at-title")?.textContent);
+  const shown = () =>
+    within(screen.getByRole("list", { name: "Recent Sessions" }))
+      .queryAllByRole("listitem")
+      .map((row) => row.querySelector(".at-title")?.textContent);
   await waitFor(() => expect(shown()).toEqual(["Three", "Two", "One", "Old 3", "Old 2", "Old 1"]));
   expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Two/ }));
+  fireEvent.click(screen.getAllByRole("button", { name: /Two/ })[0]);
   await editors();
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Two");
 });
@@ -783,7 +786,7 @@ test("ENTRY-01 a row opened with the keyboard puts the cursor in the text, a cli
 test("ENTRY-01 an entry opened with the mouse from Home keeps the keyboard on its page, not nowhere", async () => {
   add("One", "session", {}, "first");
   await openApp();
-  fireEvent.click(await screen.findByRole("button", { name: /^One/ }), { detail: 1 });
+  fireEvent.click((await screen.findAllByRole("button", { name: /^One/ }))[1], { detail: 1 });
   await editors();
   expect(document.activeElement).toBe(screen.getByRole("region", { name: "Entry" }));
 });
@@ -929,4 +932,31 @@ test("ENTRY-13 every date in a list looks the same", async () => {
   await openApp("Journal");
   const sub = async (name: RegExp) => (await leaf("Entries").findByRole("button", { name })).querySelector(".at-sub")?.textContent;
   expect(`Edited ${await sub(/^S /)}`).toBe(await sub(/^N /));
+});
+
+test("HOME-01 Continue opens what you edited last with the cursor in it, and the folder comes last", async () => {
+  add("S", "session", { sessionDate: "2026-12-01" });
+  add("Idea", "theory", { updatedAt: "2026-12-10T10:00:00.000Z" });
+  add("Gone", "note", { updatedAt: "2026-12-11T10:00:00.000Z", deleted: true });
+  await openApp();
+  const row = await within(await screen.findByRole("list", { name: "Continue" })).findByRole("button", { name: /^Idea/ });
+  const later = (el: HTMLElement) => row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(later(screen.getByText("C:/G"))).toBeTruthy();
+  expect(later(screen.getByRole("button", { name: "Close Campaign" }))).toBeTruthy();
+  fireEvent.click(row, { detail: 1 });
+  await screen.findByDisplayValue("Idea");
+  await inText();
+});
+
+test("HOME-01 ENTRY-13 an empty campaign says how to start and how to link", async () => {
+  await openApp();
+  const help = /Press Ctrl\+N .*Type \[\[ .*person or a place/;
+  expect(await screen.findByText(help)).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "Continue" })).toBeNull();
+  await tab("Journal");
+  expect(await screen.findByText(help)).toBeTruthy();
+  cleanup();
+  add("Note", "note");
+  await openApp();
+  expect(await screen.findByText("No sessions yet. New Session starts one.")).toBeTruthy();
 });
