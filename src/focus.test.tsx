@@ -7,7 +7,12 @@ import type { EntryFull } from "./api/bindings/EntryFull";
 import type { ReconcileFinished } from "./api/bindings/ReconcileFinished";
 import * as entitiesApi from "./api/entities";
 import * as api from "./api/entries";
+import { localDay } from "./state/dates";
 
+vi.mock("./state/dates", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./state/dates")>();
+  return { ...real, localDay: vi.fn(real.localDay) };
+});
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
   recentCampaigns: vi.fn(async () => [{ path: "C:/G", name: "Strahd", missing: false }]),
@@ -36,6 +41,7 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: vi.fn(),
   onReconcileFinished: vi.fn(),
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
   createEntry: vi.fn(),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
@@ -181,6 +187,22 @@ test("FOCUS-03 the list can be searched, and picking an entry replaces the main 
   expect(screen.getByRole("button", { name: "Leave Focus Mode" })).toBeTruthy();
   escape();
   await screen.findByRole("navigation", { name: "Pages" });
+});
+
+test("FOCUS-03 a saved entry draws no other row in the list again", async () => {
+  page("n2", "Ledger", "note");
+  m.listEntries.mockImplementation(async () => structuredClone([...pages.values()].map((p) => p.entry)));
+  await focusOn(/Old Map/);
+  click("Entries");
+  const list = within(screen.getByRole("region", { name: "Entries" }));
+  expect(await list.findAllByRole("listitem")).toHaveLength(4);
+  vi.mocked(localDay).mockClear();
+  const now = pages.get("n2") as EntryFull;
+  pages.set("n2", { ...now, entry: { ...now.entry, title: "Burned Ledger" }, revision: 2 });
+  act(() => changed.forEach((run) => run({ id: "n2", revision: 2 })));
+  expect(await list.findByRole("button", { name: "Open Burned Ledger on the left" })).toBeTruthy();
+  await act(async () => undefined);
+  expect(localDay).toHaveBeenCalledTimes(1);
 });
 
 test("FOCUS-02 Escape closes the link suggestions before anything else", async () => {

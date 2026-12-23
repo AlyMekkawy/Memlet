@@ -12,8 +12,12 @@ import * as campaignApi from "./api/campaign";
 import * as api from "./api/entries";
 import EntryPage from "./components/EntryPage";
 import { flushAll, saveThenClose } from "./state/autosave";
-import { today } from "./state/dates";
+import { localDay, today } from "./state/dates";
 
+vi.mock("./state/dates", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./state/dates")>();
+  return { ...real, localDay: vi.fn(real.localDay) };
+});
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
   recentCampaigns: vi.fn(async () => [{ path: "C:/G", name: "Strahd", missing: false }]),
@@ -46,6 +50,7 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: vi.fn(),
   onReconcileFinished: () => () => undefined,
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
   closeRefused: vi.fn(async () => null),
@@ -618,6 +623,62 @@ test("ENTRY-13 many outside changes reload the list twice at most", async () => 
   await waitFor(() => expect(titles("Entries")).toHaveLength(2));
   await act(async () => undefined);
   expect(m.listEntries.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+test("ENTRY-13 a saved entry and a filter draw no other row again", async () => {
+  for (const id of ["A", "B", "C"]) add(id, "note");
+  m.listEntries.mockImplementation(async () => structuredClone([...store.values()].map((f) => f.entry)));
+  await openEntry("A");
+  vi.mocked(localDay).mockClear();
+  act(() => void change("B", (full) => ({ ...full, entry: { ...full.entry, title: "Better" } })));
+  await waitFor(() => expect(titles("Entries")).toEqual(["A", "Better", "C"]));
+  await act(async () => undefined);
+  expect(localDay).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "b" } });
+  expect(titles("Entries")).toEqual(["Better"]);
+  expect(localDay).toHaveBeenCalledTimes(1);
+});
+
+test("SYS-05 nothing keeps running once you stop, on any page", async () => {
+  add("Harbor", "note", {}, "The bell rang.");
+  add("Ledger", "session", { sessionDate: "2026-12-01" });
+  const settle = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const press = async (name: string | RegExp) => {
+    fireEvent.click(screen.getAllByRole("button", { name })[0]);
+    await settle(1000);
+  };
+  const quiet = async (where: string) => {
+    for (const ms of [1000, 1000, 10 * 60_000, 1000, 1000]) await settle(ms);
+    expect(vi.getTimerCount(), where).toBe(0);
+  };
+  await import("./editor/Editor");
+  vi.useFakeTimers();
+  try {
+    render(<App />);
+    await settle(1000);
+    await quiet("Welcome");
+    await press(/Strahd/);
+    for (const page of ["Home", "Entities", "Sessions", "Settings", "Search", "Journal"]) {
+      await press(page);
+      await quiet(page);
+    }
+    await press(/^Harbor/);
+    m.saveEntry.mockClear();
+    const view = EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement) as EditorView;
+    typeText(view, "It rang twice.");
+    await settle(1000);
+    expect(m.saveEntry).toHaveBeenCalledTimes(1);
+    await quiet("after typing");
+    await press("Focus Mode");
+    await press("Entries");
+    await quiet("focus mode");
+    await press("Leave Focus Mode");
+    await press("Back");
+    await quiet("after Back");
+    expect(m.saveEntry).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("ENTRY-15 the list filters by title and type", async () => {

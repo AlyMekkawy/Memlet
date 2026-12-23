@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
@@ -13,6 +13,7 @@ import {
   listEntries,
   onReconcileFinished,
   onShowEntry,
+  onShowPage,
   saveEntry,
 } from "./api/entries";
 import { Saving } from "./components/Status";
@@ -48,7 +49,7 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS, useZoom } from "./state/settings";
+import { DEFAULT_SETTINGS, onto, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
@@ -66,6 +67,7 @@ export default function App() {
   const [listed, setListed] = useState<Listed[]>([]);
   const main = useRef<HTMLElement>(null);
   const making = useRef(false);
+  const unread = useRef(false);
   const blank = useRef<string | null>(null);
   const keep = useRef<Kept>({});
   const panes = useRef<Panes>(ALONE);
@@ -76,8 +78,15 @@ export default function App() {
 
   useZoom(ready ? settings : null, change);
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
-  useEffect(() => onSettingsChanged((next) => setSettings((now) => now && next)), []);
+  useEffect(() => onSettingsChanged(learn), []);
   useEffect(() => onShowEntry((entry) => openSummary(entry)), []);
+  const showPage = useEffectEvent((name: string) => {
+    if (!ready) return;
+    const page = PAGES.find((known) => known === name);
+    if (page) openPage(page);
+    else if (name === NEW) void startNew();
+  });
+  useEffect(() => onShowPage((name) => showPage(name)), []);
   useEffect(
     () =>
       onCloseFailed((failed, reason) => {
@@ -112,11 +121,15 @@ export default function App() {
 
   async function opened(info: CampaignInfo) {
     void import("./editor/Editor");
+    const upgraded = info.upgraded
+      ? `This campaign was upgraded from an older version. The old database is kept in its folder as ${info.upgraded}.`
+      : "";
     let problem = "";
     const read = await getSettings().catch((e) => {
       problem = messageOf(e);
       return DEFAULT_SETTINGS;
     });
+    unread.current = problem !== "";
     setSettings(read);
     setTrail(START);
     setLanding({ write: false });
@@ -124,7 +137,7 @@ export default function App() {
     blank.current = null;
     panes.current = ALONE;
     setListed([]);
-    setNotice(problem);
+    setNotice([upgraded, problem].filter(Boolean).join(" "));
     setCampaign(info);
   }
 
@@ -163,12 +176,24 @@ export default function App() {
   const go = (next: Partial<Place>, write = false, words?: string) =>
     move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words });
 
-  function change(patch: SettingsPatch) {
+  function learn(next: Settings) {
+    unread.current = false;
+    setSettings((now) => now && next);
+  }
+
+  async function change(patch: SettingsPatch) {
     setSettings((now) => now && { ...now, ...patch });
-    updateSettings(patch).catch((e) => {
+    try {
+      if (unread.current) {
+        const read = await getSettings();
+        patch = onto(read, patch);
+        learn({ ...read, ...patch });
+      }
+      await updateSettings(patch);
+    } catch (e) {
       setNotice(messageOf(e));
-      getSettings().then(setSettings, () => undefined);
-    });
+      getSettings().then(learn, () => undefined);
+    }
   }
 
   const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);

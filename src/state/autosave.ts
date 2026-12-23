@@ -71,6 +71,7 @@ export class EntryBuffer {
   private held: EntryPatch = {};
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | null = null;
+  private closed = false;
 
   constructor(
     private readonly id: string,
@@ -118,17 +119,23 @@ export class EntryBuffer {
   send(): Promise<void> {
     clearTimeout(this.timer);
     if (!this.running && Object.keys(this.patch).length === 0) return Promise.resolve();
-    this.running ??= this.save().finally(() => (this.running = null));
+    this.running ??= this.save().finally(() => {
+      this.running = null;
+      this.leave();
+    });
     return this.running;
   }
 
   close() {
-    void this.flush()
-      .catch(() => undefined)
-      .finally(() => {
-        open.delete(this);
-        tell();
-      });
+    this.closed = true;
+    void this.flush().catch(() => undefined);
+    this.leave();
+  }
+
+  private leave() {
+    if (!this.closed || this.dirty) return;
+    open.delete(this);
+    tell();
   }
 
   private async save() {

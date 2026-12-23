@@ -5,6 +5,7 @@ import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
 import { createEntry, listEntries } from "./api/entries";
+import { onto } from "./state/settings";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -28,6 +29,7 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
@@ -214,4 +216,33 @@ test("SET-04 the size is used before a campaign is open, and a size that isn't i
   render(<App />);
   await screen.findByText("Default folder: C:/Games");
   expect(m.setZoom).not.toHaveBeenCalled();
+});
+
+test("NAV-03 SET-03 a change made after a failed read keeps what was saved before", async () => {
+  settings = {
+    ...settings,
+    collapsedGroups: ["note"],
+    editor: { ...settings.editor, font: "georgia" },
+    shortcuts: { Map: "Ctrl+M", Search: null },
+  };
+  render(<App />);
+  const recent = await screen.findByRole("button", { name: /Strahd/ });
+  m.getSettings.mockRejectedValueOnce({ message: "The settings file is locked." });
+  fireEvent.click(recent);
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  press("KeyG", {}, await screen.findByRole("textbox", { name: "Journal" }));
+  await waitFor(() => expect(settings.shortcuts).toEqual({ Map: "Ctrl+M", Search: null, Journal: "Ctrl+G" }));
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Map" }).value).toBe("Ctrl+M"));
+  fireEvent.click(screen.getByRole("button", { name: "Clear the Journal shortcut" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset Shortcuts" }));
+  await waitFor(() => expect(settings.shortcuts).toEqual({}));
+  expect(settings.collapsedGroups).toEqual(["note"]);
+});
+
+test("ENTRY-14 EDIT-06 folded groups and the appearance are kept after a failed read too", () => {
+  const editor = { ...settings.editor, font: "georgia" };
+  const saved = { ...settings, collapsedGroups: ["note"], editor };
+  expect(onto(saved, { collapsedGroups: ["session"] })).toEqual({ collapsedGroups: ["note", "session"] });
+  expect(onto(saved, { editor: { ...settings.editor, size: 20 } })).toEqual({ editor: { ...editor, size: 20 } });
+  expect(onto(saved, { zoom: 110 })).toEqual({ zoom: 110 });
 });

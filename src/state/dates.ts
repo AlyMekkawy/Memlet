@@ -49,11 +49,11 @@ export function monthWeeks(month: string): (string | null)[][] {
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
 }
 
-export const localDay = (timestamp: string) =>
-  new Date(timestamp).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+export function localDay(timestamp: string) {
+  const at = new Date(timestamp);
+  return Number.isNaN(at.getTime()) ? String(at) : DAY.format(utc(at.getFullYear(), at.getMonth(), at.getDate()));
+}
 
 export const playDay = (date: string) => localDay(`${date}T00:00`);

@@ -25,10 +25,10 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
 }
 
 export function messageOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "message" in error) {
+  if (typeof error === "object" && error !== null && "message" in error && !(error instanceof Error)) {
     return String(error.message);
   }
-  return String(error);
+  return "Memlet didn't expect this problem. Try again. If it keeps happening, close Memlet and open it again.";
 }
 
 export const setZoom = (percent: number) => getCurrentWebviewWindow().setZoom(percent / 100);

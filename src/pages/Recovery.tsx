@@ -205,7 +205,7 @@ export default function Recovery({ onOpen }: { onOpen: (entry: EntrySummary) => 
           <Problems
             title="Missing Map Overlays"
             total={found.overlays.length}
-            about="The file with the map's regions isn't where the campaign expects it."
+            about="The file with the map's regions isn't where the campaign expects it. If you have a copy, put it back and scan again, or add the SVG again on the Map page."
           >
             {found.overlays.map(lost)}
           </Problems>

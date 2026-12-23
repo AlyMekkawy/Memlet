@@ -28,12 +28,13 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
 
 const m = vi.mocked(api);
-const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null };
+const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null, upgraded: null };
 
 const settings = {
   recent: [],
@@ -125,6 +126,31 @@ test("CAMP-10 an open campaign says when its recents could not be saved", async 
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
   expect((await within(screen.getByRole("main")).findByRole("status")).textContent).toBe("Settings could not be saved.");
+});
+
+test("CAMP-08 DATA-02 an upgrade is told in the top bar, with the backup's name", async () => {
+  m.openCampaign.mockResolvedValue({ ...strahd, upgraded: "campaign.sqlite.bak-v2" });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "This campaign was upgraded from an older version. The old database is kept in its folder as campaign.sqlite.bak-v2.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("SYS-02 a library's own words are never shown", () => {
+  const own = "Memlet didn't expect this problem. Try again. If it keeps happening, close Memlet and open it again.";
+  expect(api.messageOf(new TypeError("x is undefined"))).toBe(own);
+  expect(api.messageOf("window not found")).toBe(own);
+  expect(api.messageOf({ code: "IO", message: "The disk is full.", detail: "os error 112" })).toBe("The disk is full.");
+});
+
+test("CAMP-10 the welcome screen says when the settings were damaged", async () => {
+  m.recentCampaigns.mockRejectedValue({ code: "IO", message: "Memlet's settings were damaged.", detail: null });
+  render(<App />);
+  expect((await screen.findByRole("status")).textContent).toBe("Memlet's settings were damaged.");
+  expect(screen.getByRole("button", { name: "Open Campaign…" })).toBeTruthy();
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {

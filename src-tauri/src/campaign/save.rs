@@ -10,7 +10,7 @@ use super::reconcile::{Stamp, hash};
 use super::rename::replace_links;
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
-use crate::files::{read_text, write_atomic};
+use crate::files::{failed, read_text, write_atomic};
 use crate::store::entities::{self, EntitySummary, EntityType};
 use crate::store::entries::{self, EntrySummary, EntryType, Reflection};
 use crate::store::index::{reindex, relabel, relink};
@@ -104,7 +104,7 @@ impl Session {
                 ErrorCode::NotFound,
                 "This entry's text file is missing from the campaign's entries folder. Put it back, then try again.",
             ),
-            _ => e.into(),
+            _ => failed(&file)(e),
         })?;
         let text = read_text(&file)?;
         stamp.hash = Some(hash(text.as_bytes()));
@@ -409,7 +409,7 @@ impl Session {
         let on_disk = match fs::read(&file) {
             Ok(bytes) => Some(hash(&bytes)),
             Err(e) if e.kind() == ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(failed(&file)(e)),
         };
         let known = self.files.stamps.get(id).and_then(|stamp| stamp.hash);
         let wanted = Some(hash(text.as_bytes()));
@@ -422,7 +422,7 @@ impl Session {
             && (on_disk != known || base_revision < self.files.text_revision(id))
         {
             let name = format!("{id}.conflict-{}.md", now.replace(':', "-"));
-            fs::copy(&file, file.with_file_name(&name))?;
+            fs::copy(&file, file.with_file_name(&name)).map_err(failed(&file))?;
             conflict_copy = Some(name);
         }
         if on_disk != wanted {

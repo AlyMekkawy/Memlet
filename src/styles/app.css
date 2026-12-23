@@ -21,6 +21,7 @@ html,body,#root{height:100%}
 .app-list{list-style:none;margin:0;padding:0}
 .app-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);padding:0;overflow:hidden}
 .app-leaf{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+.at-leaf-left{contain:size layout}
 .app-leaf:first-child{padding:var(--space-6) var(--space-8) var(--space-6) var(--space-7)}
 .app-leaf:last-child{padding:var(--space-6) var(--space-7) var(--space-6) var(--space-8)}
 .app-list-title{font-size:30px}
@@ -30,6 +31,8 @@ html,body,#root{height:100%}
 .app-search+.app-new{margin-left:0}
 .app-saving{flex:1;min-width:0;max-height:30px;margin:-1px 0;overflow:hidden;font:400 13px/15px var(--font-ui);color:var(--muted)}
 .app-unsaved{font-weight:700;color:var(--oxblood)}
+.app-saving:empty{flex:none}
+@media (min-width:1000px){.at-cover>.app-status{flex:2;min-width:0;line-height:15px}}
 .at-cover .app-saving{color:var(--cover-muted)}
 .at-cover .app-unsaved{color:var(--cover-ink)}
 @media (max-width:1000px){.app-unsaved{order:1;flex-basis:100%;max-height:none}}
@@ -48,7 +51,7 @@ html,body,#root{height:100%}
 .app-focus-main~.app-focus-pane{border-right:0;border-left:1px solid var(--rule)}
 .app-focus-pane .at-titlefield{font-size:21px}
 .app-focus-head{display:flex;align-items:center;justify-content:space-between;padding:var(--space-1) 0;border-bottom:1px solid var(--rule);cursor:grab}
-.app-focus-list li{position:relative}
+.app-focus-list li{position:relative;content-visibility:auto;contain-intrinsic-size:auto 45px;overflow-clip-margin:4px}
 .app-focus-sides{position:absolute;right:var(--space-3);bottom:var(--space-1);display:flex;gap:var(--space-3)}
 .app-focus-list .at-sub{padding-right:84px}
 .app-drop{position:absolute;inset:0 50% 0 0;display:flex;align-items:center;justify-content:center;border:2px dashed var(--rule);background:var(--parchment);color:var(--muted);font:italic 400 16px var(--font-body);opacity:.9}

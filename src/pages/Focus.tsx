@@ -1,14 +1,52 @@
-import { type DragEvent, useLayoutEffect, useRef, useState } from "react";
+import { type DragEvent, memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import EntryPage from "../components/EntryPage";
-import EntryRow from "../components/EntryRow";
+import EntryRow, { sameRow } from "../components/EntryRow";
 import { Saving } from "../components/Status";
 import { useEntities } from "../state/entities";
 import { arrows, useEntries } from "../state/entries";
 import type { Landing, Panes, Side } from "../state/places";
 
 const SIDES: Side[] = ["left", "right"];
+
+type RowProps = {
+  entry: EntrySummary;
+  current: boolean;
+  reflections: boolean;
+  onOpen: (entry: EntrySummary) => void;
+  onDrag: (e: DragEvent, id: string) => void;
+  onPut: (id: string, side: Side) => void;
+};
+
+const Row = memo(function Row({ entry, current, reflections, onOpen, onDrag, onPut }: RowProps) {
+  return (
+    <EntryRow
+      entry={entry}
+      current={current}
+      typed
+      reflections={reflections}
+      onOpen={onOpen}
+      onDragStart={(e) => onDrag(e, entry.id)}
+    >
+      {!current && (
+        <span className="app-focus-sides">
+          {SIDES.map((side) => (
+            <button
+              key={side}
+              type="button"
+              className="at-textlink"
+              aria-label={`Open ${entry.title} on the ${side}`}
+              onClick={() => onPut(entry.id, side)}
+            >
+              {side === "left" ? "Left" : "Right"}
+            </button>
+          ))}
+        </span>
+      )}
+    </EntryRow>
+  );
+}, sameRow);
 
 type Props = {
   id: string;
@@ -52,18 +90,19 @@ export default function Focus({ id, panes, onPut, settings, landing, fresh, onOp
   const wanted = query.trim().toLowerCase();
   const shown = entries.filter((e) => !e.deleted && e.title.toLowerCase().includes(wanted));
 
-  function pick(target: string, open: () => void) {
+  const pick = useCallback((target: string, open: () => void) => {
     const shown = [...(root.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
     const there = shown.find((pane) => pane.dataset.entry === target);
     if (there) textOf(there)?.focus();
     else open();
-  }
+  }, []);
+  const openRow = useCallback((e: EntrySummary) => pick(e.id, () => onOpenEntry(e, true)), [pick, onOpenEntry]);
 
-  function drag(e: DragEvent, target: string) {
+  const drag = useCallback((e: DragEvent, target: string) => {
     e.dataTransfer.setData("application/x-memlet-entry", target);
     e.dataTransfer.effectAllowed = "move";
     setTimeout(() => setDragging(target));
-  }
+  }, []);
 
   function drop(side: Side | null) {
     if (dragging && side) onPut(dragging, side);
@@ -114,31 +153,15 @@ export default function Focus({ id, panes, onPut, settings, landing, fresh, onOp
             )}
             <ul className="app-list">
               {shown.map((e) => (
-                <EntryRow
+                <Row
                   key={e.id}
                   entry={e}
                   current={e.id === id}
-                  typed
                   reflections={settings.reflections}
-                  onOpen={() => pick(e.id, () => onOpenEntry(e, true))}
-                  onDragStart={(event) => drag(event, e.id)}
-                >
-                  {e.id !== id && (
-                    <span className="app-focus-sides">
-                      {SIDES.map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          className="at-textlink"
-                          aria-label={`Open ${e.title} on the ${side}`}
-                          onClick={() => onPut(e.id, side)}
-                        >
-                          {side === "left" ? "Left" : "Right"}
-                        </button>
-                      ))}
-                    </span>
-                  )}
-                </EntryRow>
+                  onOpen={openRow}
+                  onDrag={drag}
+                  onPut={onPut}
+                />
               ))}
             </ul>
             {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}

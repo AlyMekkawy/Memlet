@@ -4,8 +4,16 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use common::Campaign;
+use memlet_lib::campaign::save::EntryPatch;
 use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
+use memlet_lib::commands::windows::browser_args;
 use memlet_lib::error::ErrorCode;
+use memlet_lib::store::entries::EntryType;
+use tauri::utils::config::{Config, NSISInstallerMode, WebviewInstallMode};
+
+fn config() -> Config {
+    serde_json::from_str(include_str!("../tauri.conf.json")).unwrap()
+}
 
 fn state(campaign: &Campaign) -> AppState {
     AppState::new(campaign.parent().join("app-data").join("settings.json"))
@@ -27,6 +35,75 @@ fn camp_15_reopening_after_a_ui_reload_works_but_another_instance_is_refused() {
             .code,
         ErrorCode::AlreadyOpen
     );
+}
+
+#[test]
+fn camp_08_an_upgrade_is_told_once() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    rusqlite::Connection::open(campaign.path().join("campaign.sqlite"))
+        .unwrap()
+        .pragma_update(None, "user_version", 2)
+        .unwrap();
+
+    let info = app.open_campaign(&campaign.path()).unwrap();
+    assert_eq!(info.upgraded.as_deref(), Some("campaign.sqlite.bak-v2"));
+    let info = app.open_campaign(&campaign.path()).unwrap();
+    assert_eq!(info.upgraded, None);
+}
+
+#[test]
+fn pop_01_a_window_left_open_through_a_ui_reload_still_notices_newer_text() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    app.open_campaign(&campaign.path()).unwrap();
+    let save = |id: &str, text: &str, base: u64| {
+        let patch = EntryPatch {
+            text: Some(text.into()),
+            ..Default::default()
+        };
+        app.with_session(|s| s.save_entry(id, patch, base)).unwrap()
+    };
+    let made = app
+        .with_session(|s| s.create_entry(EntryType::Note, "Two windows"))
+        .unwrap();
+    let id = made.entry.id;
+    let first = save(&id, "one", made.revision).revision;
+    let seen = save(&id, "two", first).revision;
+
+    app.open_campaign(&campaign.path()).unwrap();
+
+    let reloaded = app.with_session(|s| s.get_entry(&id)).unwrap();
+    assert_eq!((reloaded.revision, reloaded.text.as_str()), (seen, "two"));
+    let newer = save(&id, "from the main window", seen);
+    assert!(newer.revision > seen && newer.conflict_copy.is_none());
+    let copy = save(&id, "from the other window", seen).conflict_copy;
+    let kept = campaign.path().join("entries").join(copy.unwrap());
+    assert_eq!(
+        std::fs::read_to_string(kept).unwrap(),
+        "from the main window"
+    );
+}
+
+#[test]
+fn camp_15_only_the_open_campaign_keeps_its_windows() {
+    let (campaign, other) = (Campaign::copy(), Campaign::copy());
+    let app = state(&campaign);
+    assert!(!app.is_open(&campaign.path()));
+    app.open_campaign(&campaign.path()).unwrap();
+    assert!(app.is_open(&campaign.path().join(".")));
+    assert!(!app.is_open(&other.path()));
+    assert!(!app.is_open(&campaign.parent().join("nowhere")));
+}
+
+#[test]
+fn camp_09_reopening_after_a_ui_reload_recreates_missing_subfolders() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    app.open_campaign(&campaign.path()).unwrap();
+    std::fs::remove_dir_all(campaign.path().join("map")).unwrap();
+    app.open_campaign(&campaign.path()).unwrap();
+    assert!(campaign.path().join("map").is_dir());
 }
 
 #[test]
@@ -181,9 +258,49 @@ fn pop_03_a_frozen_window_being_closed_no_longer_holds_up_the_rest() {
 
 #[test]
 fn entry_09_the_main_window_ignores_browser_keys_like_f5() {
-    let config: serde_json::Value =
-        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-    assert_eq!(config["app"]["windows"][0]["browserAcceleratorKeys"], false);
+    assert!(!config().app.windows[0].browser_accelerator_keys);
+}
+
+#[test]
+fn sys_01_pop_01_every_window_keeps_the_browser_offline_with_the_same_flags() {
+    let config = config();
+    let flags = browser_args(&config);
+    for flag in [
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--no-proxy-server",
+    ] {
+        assert!(flags.split(' ').any(|given| given == flag), "{flag}");
+    }
+    for window in &config.app.windows {
+        assert_eq!(window.additional_browser_args.as_deref(), Some(flags));
+    }
+}
+
+#[test]
+fn sys_01_pages_may_only_load_from_the_app_itself() {
+    let policy = config().app.security.csp.unwrap().to_string();
+    assert!(policy.starts_with("default-src 'self';"));
+    for source in policy.split([' ', ';']).filter(|s| s.contains([':', '*'])) {
+        assert!(["data:", "http://atreya-asset.localhost"].contains(&source));
+    }
+}
+
+#[test]
+fn sys_04_sys_06_the_installer_is_named_memlet_and_needs_no_administrator() {
+    let config = config();
+    assert_eq!(config.product_name.as_deref(), Some("Memlet"));
+    assert_eq!(config.main_binary_name.as_deref(), Some("Memlet"));
+    assert_eq!(config.bundle.publisher.as_deref(), Some("Memlet"));
+    assert_eq!(config.app.windows[0].title, "Memlet");
+    let windows = config.bundle.windows;
+    let mode = windows.nsis.unwrap_or_default().install_mode;
+    assert_eq!(mode, NSISInstallerMode::CurrentUser);
+    assert_eq!(
+        windows.webview_install_mode,
+        WebviewInstallMode::DownloadBootstrapper { silent: true }
+    );
 }
 
 #[test]

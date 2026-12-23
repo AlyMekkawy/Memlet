@@ -1,8 +1,8 @@
 use std::time::Instant;
 
 use tauri::{
-    AppHandle, CloseRequestApi, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State,
-    WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
+    AppHandle, CloseRequestApi, Config, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize,
+    State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
 };
 
 use super::campaign::{Answer, AppState};
@@ -32,6 +32,13 @@ fn bring_forward(window: &WebviewWindow) {
     let _ = window.set_focus();
 }
 
+pub fn browser_args(config: &Config) -> &str {
+    let mut windows = config.app.windows.iter();
+    let main = windows.find(|window| window.label == MAIN);
+    main.and_then(|window| window.additional_browser_args.as_deref())
+        .unwrap_or_default()
+}
+
 #[tauri::command(async)]
 pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
     let title = state.changing(&app, |s| s.get_entry(&id))?.entry.title;
@@ -47,9 +54,15 @@ pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result
             .always_on_top(true)
             .disable_drag_drop_handler()
             .browser_accelerator_keys(false)
+            .additional_browser_args(browser_args(app.config()))
             .build()
             .map(|_| ())
-            .map_err(|e| failed("The entry could not be opened in its own window.", e))
+            .map_err(|e| {
+                failed(
+                    "The entry couldn't be opened in its own window. Try again, or restart Memlet.",
+                    e,
+                )
+            })
     })
 }
 
@@ -76,7 +89,7 @@ pub fn popouts_close(app: AppHandle, state: State<AppState>) -> Result<(), AppEr
             Answer::Refused => {
                 "An entry in its own window couldn't be saved, so nothing else was closed. The reason is in that window."
             }
-            _ => "An entry's own window isn't answering. Close again to close it without saving.",
+            _ => "An entry's own window isn't answering. Try again to close it without saving.",
         };
         AppError::new(ErrorCode::Io, message)
     })
@@ -90,6 +103,14 @@ pub fn entry_show(app: AppHandle, state: State<AppState>, id: String) -> Result<
         bring_forward(&window);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn page_show(app: AppHandle, page: String) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.emit_to(MAIN, "show-page", page);
+        bring_forward(&window);
+    }
 }
 
 #[tauri::command]
@@ -115,7 +136,7 @@ pub fn close_ack(app: AppHandle, window: Window) -> Result<(), AppError> {
     }
     window
         .destroy()
-        .map_err(|e| failed("The window could not be closed.", e))
+        .map_err(|e| failed("The window couldn't be closed. Try closing it again.", e))
 }
 
 pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {

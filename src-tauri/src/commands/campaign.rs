@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Window};
 use ts_rs::TS;
 
+use super::windows::popouts_close;
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::settings::{EditorAppearance, NormalPlace, RecentCampaign, Settings, Shortcuts};
@@ -135,9 +136,12 @@ impl AppState {
         run: impl FnOnce(&mut Session) -> Result<T, AppError>,
     ) -> Result<T, AppError> {
         let mut guard = self.session();
-        let session = guard
-            .as_mut()
-            .ok_or_else(|| AppError::new(ErrorCode::Validation, "No campaign is open."))?;
+        let session = guard.as_mut().ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Validation,
+                "No campaign is open. Open one first.",
+            )
+        })?;
         run(session)
     }
 
@@ -161,18 +165,20 @@ impl AppState {
         !matches!(self.session.try_lock(), Ok(open) if open.is_none())
     }
 
-    pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
+    pub fn is_open(&self, path: &Path) -> bool {
         let target = std::fs::canonicalize(path).ok();
-        let mut held = self.session();
-        if target.is_some()
-            && held
-                .as_ref()
-                .and_then(|s| std::fs::canonicalize(&s.path).ok())
-                == target
+        let held = self.session();
+        let open = held.as_ref().map(|s| std::fs::canonicalize(&s.path).ok());
+        target.is_some() && open == Some(target)
+    }
+
+    pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
+        if self.is_open(path)
+            && let Some(session) = self.session().as_mut()
         {
-            *held = None;
+            session.reopen()?;
+            return self.describe(session);
         }
-        drop(held);
         let session = campaign::open(path)?;
         self.start(session)
     }
@@ -203,7 +209,13 @@ impl AppState {
         Some((changed, finished))
     }
 
-    fn start(&self, session: Session) -> Result<CampaignInfo, AppError> {
+    fn start(&self, mut session: Session) -> Result<CampaignInfo, AppError> {
+        let info = self.describe(&mut session)?;
+        *self.session() = Some(session);
+        Ok(info)
+    }
+
+    fn describe(&self, session: &mut Session) -> Result<CampaignInfo, AppError> {
         let name: String = session
             .db
             .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
@@ -213,13 +225,12 @@ impl AppState {
                 settings.save(&self.settings_file)
             })
             .err();
-        let info = CampaignInfo {
+        Ok(CampaignInfo {
             path: session.path.clone(),
             name,
             recents_error,
-        };
-        *self.session() = Some(session);
-        Ok(info)
+            upgraded: session.upgraded.take(),
+        })
     }
 }
 
@@ -230,6 +241,7 @@ pub struct CampaignInfo {
     pub path: PathBuf,
     pub name: String,
     pub recents_error: Option<AppError>,
+    pub upgraded: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
@@ -267,16 +279,25 @@ pub fn campaign_check(path: PathBuf) -> Result<(), AppError> {
 }
 
 #[tauri::command(async)]
-pub fn campaign_open(state: State<AppState>, path: PathBuf) -> Result<CampaignInfo, AppError> {
+pub fn campaign_open(
+    app: AppHandle,
+    state: State<AppState>,
+    path: PathBuf,
+) -> Result<CampaignInfo, AppError> {
+    if !state.is_open(&path) {
+        popouts_close(app, state.clone())?;
+    }
     state.open_campaign(&path)
 }
 
 #[tauri::command(async)]
 pub fn campaign_create(
+    app: AppHandle,
     state: State<AppState>,
     parent: PathBuf,
     name: String,
 ) -> Result<CampaignInfo, AppError> {
+    popouts_close(app, state.clone())?;
     state.create_campaign(&parent, &name)
 }
 
@@ -287,7 +308,7 @@ pub fn campaign_close(state: State<AppState>) {
 
 #[tauri::command]
 pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, AppError> {
-    Ok(Settings::load(&state.settings_file)?.recent_campaigns())
+    Settings::recents(&state.settings_file)
 }
 
 #[tauri::command(async)]
@@ -295,7 +316,7 @@ pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
     let path = state.with_session(|s| Ok(s.path.clone()))?;
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
         detail: Some(e.to_string()),
-        ..AppError::new(ErrorCode::Io, "The campaign folder could not be shown.")
+        ..AppError::new(ErrorCode::Io, "The campaign folder couldn't be shown. Check that its drive is connected, then try again.")
     })
 }
 

@@ -41,6 +41,7 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: vi.fn(),
   onReconcileFinished: vi.fn(),
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));

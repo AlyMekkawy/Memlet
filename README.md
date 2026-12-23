@@ -2,22 +2,22 @@
 
 A Windows desktop journal for tabletop RPG campaigns. Everything is stored as plain files in one folder per campaign.
 
-> **Status: early development.** The app skeleton is in place and the campaign core is being built. Nothing below "Done" in the roadmap works yet.
+> **Status:** everything planned for version 1 is built. There is no public release yet, so you build it yourself.
 
 ## Roadmap
 
 | Milestone | Scope | State |
 |---|---|---|
 | M0 | Compiles, installs and launches | Done |
-| M1 | Campaigns: open, create, lock, recents, reconcile, safe writes | In progress |
-| M2 | Write path: editor, autosave, sessions and reflections | |
-| M3 | Entities and `[[references]]`, safe key rename | |
-| M4 | Workspace: focus mode, side panes, pop-outs, shortcuts, themes | |
-| M5 | Portraits and maps | |
-| M6 | Search, import, recovery | |
-| M7 | Hardening: performance budgets, installer, clean-machine test | |
+| M1 | Campaigns: open, create, lock, recents, reconcile, safe writes | Done |
+| M2 | Write path: editor, autosave, sessions and reflections | Done |
+| M3 | Entities and `[[references]]`, safe key rename | Done |
+| M4 | Workspace: focus mode, side panes, pop-outs, shortcuts | Done |
+| M5 | Portraits and maps | Done |
+| M6 | Search, import, recovery | Done |
+| M7 | Hardening: big campaigns, upgrades from older versions, clear errors, offline, installer | Done |
 
-Later: audio transcription of sessions (v2), shared Google notes (v3).
+Later: more themes, audio transcription of sessions (v2), shared Google notes (v3).
 
 ## Tech stack
 

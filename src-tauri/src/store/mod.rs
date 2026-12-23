@@ -6,6 +6,7 @@ pub mod maps;
 pub mod portraits;
 pub mod schema;
 pub mod search;
+pub mod upgrade;
 
 use std::path::Path;
 

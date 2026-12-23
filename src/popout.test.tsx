@@ -36,15 +36,20 @@ vi.mock("./api/entries", () => ({
   listEntries: vi.fn(),
   getEntry: vi.fn(),
   saveEntry: vi.fn(),
+  createEntry: vi.fn(),
   onEntryChanged: vi.fn(),
   onReconcileFinished: vi.fn(),
   closeHeard: vi.fn(async () => null),
   closeRefused: vi.fn(async () => null),
   closeWindow: vi.fn(async () => null),
   showEntry: vi.fn(async () => null),
+  showPage: vi.fn(async () => null),
   keepOnTop: vi.fn(async () => undefined),
   nameWindow: vi.fn(async () => undefined),
   onShowEntry: vi.fn(() => () => undefined),
+  onShowPage: vi.fn(() => () => undefined),
+  onCloseRequested: vi.fn(() => () => undefined),
+  poppedOut: vi.fn(() => "n1"),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
@@ -265,4 +270,96 @@ test("ENT-10 POP-03 a window says why a new name wasn't saved", async () => {
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Queen" } });
   await act(() => flushAll().catch(() => undefined));
   expect(screen.getByRole("alert").textContent).toContain("Ledger");
+});
+
+const press = (target: Element, code: string, mods: object = {}) => fireEvent.keyDown(target, { code, ctrlKey: true, ...mods });
+
+test("POP-01 NAV-02 NAV-06 a pop-out sends page shortcuts and Ctrl+N to the main window, and keeps its own text", async () => {
+  vi.mocked(campaignApi.getSettings).mockResolvedValueOnce({
+    ...((await campaignApi.getSettings()) as Settings),
+    shortcuts: { Map: "Ctrl+G", Search: null },
+  });
+  render(<PopOut id="n1" />);
+  const view = await editor("torn");
+  type(view, "New. ");
+  expect(press(view.contentDOM, "KeyG")).toBe(false);
+  expect(m.showPage).toHaveBeenLastCalledWith("Map");
+  expect(press(view.contentDOM, "KeyJ", { shiftKey: true })).toBe(false);
+  expect(m.showPage).toHaveBeenLastCalledWith("Sessions");
+  expect(press(view.contentDOM, "KeyN")).toBe(false);
+  expect(m.showPage).toHaveBeenLastCalledWith("Ctrl+N");
+  expect(m.showPage).toHaveBeenCalledTimes(3);
+  expect(press(document.body, "KeyJ", { repeat: true })).toBe(false);
+  press(document.body, "KeyM");
+  press(document.body, "KeyK");
+  fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
+  const field = document.body.appendChild(document.createElement("input"));
+  field.dataset.keys = "";
+  expect(press(field, "KeyJ")).toBe(true);
+  field.remove();
+  expect(m.showPage).toHaveBeenCalledTimes(3);
+  expect(view.state.doc.toString()).toBe("New. A torn map.");
+  fireEvent.blur(view.contentDOM);
+  await waitFor(() => expect(pages.get("n1")?.text).toBe("New. A torn map."));
+});
+
+test("POP-01 a pop-out says why the main window couldn't show a page", async () => {
+  render(<PopOut id="n1" />);
+  await editor("torn");
+  m.showPage.mockRejectedValueOnce({ message: "The window is gone." });
+  press(document.body, "KeyJ");
+  expect((await screen.findByRole("alert")).textContent).toBe("The window is gone.");
+});
+
+const sent = (name: string) => act(async () => vi.mocked(api.onShowPage).mock.calls[0][0](name));
+
+test("POP-01 NAV-06 a page or a new note asked for in a pop-out opens in the main window", async () => {
+  await openJournal();
+  await sent("Entities");
+  await screen.findByRole("button", { name: "Entities", current: "page" });
+  await sent("Search");
+  expect(await screen.findByRole("searchbox")).toBeTruthy();
+  await sent("Nowhere");
+  expect(screen.getByRole("searchbox")).toBeTruthy();
+  expect(m.createEntry).not.toHaveBeenCalled();
+  m.createEntry.mockImplementationOnce(async () => {
+    page("b1", "New Note", "note");
+    return structuredClone(pages.get("b1") as EntryFull);
+  });
+  await sent("Ctrl+N");
+  await screen.findByRole("button", { name: "Journal", current: "page" });
+  expect(m.createEntry).toHaveBeenCalledWith("note", "New Note");
+});
+
+test("POP-01 a page asked for in a pop-out waits for a campaign and for unsaved text", async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: /Strahd/ });
+  await sent("Journal");
+  await sent("Ctrl+N");
+  expect(m.createEntry).not.toHaveBeenCalled();
+  expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Strahd/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Journal" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Old Map/ }));
+  type(await editor("torn"), "New. ");
+  m.saveEntry.mockRejectedValue({ message: "The disk is full." });
+  await sent("Entities");
+  expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();
+  expect(await screen.findByText("Not saved, so this page stays open. The disk is full.")).toBeTruthy();
+});
+
+test("ENTRY-09 a right-click only opens a menu in a text field, so it can't offer Refresh", async () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  root.id = "root";
+  await act(() => import("./main"));
+  const view = await editor("torn");
+  const opens = (target: Element) => fireEvent.contextMenu(target);
+  expect(opens(view.contentDOM)).toBe(true);
+  expect(opens(view.contentDOM.querySelector(".cm-line") as Element)).toBe(true);
+  expect(opens(screen.getByLabelText("Title"))).toBe(true);
+  expect(opens(screen.getByRole("button", { name: "Keep on Top" }))).toBe(false);
+  expect(opens(screen.getByRole("main"))).toBe(false);
+  document.getSelection()?.selectAllChildren(screen.getByRole("main"));
+  expect(opens(screen.getByRole("main"))).toBe(false);
+  root.remove();
 });

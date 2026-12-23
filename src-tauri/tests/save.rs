@@ -459,3 +459,27 @@ fn file_02_killing_the_app_mid_save_never_leaves_a_partial_entry() {
         session.save_entry(&id, title("Still saves"), 0).unwrap();
     }
 }
+
+#[test]
+fn sys_02_a_save_with_a_full_disk_says_so_and_works_once_there_is_room() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let (id, _, revision) = first(&mut session);
+    let long = "A very long evening. ".repeat(20_000);
+    session.db.pragma_update(None, "max_page_count", 1).unwrap();
+
+    let full = session.save_entry(&id, text(&long), revision).unwrap_err();
+    assert_eq!(full.code, ErrorCode::Database);
+    assert_eq!(
+        full.message,
+        "The disk is full. Free up some space, then try again."
+    );
+
+    session
+        .db
+        .pragma_update(None, "max_page_count", 1_000_000)
+        .unwrap();
+    session.save_entry(&id, text(&long), revision).unwrap();
+    assert_eq!(session.get_entry(&id).unwrap().text, long);
+    assert_eq!(conflicts(&campaign), [] as [PathBuf; 0]);
+}

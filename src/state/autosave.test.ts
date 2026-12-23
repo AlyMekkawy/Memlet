@@ -56,6 +56,17 @@ test("a flush with nothing to save never makes the entry look busy", () => {
   expect(buffer.dirty).toBe(false);
 });
 
+test("SYS-02 text a closed page couldn't save is kept for the next flush, then let go", async () => {
+  save.mockRejectedValueOnce({ message: "The disk is full." });
+  buffer.edit({ text: "a" });
+  buffer.close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(status).toHaveBeenLastCalledWith({ text: "Not saved. The disk is full.", failed: true });
+  await flushAll();
+  expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
+  expect(status).toHaveBeenLastCalledWith({ text: "", failed: false });
+});
+
 test("typing during a save is saved after it, on the new revision", async () => {
   let finish: (r: { revision: number; changed: boolean; conflictCopy: null }) => void = () => undefined;
   save.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));

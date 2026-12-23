@@ -12,6 +12,7 @@ import "./styles/bundle.css";
 import "./styles/app.css";
 import App from "./App";
 import { closePopouts, onCloseRequested, poppedOut } from "./api/entries";
+import Crash from "./components/Crash";
 import PopOut from "./pages/PopOut";
 import { saveThenClose } from "./state/autosave";
 
@@ -19,9 +20,13 @@ const popout = poppedOut();
 onCloseRequested(() => void saveThenClose(popout ? undefined : closePopouts));
 
 const FIELD = `[contenteditable="true"], :is(textarea, input:not([type]), input[type="text"], input[type="search"]):not([readonly], :disabled)`;
+const inField = (target: EventTarget | null) => target instanceof Element && target.closest(FIELD) !== null;
 const refused = ({ dataTransfer, target }: DragEvent) =>
-  dataTransfer?.types.includes("Files") ||
-  (dataTransfer?.types.includes("text/uri-list") && !(target instanceof Element && target.closest(FIELD)));
+  dataTransfer?.types.includes("Files") || (dataTransfer?.types.includes("text/uri-list") && !inField(target));
+
+window.addEventListener("contextmenu", (e) => {
+  if (!inField(e.target)) e.preventDefault();
+});
 
 for (const type of ["dragover", "drop"] as const) {
   window.addEventListener(
@@ -38,6 +43,6 @@ for (const type of ["dragover", "drop"] as const) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {popout ? <PopOut id={popout} /> : <App />}
+    <Crash onReload={() => window.location.reload()}>{popout ? <PopOut id={popout} /> : <App />}</Crash>
   </React.StrictMode>,
 );

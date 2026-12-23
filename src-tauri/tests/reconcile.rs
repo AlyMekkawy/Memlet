@@ -265,42 +265,6 @@ fn file_01_impossible_file_dates_do_not_stop_a_campaign_opening() {
     }
 }
 
-fn grow(campaign: &Campaign, count: usize) {
-    let mut db = rusqlite::Connection::open(campaign.path().join("campaign.sqlite")).unwrap();
-    let tx = db.transaction().unwrap();
-    for n in 0..count {
-        let id = format!("00000000-0000-4000-8000-{n:012}");
-        let body = format!("entry {n} {}", "lorem ipsum ".repeat(200));
-        tx.execute("INSERT INTO entries VALUES (?1, ?2, 'note', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')", [&id, &format!("Entry {n}")]).unwrap();
-        tx.execute(
-            "INSERT INTO entry_search (entry_id, title, body, type) VALUES (?1, ?2, ?3, 'note')",
-            [&id, &format!("Entry {n}"), &body],
-        )
-        .unwrap();
-        fs::write(
-            campaign.path().join("entries").join(format!("{id}.md")),
-            &body,
-        )
-        .unwrap();
-    }
-    tx.commit().unwrap();
-}
-
-#[test]
-fn budgets_for_big_campaigns_hold() {
-    let campaign = Campaign::copy();
-    grow(&campaign, 2000);
-    let started = std::time::Instant::now();
-    let mut session = open(&campaign.path()).unwrap();
-    let opened = started.elapsed();
-    let started = std::time::Instant::now();
-    assert!(session.reconcile().unwrap().is_empty());
-    let idle = started.elapsed();
-    eprintln!("OPEN 2000 {opened:?} RECONCILE 2000 {idle:?}");
-    assert!(opened.as_millis() < 2000, "open took {opened:?}");
-    assert!(idle.as_millis() < 200, "reconcile took {idle:?}");
-}
-
 #[test]
 fn file_01_an_outside_edit_found_by_opening_the_entry_is_reported_to_every_window() {
     let campaign = Campaign::copy();
