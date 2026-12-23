@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use common::{Campaign, snapshot};
+use common::{Campaign, png, snapshot};
 use memlet_lib::campaign::save::EntryPatch;
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::error::ErrorCode;
@@ -93,6 +93,7 @@ fn leftovers(campaign: &Campaign) -> Vec<PathBuf> {
     let scratch = campaign.path().join(".atreya");
     fs::read_dir(campaign.path().join("entries"))
         .unwrap()
+        .chain(fs::read_dir(campaign.path().join("map")).unwrap())
         .map(|item| item.unwrap().path())
         .filter(|path| path.to_string_lossy().contains(".tmp"))
         .chain(scratch.exists().then_some(scratch))
@@ -493,6 +494,207 @@ fn ref_05_an_empty_folder_left_by_a_killed_rename_is_removed() {
     assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
 }
 
+const REGIONS: &str = "<svg>\r\n<!-- data-entity='elara' --><path data-entity=\"elara\"/><g><rect id='elara'  data-entity = ' &#69;lara '/></g><path data-entity='elara x'/></svg>";
+const REKEYED_REGIONS: &str = "<svg>\r\n<!-- data-entity='elara' --><path data-entity=\"moon &amp; sun\"/><g><rect id='elara'  data-entity = 'moon &amp; sun'/></g><path data-entity='elara x'/></svg>";
+
+fn map(campaign: &Campaign, session: &mut Session, name: &str, svg: &str) -> PathBuf {
+    let image = campaign.parent().join(format!("{name}.png"));
+    fs::write(&image, png(name)).unwrap();
+    let source = campaign.parent().join("regions.svg");
+    fs::write(&source, svg).unwrap();
+    let id = session.import_maps(&[image]).unwrap().maps.remove(0).id;
+    session.set_overlay(&id, &source).unwrap();
+    session.take_images_changed();
+    campaign.path().join(format!("map/{id}.svg"))
+}
+
+#[test]
+fn map_03_changing_a_key_updates_the_regions_that_link_to_it() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, [one, _]) = setup(&campaign);
+    let linked = map(&campaign, &mut session, "Surface", REGIONS);
+    let other = map(&campaign, &mut session, "Sky", "<svg><path/></svg>");
+    let broken = map(&campaign, &mut session, "Deep", "<svg/>");
+    let gone = map(&campaign, &mut session, "Lost", REGIONS);
+    fs::write(&broken, b"<svg id='caf\xe9' data-entity='x'/>").unwrap();
+    fs::remove_file(&gone).unwrap();
+    let before = fs::metadata(&other).unwrap().modified().unwrap();
+
+    session.rename_key(&elara, "Moon & Sun").unwrap();
+    assert_eq!(fs::read_to_string(&linked).unwrap(), REKEYED_REGIONS);
+    assert!(session.take_images_changed());
+    assert!(
+        session
+            .get_entry(&one)
+            .unwrap()
+            .text
+            .contains("[[moon & sun]]")
+    );
+    assert_eq!(fs::metadata(&other).unwrap().modified().unwrap(), before);
+    assert!(!gone.exists());
+    assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn map_03_a_key_used_only_on_a_map_is_updated_too() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let elara = session.create_entity("Elara", "elara", "other").unwrap();
+    let linked = map(&campaign, &mut session, "Surface", REGIONS);
+    session.rename_key(&elara.entry.id, "moon & sun").unwrap();
+    assert_eq!(fs::read_to_string(&linked).unwrap(), REKEYED_REGIONS);
+}
+
+#[test]
+fn map_03_a_new_name_or_a_deleted_entity_leaves_regions_alone() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, _) = setup(&campaign);
+    let text = "<svg><path data-entity='elara'/><path data-entity='elara moon'/></svg>";
+    let linked = map(&campaign, &mut session, "Surface", text);
+    session.save_entry(&elara, title("Queen"), 1).unwrap();
+    assert_eq!(fs::read_to_string(&linked).unwrap(), text);
+    session.delete_entry(&elara).unwrap();
+    session.create_entity("Elara", "elara", "other").unwrap();
+    session.rename_key(&elara, "old elara").unwrap();
+    assert_eq!(fs::read_to_string(&linked).unwrap(), text);
+    assert!(!session.take_images_changed());
+}
+
+#[test]
+fn map_03_an_svg_that_cant_be_changed_stops_everything_and_names_the_map() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, _) = setup(&campaign);
+    let linked = map(&campaign, &mut session, "Surface", REGIONS);
+    let (files, table) = (snapshot(&campaign.path().join("entries")), rows(&session));
+    let mut refuse = || {
+        let refused = session.rename_key(&elara, "moon").err().unwrap();
+        assert_eq!(refused.code, ErrorCode::RenameBlocked);
+        assert!(refused.message.contains("Surface"));
+    };
+
+    let held = hold(&linked);
+    refuse();
+    drop(held);
+    let mut perms = fs::metadata(&linked).unwrap().permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&linked, perms.clone()).unwrap();
+    refuse();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(false);
+    fs::set_permissions(&linked, perms).unwrap();
+    assert_eq!(fs::read_to_string(&linked).unwrap(), REGIONS);
+    let broken = REGIONS.replace("</g>", "");
+    fs::write(&linked, &broken).unwrap();
+    refuse();
+
+    assert_eq!(fs::read_to_string(&linked).unwrap(), broken);
+    assert_eq!(snapshot(&campaign.path().join("entries")), files);
+    assert_eq!(rows(&session), table);
+    assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn map_03_stopping_a_key_change_leaves_regions_all_old_or_all_new() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, [one, _]) = setup(&campaign);
+    let names = ["Surface", "Sky", "Deep", "Lost"];
+    let [whole, edited, broken, gone] =
+        names.map(|name| map(&campaign, &mut session, name, REGIONS));
+    let regions = |path: &PathBuf| fs::read_to_string(path).unwrap();
+
+    session.prepare_key(&elara, "moon & sun").unwrap();
+    assert!(leftovers(&campaign).len() > 4);
+    drop(session);
+    let mut session = open(&campaign.path()).unwrap();
+    for path in [&whole, &edited, &broken, &gone] {
+        assert_eq!(regions(path), REGIONS);
+    }
+    assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
+
+    let plan = session.prepare_key(&elara, "moon & sun").unwrap();
+    session.apply(&plan).unwrap();
+    drop(session);
+    fs::write(&edited, "<svg><path data-entity='elara' id='new'/></svg>").unwrap();
+    fs::write(&broken, "<svg data-entity='elara'>").unwrap();
+    fs::remove_file(&gone).unwrap();
+    let mut session = open(&campaign.path()).unwrap();
+    assert_eq!(regions(&whole), REKEYED_REGIONS);
+    assert_eq!(
+        regions(&edited),
+        "<svg><path data-entity='moon &amp; sun' id='new'/></svg>"
+    );
+    assert_eq!(regions(&broken), "<svg data-entity='elara'>");
+    assert!(!gone.exists());
+    assert!(
+        session
+            .get_entry(&one)
+            .unwrap()
+            .text
+            .contains("[[moon & sun]]")
+    );
+    assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn map_03_an_svg_locked_at_the_last_moment_is_finished_later() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, _) = setup(&campaign);
+    let linked = map(&campaign, &mut session, "Surface", REGIONS);
+    let plan = session.prepare_key(&elara, "moon & sun").unwrap();
+    session.apply(&plan).unwrap();
+    let held = hold(&linked);
+    assert!(session.finish_renames().is_err());
+    drop(held);
+    session.finish_renames().unwrap();
+    assert_eq!(fs::read_to_string(&linked).unwrap(), REKEYED_REGIONS);
+    assert_eq!(leftovers(&campaign), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn map_03_a_region_is_only_linked_once_an_earlier_key_change_is_finished() {
+    let campaign = Campaign::copy();
+    let (mut session, elara, _) = setup(&campaign);
+    let linked = map(&campaign, &mut session, "Surface", REGIONS);
+    let id = session.list_maps().unwrap()[0].id.clone();
+    let before = session.overlay(&id).unwrap().version;
+    let plan = session.prepare_key(&elara, "moon & sun").unwrap();
+    session.apply(&plan).unwrap();
+    session.create_entity("Elara", "elara", "other").unwrap();
+    let held = hold(&linked);
+    let refused = session.link_region(&id, 3, Some("elara"), &before);
+    assert_eq!(refused.err().unwrap().code, ErrorCode::RenameBlocked);
+    drop(held);
+    let refused = session.link_region(&id, 3, Some("elara"), &before);
+    assert_eq!(refused.err().unwrap().code, ErrorCode::Validation);
+    assert_eq!(fs::read_to_string(&linked).unwrap(), REKEYED_REGIONS);
+}
+
+#[test]
+fn map_03_an_unfinished_change_never_reaches_outside_the_map_folder() {
+    let campaign = Campaign::copy();
+    let outside = [
+        campaign.path().join("note.svg.tmp-x"),
+        campaign.parent().join("note.svg.tmp-x"),
+        campaign.path().join("entries/note.svg.tmp-x"),
+    ];
+    for path in &outside {
+        fs::write(path, "mine").unwrap();
+    }
+    let folder = campaign.path().join(".atreya/tx");
+    fs::create_dir_all(&folder).unwrap();
+    let hash = [0; 32];
+    fs::write(
+        folder.join("x.json"),
+        format!(r#"{{"entity":"e","key":"k","name":"n","from":"a","to":"b","files":[],"maps":[["map/../note.svg",{hash:?}],["../note.svg",{hash:?}],["note.svg",{hash:?}],["entries/note.svg",{hash:?}]]}}"#),
+    )
+    .unwrap();
+    drop(open(&campaign.path()).unwrap());
+    for path in &outside {
+        assert_eq!(fs::read_to_string(path).unwrap(), "mine");
+    }
+    assert!(!folder.exists());
+}
+
 #[test]
 fn killed_mid_rename_child() {
     let Ok(folder) = std::env::var("MEMLET_RENAME") else {
@@ -514,6 +716,8 @@ fn ref_05_killing_the_app_mid_change_leaves_all_old_or_all_new() {
     let ids: Vec<String> = (0..12)
         .map(|n| write(&mut session, &format!("Note {n}"), "[[elara]]"))
         .collect();
+    let regions = "<svg><path data-entity='elara'/></svg>";
+    let linked = map(&campaign, &mut session, "Surface", regions);
     drop(session);
     for round in 0..12 {
         let mut child = Command::new(std::env::current_exe().unwrap())
@@ -530,6 +734,10 @@ fn ref_05_killing_the_app_mid_change_leaves_all_old_or_all_new() {
 
         let session = open(&campaign.path()).unwrap();
         let link = format!("[[{}]]", key(&session, &elara));
+        assert_eq!(
+            fs::read_to_string(&linked).unwrap(),
+            regions.replace("elara", &key(&session, &elara))
+        );
         for id in &ids {
             assert_eq!(fs::read_to_string(file(&campaign, id)).unwrap(), link);
             assert_eq!(matched(&session, id), 1);

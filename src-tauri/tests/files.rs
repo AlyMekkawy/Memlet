@@ -68,7 +68,7 @@ fn file_04_every_example_entry_round_trips_unchanged() {
     for entry in fs::read_dir(campaign.path().join("entries")).unwrap() {
         let path = entry.unwrap().path();
         let before = fs::read(&path).unwrap();
-        write_atomic(&path, &read_text(&path).unwrap()).unwrap();
+        write_atomic(&path, read_text(&path).unwrap()).unwrap();
         assert_eq!(fs::read(&path).unwrap(), before, "{path:?}");
     }
 }
