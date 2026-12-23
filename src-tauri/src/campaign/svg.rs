@@ -133,6 +133,34 @@ fn elements(text: &str) -> Result<Vec<Element>, AppError> {
     scan(text).ok_or_else(unsafe_file)
 }
 
+fn decode(value: &str) -> String {
+    let mut out = String::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let end = rest.find(';').unwrap_or(0);
+        let name = rest.get(1..end).unwrap_or_default();
+        let code = name
+            .strip_prefix('#')
+            .and_then(|n| match n.strip_prefix('x') {
+                Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                None => n.parse().ok(),
+            });
+        let decoded = match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => code.and_then(char::from_u32),
+        };
+        out.push(decoded.unwrap_or('&'));
+        rest = &rest[if decoded.is_some() { end + 1 } else { 1 }..];
+    }
+    out + rest
+}
+
 fn encode(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -185,4 +213,19 @@ pub fn set_link(text: &str, region: usize, key: Option<&str>) -> Result<String, 
         (None, None) => {}
     }
     Ok(text)
+}
+
+pub fn replace_links(text: &str, from: &str, to: &str) -> Result<Option<String>, AppError> {
+    if !text.contains(LINK) {
+        return Ok(None);
+    }
+    let mut new = text.to_string();
+    for element in elements(text)?.iter().rev() {
+        if let Some(link) = element.link(text)
+            && decode(&text[link.value.clone()]).trim().to_lowercase() == from
+        {
+            new.replace_range(link.value.clone(), &encode(to));
+        }
+    }
+    Ok((new != text).then_some(new))
 }

@@ -402,6 +402,7 @@ impl Session {
                 "No entity has this lookup key any more. Pick another.",
             ));
         }
+        self.settle()?;
         let now = self.overlay(map)?;
         if now.version != version {
             return Err(AppError::new(
