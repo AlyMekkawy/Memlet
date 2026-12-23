@@ -950,7 +950,7 @@ test("ENTRY-13 every date in a list looks the same", async () => {
   expect(`Edited ${await sub(/^S /)}`).toBe(await sub(/^N /));
 });
 
-test("HOME-01 Continue opens what you edited last with the cursor in it, and the folder comes last", async () => {
+test("HOME-01 Continue opens what you edited last, in the text only by keyboard, and the folder comes last", async () => {
   add("S", "session", { sessionDate: "2026-12-01" });
   add("Idea", "theory", { updatedAt: "2026-12-10T10:00:00.000Z" });
   add("Gone", "note", { updatedAt: "2026-12-11T10:00:00.000Z", deleted: true });
@@ -961,6 +961,10 @@ test("HOME-01 Continue opens what you edited last with the cursor in it, and the
   expect(later(screen.getByRole("button", { name: "Close Campaign" }))).toBeTruthy();
   fireEvent.click(row, { detail: 1 });
   await screen.findByDisplayValue("Idea");
+  await act(async () => new Promise((done) => setTimeout(done, 50)));
+  expect(document.activeElement?.className).not.toContain("cm-content");
+  await tab("Home");
+  fireEvent.click(await within(await screen.findByRole("list", { name: "Continue" })).findByRole("button"));
   await inText();
 });
 

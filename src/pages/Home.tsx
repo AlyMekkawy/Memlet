@@ -63,7 +63,7 @@ export default function Home({ campaign, settings, onNew, onOpen, onClosed }: Pr
             Continue
           </h3>
           <ul className="app-list" aria-labelledby="continue">
-            <EntryRow entry={last} reflections={settings.reflections} onOpen={() => onOpen(last, true)} />
+            <EntryRow entry={last} reflections={settings.reflections} onOpen={onOpen} />
           </ul>
         </>
       )}
