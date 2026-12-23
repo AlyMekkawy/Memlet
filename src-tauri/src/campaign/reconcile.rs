@@ -131,6 +131,14 @@ impl FileTable {
     }
 }
 
+fn text_file(name: &str) -> Option<&str> {
+    let (stem, kind) = name.split_at_checked(name.len().checked_sub(3)?)?;
+    let copy = stem
+        .split_once(".conflict-")
+        .is_some_and(|(id, _)| uuid::Uuid::parse_str(id).is_ok());
+    (kind.eq_ignore_ascii_case(".md") && !copy).then_some(stem)
+}
+
 impl Session {
     pub fn reconcile(&mut self) -> Result<Vec<(String, u64)>, AppError> {
         let mut query = self.db.prepare("SELECT id, updated_at FROM entries")?;
@@ -145,11 +153,13 @@ impl Session {
         for item in fs::read_dir(self.path.join("entries"))? {
             let item = item?;
             let name = item.file_name().to_string_lossy().into_owned();
-            let Some(id) = name.strip_suffix(".md").filter(|id| !id.contains('.')) else {
+            let meta = item.metadata()?;
+            let Some(stem) = text_file(&name).filter(|_| !meta.is_dir()) else {
                 continue;
             };
+            let own = stem.to_lowercase();
+            let id = if listed.contains(&own) { &own } else { stem };
             on_disk.insert(id.to_string());
-            let meta = item.metadata()?;
             let (modified, size) = (meta.modified()?, meta.len());
             let old = self.files.stamps.get(id);
             let mut stamp = Stamp {

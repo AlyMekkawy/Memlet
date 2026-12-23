@@ -109,6 +109,53 @@ fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
     Ok(body)
 }
 
+pub fn rebuild(
+    db: &Connection,
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<(usize, usize), AppError> {
+    db.execute(
+        "INSERT INTO entry_search (entry_search) VALUES ('rebuild')",
+        [],
+    )?;
+    let mut query = db.prepare("SELECT entry_id, body FROM entry_search")?;
+    let mut bodies: HashMap<String, String> = query
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    db.execute("DELETE FROM entry_search", [])?;
+    db.execute(
+        "DELETE FROM entry_references WHERE source_entry_id NOT IN (SELECT id FROM entries)",
+        [],
+    )?;
+    let (mut done, mut kept) = (0, 0);
+    for entry in entries::list(db)? {
+        let id = &entry.id;
+        if let Some(text) = read(id) {
+            reindex_row(db, id, &text, None)?;
+            done += 1;
+            continue;
+        }
+        let body = bodies.remove(id).map_or_else(|| body(db, id, ""), Ok)?;
+        db.execute(
+            "INSERT INTO entry_search (entry_id, title, body, type) VALUES (?1, ?2, ?3, ?4)",
+            (id, &entry.title, body, entry.entry_type.as_str()),
+        )?;
+        let mut query =
+            db.prepare("SELECT normalized_key FROM entry_references WHERE source_entry_id = ?1")?;
+        let keys: Vec<String> = query
+            .query_map([id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for key in keys {
+            db.execute(
+                "UPDATE entry_references SET target_entity_id = ?3
+                 WHERE source_entry_id = ?1 AND normalized_key = ?2",
+                (id, &key, resolve(db, &key)?),
+            )?;
+        }
+        kept += 1;
+    }
+    Ok((done, kept))
+}
+
 pub fn links(text: &str) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -172,7 +219,7 @@ pub fn relink(
     Ok(())
 }
 
-fn resolve(db: &Connection, key: &str) -> Result<Option<String>, AppError> {
+pub fn resolve(db: &Connection, key: &str) -> Result<Option<String>, AppError> {
     let by_key = db
         .query_row(
             "SELECT id FROM entities WHERE deleted = 0 AND lookup_key = ?1",
