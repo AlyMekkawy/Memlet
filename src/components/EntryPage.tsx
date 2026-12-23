@@ -15,6 +15,7 @@ import Appearance, { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
 import EntityFacts from "./EntityFacts";
 import { MoodPicker } from "./Mood";
+import Portraits from "./Portraits";
 
 const Editor = lazy(() => import("../editor/Editor"));
 
@@ -180,6 +181,9 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     edit({ reflection: next });
   }
 
+  const portraits = !bare && (
+    <Portraits entryId={id} name={entity ? entity.name : title.trim() || entry.title} locked={entry.deleted} />
+  );
   const article = (
     <article className="at-entry" onBlur={flush}>
       <div className="app-actions">
@@ -317,6 +321,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
       {notice && <Status text={notice} onDismiss={() => setNotice("")} />}
       {known.error && <Status text={known.error} />}
+      {(!entity || layout !== "book") && portraits}
       <div style={appearanceStyle(settings.editor)}>
         <Suspense fallback={null}>
           <Editor
@@ -406,7 +411,9 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       onSave={async () => buffer.current?.flush()}
       onOpen={onOpenEntry}
       onBack={onBack}
-    />
+    >
+      {layout === "book" && portraits}
+    </EntityFacts>
   );
   if (layout !== "book") {
     return (

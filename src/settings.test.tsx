@@ -16,6 +16,10 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   appVersion: vi.fn(async () => "0.1.0"),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
+vi.mock("./api/images", () => ({
+  listPortraits: vi.fn(async () => []),
+  onImagesChanged: () => () => undefined,
+}));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
   onEntryChanged: () => () => undefined,

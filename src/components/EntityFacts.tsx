@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import type { EntitySummary } from "../api/bindings/EntitySummary";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { messageOf } from "../api/campaign";
@@ -18,9 +18,10 @@ type Props = {
   onSave: () => Promise<void>;
   onOpen: (entry: EntrySummary) => void;
   onBack?: () => void;
+  children?: ReactNode;
 };
 
-export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack }: Props) {
+export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack, children }: Props) {
   const read = useCallback(() => listMentions(entity.entryId), [entity.entryId]);
   const { types } = known;
   const { value: mentions, error } = useReloading(read, NONE, onEntryChanged);
@@ -48,6 +49,7 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
           {!types.some((t) => t.key === entity.typeKey) && <option value={entity.typeKey}>{entity.typeKey}</option>}
         </select>
       </div>
+      {children}
       <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />
       <label className="at-group-label at-noteline">
         Visual description
