@@ -73,6 +73,18 @@ button{cursor:pointer}
 .at-portrait img{display:block;height:84px;min-width:44px;max-width:100%;object-fit:cover}
 .at-portrait-main img{height:240px}
 
+/* Map: a picture with its regions drawn over it */
+.at-map{overflow:clip;container-type:size;display:grid;place-items:center;border:1px solid var(--rule);touch-action:none;user-select:none;cursor:grab}
+.at-map:active{cursor:grabbing}
+.at-map-stage{position:relative;width:min(100cqw,100cqh * var(--ratio));aspect-ratio:var(--ratio)}
+.at-map-stage>*{position:absolute;inset:0;width:100%;height:100%}
+.at-region{fill:var(--highlight);fill-opacity:0;stroke:var(--oxblood);stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:all;cursor:pointer;outline:none}
+.at-region-linked{stroke-dasharray:none}
+.at-region:hover{fill-opacity:.4}
+.at-region:focus-visible{fill-opacity:.4;stroke-width:3}
+.at-region[aria-pressed=true]{fill:var(--oxblood);fill-opacity:.35;stroke-width:3}
+.at-map-name{font:700 16px/1.3 var(--font-body)}
+
 /* Version tabs: words on the page, not pills */
 .at-tabs{display:flex;gap:var(--space-5);font:italic 400 16px var(--font-body)}
 .at-tabs button{padding:var(--space-1) 0;border:0;border-bottom:2px solid transparent;background:transparent}

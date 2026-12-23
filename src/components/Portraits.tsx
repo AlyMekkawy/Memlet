@@ -13,6 +13,7 @@ import {
   setPrimaryPortrait,
 } from "../api/images";
 import { useReloading } from "../state/entries";
+import Status from "./Status";
 
 const NONE: Portrait[] = [];
 
@@ -128,19 +129,8 @@ export default function Portraits({ entryId, name, locked }: Props) {
           )}
         </div>
       )}
-      {(notice || error) && (
-        <p className="at-meta app-status">
-          <span role="alert">{notice || error}</span>
-          {notice && (
-            <>
-              {" "}
-              <button type="button" className="at-textlink" onClick={() => setNotice("")}>
-                Dismiss
-              </button>
-            </>
-          )}
-        </p>
-      )}
+      {notice && <Status text={notice} onDismiss={() => setNotice("")} />}
+      {error && <Status text={error} />}
     </section>
   );
 }

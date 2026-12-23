@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
@@ -16,6 +16,8 @@ import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
 import { ALONE, back, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
 import { DEFAULT_SETTINGS } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
+
+const MapPage = lazy(() => import("./pages/Map"));
 
 export default function App() {
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
@@ -112,7 +114,7 @@ export default function App() {
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = !focused && place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
+  const spread = !focused && place.page !== "Home" && place.page !== "Map" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
     <div className="app">
@@ -211,6 +213,10 @@ export default function App() {
               onOpenEntry={openSummary}
               onFocusMode={focusMode}
             />
+          ) : place.page === "Map" ? (
+            <Suspense fallback={null}>
+              <MapPage mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
+            </Suspense>
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />
           ) : (

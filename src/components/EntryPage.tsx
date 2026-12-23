@@ -16,6 +16,7 @@ import type { Target } from "../editor/references";
 import EntityFacts from "./EntityFacts";
 import { MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
+import Status from "./Status";
 
 const Editor = lazy(() => import("../editor/Editor"));
 
@@ -436,17 +437,3 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     </>
   );
 }
-
-const Status = ({ text, onDismiss }: { text: string; onDismiss?: () => void }) => (
-  <p className="at-meta app-status">
-    <span role="alert">{text}</span>
-    {onDismiss && (
-      <>
-        {" "}
-        <button type="button" className="at-textlink" onClick={onDismiss}>
-          Dismiss
-        </button>
-      </>
-    )}
-  </p>
-);

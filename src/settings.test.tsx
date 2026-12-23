@@ -18,6 +18,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 }));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
+  listMaps: vi.fn(async () => []),
   onImagesChanged: () => () => undefined,
 }));
 vi.mock("./api/entries", () => ({
@@ -91,6 +92,7 @@ test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold but
     ["Digit1", {}, "Home"],
     ["KeyJ", { shiftKey: true }, "Sessions"],
     ["Comma", {}, "Settings"],
+    ["KeyM", {}, "Map"],
     ["KeyE", {}, "Entities"],
   ] as const) {
     press(code, mods);
@@ -102,7 +104,7 @@ test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold but
   await onPage("Home");
   press("KeyN");
   expect(await screen.findByRole("button", { name: "Create Entry" })).toBeTruthy();
-  press("KeyM");
+  press("KeyK");
   expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();
 });
 
