@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useRef, useState } from "react";
 import type { ImportFile } from "../api/bindings/ImportFile";
 import type { ImportItem } from "../api/bindings/ImportItem";
 import type { PageKind } from "../api/bindings/PageKind";
@@ -15,11 +15,11 @@ const KINDS: [PageKind, string][] = [
   ["entity", "Entity"],
 ];
 
-type Listed = ImportFile & { kind: PageKind };
+export type Listed = ImportFile & { kind: PageKind };
+type Props = { files: Listed[]; onFiles: Dispatch<SetStateAction<Listed[]>> };
 
-export default function Import() {
+export default function Import({ files, onFiles: setFiles }: Props) {
   const { entities, types } = useEntities();
-  const [files, setFiles] = useState<Listed[]>([]);
   const [asking, setAsking] = useState("");
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");

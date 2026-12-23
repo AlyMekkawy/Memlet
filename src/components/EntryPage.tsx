@@ -453,10 +453,10 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   }
   return (
     <>
-      <section className="app-leaf at-leaf-left" aria-label="Entity" onBlur={flush}>
+      <section className="app-leaf at-leaf-left" aria-label="Entity" data-scroll="facts" onBlur={flush}>
         {facts}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Entity text" tabIndex={-1}>
+      <section className="app-leaf at-leaf-right" aria-label="Entity text" data-scroll="page" tabIndex={-1}>
         {article}
       </section>
     </>

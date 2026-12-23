@@ -196,6 +196,8 @@ test("PORT-02 PORT-05 a card shows the main picture, also right after it changes
   ];
   render(
     <Entities
+      kept={{}}
+      keep={{ current: {} }}
       entryId={null}
       creating={false}
       landing={{ write: false }}

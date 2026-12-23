@@ -8,7 +8,7 @@ import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
-import type { Landing } from "../state/places";
+import { type Keeping, type Landing, useKeep } from "../state/places";
 
 const GROUPS: [EntryType, string][] = [
   ["session", "Sessions"],
@@ -16,7 +16,7 @@ const GROUPS: [EntryType, string][] = [
   ["note", "Notes"],
 ];
 
-type Props = {
+type Props = Keeping & {
   entryId: string | null;
   fresh: boolean;
   settings: Settings;
@@ -27,12 +27,13 @@ type Props = {
   onFocusMode: () => void;
 };
 
-export default function Journal({ entryId, fresh, settings, onSettings, landing, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
+export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState("");
-  const [deleted, setDeleted] = useState(false);
+  const [query, setQuery] = useState(kept.query ?? "");
+  const [type, setType] = useState(kept.type ?? "");
+  const [deleted, setDeleted] = useState(kept.deleted ?? false);
+  useKeep(keep, { query, type, deleted });
 
   const wanted = query.trim().toLowerCase();
   const shown = entries.filter(
@@ -50,7 +51,7 @@ export default function Journal({ entryId, fresh, settings, onSettings, landing,
 
   return (
     <>
-      <section className="app-leaf at-leaf-left" aria-label="Entries">
+      <section className="app-leaf at-leaf-left" aria-label="Entries" data-scroll="list">
         <h2 className="app-page-title app-list-title">Journal</h2>
         <div className="at-orn">
           <i />
@@ -125,7 +126,7 @@ export default function Journal({ entryId, fresh, settings, onSettings, landing,
         })}
         {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Entry" tabIndex={-1}>
+      <section className="app-leaf at-leaf-right" aria-label="Entry" data-scroll="page" tabIndex={-1}>
         {entryId ? (
           <EntryPage
             key={entryId}

@@ -7,20 +7,22 @@ import { MoodFace, MoodPicker } from "../components/Mood";
 import Paige from "../components/Paige";
 import { monthName, monthOf, monthWeeks, shiftMonth, thisMonth } from "../state/dates";
 import { byPlayDate, useEntries } from "../state/entries";
+import { type Keeping, useKeep } from "../state/places";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-type Props = {
+type Props = Keeping & {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   onNew: () => void;
   onOpen: (entry: EntrySummary, write: boolean) => void;
 };
 
-export default function Sessions({ settings, onSettings, onNew, onOpen }: Props) {
+export default function Sessions({ kept, keep, settings, onSettings, onNew, onOpen }: Props) {
   const { entries, ready, error } = useEntries();
-  const [mood, setMood] = useState<number | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [mood, setMood] = useState(kept.mood ?? null);
+  const [picked, setPicked] = useState(kept.month ?? null);
+  useKeep(keep, { mood, month: picked });
 
   const sessions = entries.filter((e) => e.type === "session" && !e.deleted).sort(byPlayDate);
   const wanted = settings.reflections ? mood : null;
@@ -31,7 +33,7 @@ export default function Sessions({ settings, onSettings, onNew, onOpen }: Props)
 
   return (
     <>
-      <section className="app-leaf at-leaf-left" aria-label="Sessions">
+      <section className="app-leaf at-leaf-left" aria-label="Sessions" data-scroll="list">
         <h2 className="app-page-title app-list-title">Sessions</h2>
         <div className="at-orn">
           <i />
@@ -64,7 +66,7 @@ export default function Sessions({ settings, onSettings, onNew, onOpen }: Props)
         {empty && <Paige mood={error ? "worried" : "idle"} />}
         {empty && !error && <p className="at-meta app-status">No sessions here.</p>}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Calendar">
+      <section className="app-leaf at-leaf-right" aria-label="Calendar" data-scroll="page">
         <div className="at-month">
           <button
             type="button"

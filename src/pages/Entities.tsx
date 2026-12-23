@@ -9,9 +9,9 @@ import NewEntity from "../components/NewEntity";
 import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
 import { useEntities } from "../state/entities";
-import type { Landing } from "../state/places";
+import { type Keeping, type Landing, useKeep } from "../state/places";
 
-type Props = {
+type Props = Keeping & {
   entryId: string | null;
   creating: boolean;
   settings: Settings;
@@ -23,15 +23,17 @@ type Props = {
   onFocusMode: () => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
+export default function Entities({ kept, keep, entryId, creating, settings, onSettings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
   const error = known.error || portraits.error;
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState("");
-  const [deleted, setDeleted] = useState(false);
+  const [query, setQuery] = useState(kept.query ?? "");
+  const [type, setType] = useState(kept.type ?? "");
+  const [deleted, setDeleted] = useState(kept.deleted ?? false);
   const [editing, setEditing] = useState(false);
+
+  useKeep(keep, { query, type, deleted });
 
   if (creating) {
     return <NewEntity entities={entities} types={types} onCreated={(id) => onOpen(id, true)} onCancel={() => onOpen(entryId, false)} />;
@@ -119,7 +121,7 @@ export default function Entities({ entryId, creating, settings, onSettings, land
       <ul className="app-list at-cards" aria-label="Entities">
         {shown.map((e) => (
           <li key={e.id}>
-            <button type="button" className="at-card" onClick={(click) => onOpen(e.entryId, click.detail === 0)}>
+            <button type="button" className="at-card" data-row={e.entryId} onClick={(click) => onOpen(e.entryId, click.detail === 0)}>
               {pictures.has(e.entryId) && (
                 <img
                   className="at-card-picture"

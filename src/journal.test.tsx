@@ -808,3 +808,41 @@ test("ENTRY-11 deleting keeps the keyboard on the choice, and Escape means Keep"
   press("Restore Entry");
   await waitFor(() => expect(document.activeElement).toBe(button("Delete Entry")));
 });
+
+const scroller = (name: string) => screen.getByRole("region", { name });
+
+test("NAV-05 Back returns to the same place in the list, the entry and its text", async () => {
+  add("One", "note", {}, "first line");
+  add("Two", "note", {}, "second line");
+  await openEntry("One");
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "o" } });
+  const [view] = await editors();
+  act(() => {
+    view.focus();
+    view.dispatch({ selection: { anchor: 5 } });
+  });
+  scroller("Entries").scrollTop = 600;
+  scroller("Entry").scrollTop = 300;
+  await tab("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  const [again] = await editors();
+  expect(screen.getByLabelText<HTMLInputElement>("Filter by title").value).toBe("o");
+  expect([scroller("Entries").scrollTop, scroller("Entry").scrollTop]).toEqual([600, 300]);
+  await waitFor(() => expect(document.activeElement).toBe(again.contentDOM));
+  expect(again.state.selection.main.head).toBe(5);
+  fireEvent.click(await leaf("Entries").findByRole("button", { name: /^Two/ }), { detail: 1 });
+  await screen.findByDisplayValue("Two");
+  expect([scroller("Entries").scrollTop, scroller("Entry").scrollTop]).toEqual([600, 0]);
+});
+
+test("NAV-05 Back returns to the month and mood you were looking at", async () => {
+  add("One", "session", { sessionDate: "2026-05-04", mood: 2 });
+  await openApp("Sessions");
+  await screen.findByText("May 2026");
+  fireEvent.click(screen.getByRole("button", { name: "Next Month" }));
+  fireEvent.click(leaf("Sessions").getByRole("button", { name: /2/, pressed: false }));
+  await tab("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByText("June 2026")).toBeTruthy();
+  expect(leaf("Sessions").getByRole("button", { name: /2/, pressed: true })).toBeTruthy();
+});

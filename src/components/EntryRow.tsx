@@ -31,6 +31,7 @@ export default function EntryRow({ entry, current, reflections, onOpen, onDragSt
       <button
         type="button"
         className="at-row"
+        data-row={entry.id}
         aria-current={current || undefined}
         onClick={(e) => onOpen(entry, e.detail === 0)}
       >

@@ -366,3 +366,19 @@ test("MAP-04 turning to another map resets the view and the region", async () =>
   await waitFor(() => expect(button("Harbor").getAttribute("aria-pressed")).toBe("false"));
   expect(screen.getByText("100%")).toBeTruthy();
 });
+
+test("NAV-05 Back returns to the same part of the map and the same region", async () => {
+  await openMap();
+  await picture();
+  await screen.findByRole("button", { name: "Harbor" });
+  press("Harbor");
+  fireEvent.keyDown(await canvas(), { key: "+" });
+  fireEvent.keyDown(await canvas(), { key: "ArrowLeft" });
+  const before = await view();
+  press("Home");
+  await screen.findByRole("button", { name: "Home", current: "page" });
+  press("Back");
+  await picture();
+  expect(await view()).toEqual(before);
+  expect((await screen.findByRole("button", { name: "Harbor" })).getAttribute("aria-pressed")).toBe("true");
+});

@@ -178,3 +178,14 @@ test("IMP-06 a second click while importing does nothing, and a failed command k
   expect((await screen.findByRole("alert")).textContent).toBe("No campaign is open.");
   expect(names()).toEqual(["Docks.md"]);
 });
+
+test("IMP-01 the chosen files are still listed after you visit another page", async () => {
+  await openImport(file("Docks"), file("Tom"));
+  fireEvent.change(row("Tom.md").getByLabelText("Import as"), { target: { value: "theory" } });
+  click("Home");
+  await screen.findByRole("button", { name: "Home", current: "page" });
+  fireEvent.keyDown(document.body, { code: "KeyI", ctrlKey: true, shiftKey: true });
+  await screen.findByRole("heading", { name: "Import" });
+  expect(names()).toEqual(["Docks.md", "Tom.md"]);
+  expect(row("Tom.md").getByLabelText<HTMLSelectElement>("Import as").value).toBe("theory");
+});

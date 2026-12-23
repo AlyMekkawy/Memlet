@@ -30,10 +30,11 @@ import { reasons } from "../components/Portraits";
 import Status from "../components/Status";
 import { useEntities } from "../state/entities";
 import { useReloading } from "../state/entries";
+import { type Keeping, useKeep, type View } from "../state/places";
 import { readOverlay } from "../state/regions";
 
 const NONE: MapSummary[] = [];
-const START = { x: 0, y: 0, z: 1 };
+const START: View = { x: 0, y: 0, z: 1 };
 const STEP = 1.25;
 const PAN = 40;
 const DRAG = 4;
@@ -60,9 +61,9 @@ function useNotice() {
   return { status: notice && <Status text={notice} onDismiss={() => setNotice("")} />, run };
 }
 
-type Props = { mapId: string | null; onShow: (id: string) => void; onOpenEntity: (entryId: string) => void };
+type Props = Keeping & { mapId: string | null; onShow: (id: string) => void; onOpenEntity: (entryId: string) => void };
 
-export default function MapPage({ mapId, onShow, onOpenEntity }: Props) {
+export default function MapPage({ kept, keep, mapId, onShow, onOpenEntity }: Props) {
   const { value: maps, error } = useReloading(listMaps, NONE, onImagesChanged);
   const { status, run } = useNotice();
   const map = maps.find((m) => m.id === mapId) ?? maps[0];
@@ -90,7 +91,7 @@ export default function MapPage({ mapId, onShow, onOpenEntity }: Props) {
       {status}
       {error && <Status text={error} />}
       {map ? (
-        <OneMap key={map.id} map={map} onOpenEntity={onOpenEntity}>
+        <OneMap key={map.id} kept={kept} keep={keep} map={map} onOpenEntity={onOpenEntity}>
           <select
             className="at-select"
             aria-label="Shown map"
@@ -118,13 +119,16 @@ export default function MapPage({ mapId, onShow, onOpenEntity }: Props) {
   );
 }
 
-function OneMap({ map, onOpenEntity, children }: { map: MapSummary; onOpenEntity: Props["onOpenEntity"]; children: ReactNode }) {
+type OneProps = Keeping & { map: MapSummary; onOpenEntity: Props["onOpenEntity"]; children: ReactNode };
+
+function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
   const known = useEntities();
   const { status, run } = useNotice();
   const [name, setName] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [view, setView] = useState(START);
+  const [picked, setPicked] = useState(kept.region ?? null);
+  const [view, setView] = useState(kept.view ?? START);
+  useKeep(keep, { region: picked, view });
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [missing, setMissing] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);

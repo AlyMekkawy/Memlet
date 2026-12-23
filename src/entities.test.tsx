@@ -680,3 +680,22 @@ test("NAV-09 a message stays until you dismiss it, and coming back to the window
   fireEvent.click(header.getByRole("button", { name: "Dismiss" }));
   expect(header.queryByRole("alert")).toBeNull();
 });
+
+test("NAV-05 Back and All Entities return to the same cards, and Back to the card you opened", async () => {
+  entity("Elara", "character");
+  entity("Harbor", "place");
+  await openTab();
+  fireEvent.change(await screen.findByLabelText("Filter by name"), { target: { value: "ela" } });
+  const main = screen.getByRole("main");
+  for (const leave of ["Back", "All Entities"]) {
+    main.scrollTop = 600;
+    fireEvent.click(await screen.findByRole("button", { name: /Elara/ }), { detail: 1 });
+    await screen.findByRole("region", { name: "Entity" });
+    main.scrollTop = 0;
+    fireEvent.click(screen.getByRole("button", { name: leave }));
+    await screen.findByRole("list", { name: "Entities" });
+    expect(cards()).toHaveLength(1);
+    expect(main.scrollTop).toBe(600);
+    if (leave === "Back") expect(document.activeElement).toBe(cards()[0]);
+  }
+});

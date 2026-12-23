@@ -357,3 +357,15 @@ test("FOCUS-04 a file or web link dropped on the app never replaces it, but text
   }
   expect(drop("p", ["application/x-memlet-entry"])).toBe(false);
 });
+
+test("FOCUS-04 the side panes are still there the next time you enter focus mode", async () => {
+  await focusOn(/Old Map/);
+  click("Entries");
+  fireEvent.click(await screen.findByRole("button", { name: "Open The Village on the left" }));
+  await screen.findByRole("region", { name: "Left pane" });
+  escape();
+  escape();
+  await screen.findByRole("navigation", { name: "Pages" });
+  fireEvent.click(await screen.findByRole("button", { name: "Focus Mode" }));
+  await textIn(await screen.findByRole("region", { name: "Left pane" }), "We met");
+});

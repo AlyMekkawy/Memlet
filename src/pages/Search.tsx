@@ -113,7 +113,7 @@ export default function Search({ search, onSearch, onOpen }: Props) {
         <ul className="app-list" aria-label="Results">
           {hits.map(({ entry, title, excerpt }) => (
             <li key={entry.id}>
-              <button type="button" className="at-row" onClick={(e) => onOpen(entry, e.detail === 0)}>
+              <button type="button" className="at-row" data-row={entry.id} onClick={(e) => onOpen(entry, e.detail === 0)}>
                 <span className="at-title">
                   <Marked pieces={title} />
                 </span>
