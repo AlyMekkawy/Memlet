@@ -6,8 +6,8 @@ use common::Campaign;
 use memlet_lib::campaign::save::{EntityPatch, EntryPatch};
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::error::ErrorCode;
-use memlet_lib::store::entries::{EntryType, Reflection};
-use memlet_lib::store::search::{Piece, SearchHit, SearchKind, query};
+use memlet_lib::store::entries::{EntryType, PageKind, Reflection};
+use memlet_lib::store::search::{Piece, SearchHit, query};
 
 fn write(session: &mut Session, kind: EntryType, title: &str, text: &str) -> String {
     let id = session.create_entry(kind, title).unwrap().entry.id;
@@ -209,10 +209,10 @@ fn srch_03_one_type_at_a_time_and_an_entity_page_counts_as_an_entity() {
         .create_entity("Zanzibar entity", "zanzibar", "place")
         .unwrap();
     for (kind, title) in [
-        (SearchKind::Note, "Zanzibar note"),
-        (SearchKind::Theory, "Zanzibar theory"),
-        (SearchKind::Session, "Zanzibar session"),
-        (SearchKind::Entity, "Zanzibar entity"),
+        (PageKind::Note, "Zanzibar note"),
+        (PageKind::Theory, "Zanzibar theory"),
+        (PageKind::Session, "Zanzibar session"),
+        (PageKind::Entity, "Zanzibar entity"),
     ] {
         let hits = query(&session.db, "zanzibar", Some(kind)).unwrap();
         assert_eq!(titles(&hits), [title]);

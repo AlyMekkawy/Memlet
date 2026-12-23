@@ -6,7 +6,7 @@ pub mod settings;
 pub mod store;
 
 use commands::campaign::{self as cmd, AppState};
-use commands::{entities, entries, search, windows};
+use commands::{entities, entries, import, search, windows};
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -60,6 +60,8 @@ pub fn run() {
             entities::entity_type_save,
             entities::entity_type_delete,
             search::search_query,
+            import::import_preview,
+            import::import_run,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

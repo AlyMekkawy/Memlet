@@ -1,14 +1,15 @@
-import type { SearchKind } from "../api/bindings/SearchKind";
+import type { PageKind } from "../api/bindings/PageKind";
 
 export const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 
-export const PAGES = [...TABS, "Search", "Settings"] as const;
+export const TOOLS = ["Import", "Settings"] as const;
+export const PAGES = [...TABS, "Search", ...TOOLS] as const;
 
 export type Side = "left" | "right";
 export type Panes = Record<Side, string | null>;
 export const ALONE: Panes = { left: null, right: null };
 
-export type Search = { words: string; kind: SearchKind | null };
+export type Search = { words: string; kind: PageKind | null };
 export const NO_WORDS: Search = { words: "", kind: null };
 
 export type Place = {

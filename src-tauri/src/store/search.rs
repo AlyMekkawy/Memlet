@@ -1,19 +1,9 @@
 use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use ts_rs::TS;
 
-use super::entries::{self, EntrySummary};
+use super::entries::{self, EntrySummary, PageKind};
 use crate::error::AppError;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export, export_to = "../../src/api/bindings/")]
-pub enum SearchKind {
-    Note,
-    Theory,
-    Session,
-    Entity,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../src/api/bindings/")]
@@ -33,17 +23,6 @@ pub struct SearchHit {
 const LIMIT: u32 = 50;
 const START: char = '\u{2}';
 const END: char = '\u{3}';
-
-impl SearchKind {
-    fn as_str(self) -> &'static str {
-        match self {
-            SearchKind::Note => "note",
-            SearchKind::Theory => "theory",
-            SearchKind::Session => "session",
-            SearchKind::Entity => "entity",
-        }
-    }
-}
 
 fn terms(words: &str) -> String {
     words
@@ -72,7 +51,7 @@ fn pieces(marked: &str) -> Vec<Piece> {
 pub fn query(
     db: &Connection,
     words: &str,
-    kind: Option<SearchKind>,
+    kind: Option<PageKind>,
 ) -> Result<Vec<SearchHit>, AppError> {
     let terms = terms(words);
     if terms.is_empty() {
@@ -86,7 +65,7 @@ pub fn query(
                           THEN 'entity' ELSE e.type END)
          ORDER BY rank LIMIT ?5",
     )?;
-    let kind = kind.map_or("", SearchKind::as_str);
+    let kind = kind.map_or("", PageKind::as_str);
     let found: Vec<(String, String, String)> = query
         .query_map(
             (&terms, kind, START.to_string(), END.to_string(), LIMIT),

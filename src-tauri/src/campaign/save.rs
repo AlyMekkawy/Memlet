@@ -127,7 +127,8 @@ impl Session {
         entry_type: EntryType,
         title: &str,
     ) -> Result<EntryFull, AppError> {
-        self.add_page(entry_type, entries::valid_title(title)?, |_, _| Ok(()))
+        let id = self.add_page(entry_type, entries::valid_title(title)?, "", |_, _| Ok(()))?;
+        self.get_entry(&id)
     }
 
     pub fn list_entities(&self) -> Result<Vec<EntitySummary>, AppError> {
@@ -144,6 +145,17 @@ impl Session {
         key: &str,
         type_key: &str,
     ) -> Result<EntryFull, AppError> {
+        let id = self.add_entity(name, key, type_key, "")?;
+        self.get_entry(&id)
+    }
+
+    pub(super) fn add_entity(
+        &mut self,
+        name: &str,
+        key: &str,
+        type_key: &str,
+        text: &str,
+    ) -> Result<String, AppError> {
         let name = name.trim();
         if name.is_empty() {
             return Err(AppError::new(
@@ -153,7 +165,7 @@ impl Session {
         }
         let key = entities::valid_key(key)?;
         entities::valid_type(&self.db, type_key)?;
-        self.add_page(EntryType::Note, name, |tx, id| {
+        self.add_page(EntryType::Note, name, text, |tx, id| {
             entities::claim_key(tx, &key, None)?;
             relink(tx, id, || entities::insert(tx, id, name, &key, type_key))
         })
@@ -171,30 +183,42 @@ impl Session {
         entities::delete_type(&self.db, key)
     }
 
-    fn add_page(
+    pub(super) fn add_page(
         &mut self,
         entry_type: EntryType,
         title: &str,
+        text: &str,
         extra: impl FnOnce(&Transaction, &str) -> Result<(), AppError>,
-    ) -> Result<EntryFull, AppError> {
+    ) -> Result<String, AppError> {
         let id = uuid::Uuid::new_v4().to_string();
-        let now = now()?;
         let file = self.entry_file(&id);
-        write_atomic(&file, "")?;
-        let added = (|| {
-            let tx = self.db.transaction()?;
-            entries::insert(&tx, &id, entry_type, title, &now)?;
-            extra(&tx, &id)?;
-            reindex(&tx, &id, "")?;
-            Ok::<_, AppError>(tx.commit()?)
-        })();
-        if let Err(e) = added {
+        write_atomic(&file, text)?;
+        if let Err(e) = self.insert_page(&id, entry_type, title, text, extra) {
             let _ = fs::remove_file(&file);
             return Err(e);
         }
-        let (stamp, _) = self.read_entry(&id)?;
-        self.files.stamps.insert(id.clone(), stamp);
-        self.get_entry(&id)
+        Ok(id)
+    }
+
+    pub(super) fn insert_page(
+        &mut self,
+        id: &str,
+        entry_type: EntryType,
+        title: &str,
+        text: &str,
+        extra: impl FnOnce(&Transaction, &str) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        let now = now()?;
+        let file = self.entry_file(id);
+        let tx = self.db.transaction()?;
+        entries::insert(&tx, id, entry_type, title, &now)?;
+        extra(&tx, id)?;
+        reindex(&tx, id, text)?;
+        let mut stamp = Stamp::of(&file)?;
+        stamp.hash = Some(hash(text.as_bytes()));
+        tx.commit()?;
+        self.files.stamps.insert(id.to_string(), stamp);
+        Ok(())
     }
 
     pub fn convert_entry(&mut self, id: &str, entry_type: EntryType) -> Result<u64, AppError> {

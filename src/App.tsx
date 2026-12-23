@@ -8,13 +8,14 @@ import { closePopouts, closeWindow, onReconcileFinished, onShowEntry } from "./a
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
+import Import from "./pages/Import";
 import Journal from "./pages/Journal";
 import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { ALONE, back, NO_WORDS, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
+import { ALONE, back, NO_WORDS, open, PAGES, type Place, put, START, TABS, TOOLS, visit } from "./state/places";
 import { DEFAULT_SETTINGS } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
@@ -121,7 +122,7 @@ export default function App() {
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = !focused && place.page !== "Home" && place.page !== "Settings" && place.page !== "Search" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
+  const spread = !focused && !["Home", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
     <div className="app">
@@ -242,6 +243,8 @@ export default function App() {
               onSearch={(search) => setTrail((now) => ({ ...now, now: { ...now.now, search } }))}
               onOpen={openSummary}
             />
+          ) : place.page === "Import" ? (
+            <Import />
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />
           ) : (
@@ -262,15 +265,18 @@ export default function App() {
                 {page}
               </button>
             ))}
-            <button
-              type="button"
-              className="at-tab-tool"
-              aria-current={place.page === "Settings" ? "page" : undefined}
-              title={shortcuts.Settings ?? undefined}
-              onClick={() => openPage("Settings")}
-            >
-              Settings
-            </button>
+            {TOOLS.map((page) => (
+              <button
+                key={page}
+                type="button"
+                className="at-tab-tool"
+                aria-current={page === place.page ? "page" : undefined}
+                title={shortcuts[page] ?? undefined}
+                onClick={() => openPage(page)}
+              >
+                {page}
+              </button>
+            ))}
           </nav>
         )}
       </div>

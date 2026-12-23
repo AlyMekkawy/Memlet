@@ -3,10 +3,36 @@ import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
 
-type Props = Pick<Entities, "entities" | "types"> & { onCreated: (id: string) => void; onCancel: () => void };
+type Known = Pick<Entities, "entities" | "types">;
+type Props = Known & { onCreated: (id: string) => void; onCancel: () => void };
 
 export default function NewEntity({ entities, types, onCreated, onCancel }: Props) {
-  const [name, setName] = useState("");
+  return (
+    <>
+      <h2 className="app-page-title">New Entity</h2>
+      <div className="at-orn">
+        <i />
+      </div>
+      <EntityForm
+        entities={entities}
+        types={types}
+        action="Create Entity"
+        onSubmit={async (name, key, type) => onCreated((await createEntity(name, key, type)).entry.id)}
+        onCancel={onCancel}
+      />
+    </>
+  );
+}
+
+type FormProps = Known & {
+  start?: string;
+  action: string;
+  onSubmit: (name: string, key: string, type: string) => Promise<void>;
+  onCancel: () => void;
+};
+
+export function EntityForm({ entities, types, start = "", action, onSubmit, onCancel }: FormProps) {
+  const [name, setName] = useState(start);
   const [ownKey, setOwnKey] = useState<string | null>(null);
   const [type, setType] = useState("character");
   const [status, setStatus] = useState("");
@@ -18,7 +44,7 @@ export default function NewEntity({ entities, types, onCreated, onCancel }: Prop
     if (busy.current) return;
     busy.current = true;
     try {
-      onCreated((await createEntity(name, key, type)).entry.id);
+      await onSubmit(name, key, type);
     } catch (e) {
       setStatus(messageOf(e));
     } finally {
@@ -34,10 +60,6 @@ export default function NewEntity({ entities, types, onCreated, onCancel }: Prop
       }}
       onKeyDown={(e) => e.key === "Escape" && onCancel()}
     >
-      <h2 className="app-page-title">New Entity</h2>
-      <div className="at-orn">
-        <i />
-      </div>
       <div className="app-actions">
         <input
           className="at-field at-grow"
@@ -76,7 +98,7 @@ export default function NewEntity({ entities, types, onCreated, onCancel }: Prop
       {taken && <p className="at-meta app-status">{taken}</p>}
       <div className="app-actions">
         <button type="submit" className="at-textlink">
-          Create Entity
+          {action}
         </button>
         <button type="button" className="at-textlink" onClick={onCancel}>
           Cancel

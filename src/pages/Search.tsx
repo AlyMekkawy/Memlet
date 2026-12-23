@@ -2,7 +2,7 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "re
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Piece } from "../api/bindings/Piece";
 import type { SearchHit } from "../api/bindings/SearchHit";
-import type { SearchKind } from "../api/bindings/SearchKind";
+import type { PageKind } from "../api/bindings/PageKind";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
 import { searchEntries } from "../api/search";
@@ -13,7 +13,7 @@ import type { Search as Asked } from "../state/places";
 
 const DELAY = 150;
 const NONE: SearchHit[] = [];
-const KINDS: [SearchKind, string, string][] = [
+const KINDS: [PageKind, string, string][] = [
   ["session", "Sessions", "Session"],
   ["theory", "Theories", "Theory"],
   ["note", "Notes", "Note"],

@@ -23,6 +23,27 @@ impl EntryType {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub enum PageKind {
+    Note,
+    Theory,
+    Session,
+    Entity,
+}
+
+impl PageKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PageKind::Note => "note",
+            PageKind::Theory => "theory",
+            PageKind::Session => "session",
+            PageKind::Entity => "entity",
+        }
+    }
+}
+
 impl FromSql for EntryType {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> Result<Self, FromSqlError> {
         match value.as_str()? {

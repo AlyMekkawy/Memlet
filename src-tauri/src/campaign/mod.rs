@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
+pub mod import;
 mod reconcile;
 mod rename;
 pub mod save;

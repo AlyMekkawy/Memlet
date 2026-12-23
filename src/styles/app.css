@@ -20,7 +20,7 @@ html,body,#root{height:100%}
 .app-search>:last-child{margin-left:auto}
 .app-search+.app-new{margin-left:0}
 .app-saving{margin-left:auto}
-.app-tabs .at-tab-tool{margin-top:auto}
+.app-tabs .at-tab-main+.at-tab-tool{margin-top:auto}
 .app-focused{padding:var(--space-4)}
 .app-page:has(.app-focus){padding:0;overflow:hidden}
 .app-focus{height:100%;display:flex;flex-direction:column}
