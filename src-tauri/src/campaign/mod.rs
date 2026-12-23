@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
+pub mod images;
 mod reconcile;
 mod rename;
 pub mod save;
@@ -33,6 +34,7 @@ pub struct Session {
     pub missing: Vec<String>,
     files: FileTable,
     changed: Vec<(String, u64)>,
+    images_changed: bool,
     _lock: File,
 }
 
@@ -52,6 +54,7 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         missing: Vec::new(),
         files: FileTable::default(),
         changed: Vec::new(),
+        images_changed: false,
         _lock: lock,
     };
     let _ = session.finish_renames();

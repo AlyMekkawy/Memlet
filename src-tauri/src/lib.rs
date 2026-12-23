@@ -6,7 +6,7 @@ pub mod settings;
 pub mod store;
 
 use commands::campaign::{self as cmd, AppState};
-use commands::{entities, entries, windows};
+use commands::{entities, entries, images, windows};
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,6 +14,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol(images::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            std::thread::spawn(move || {
+                let id = request.uri().path().trim_start_matches('/');
+                responder.respond(images::serve(&app.state(), id));
+            });
+        })
         .setup(|app| {
             let settings_file = app.path().app_data_dir()?.join("settings.json");
             app.manage(AppState::new(settings_file));
@@ -59,6 +66,11 @@ pub fn run() {
             entities::entity_type_list,
             entities::entity_type_save,
             entities::entity_type_delete,
+            images::portrait_list,
+            images::portrait_add,
+            images::portrait_remove,
+            images::portrait_set_primary,
+            images::portrait_reorder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

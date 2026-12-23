@@ -1,9 +1,10 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, SystemTime};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -24,6 +25,11 @@ impl Campaign {
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));
         copy_dir(&source, &root.join("Campaign"));
+        let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        for entry in fs::read_dir(root.join("Campaign/entries")).unwrap() {
+            let file = File::options().write(true).open(entry.unwrap().path());
+            file.unwrap().set_modified(long_ago).unwrap();
+        }
         Campaign { root }
     }
 
@@ -41,6 +47,11 @@ impl Drop for Campaign {
         set_read_only(&self.root, false);
         let _ = fs::remove_dir_all(&self.root);
     }
+}
+
+pub fn png(tag: &str) -> Vec<u8> {
+    let start: &[u8] = b"\x89PNG\r\n\x1a\n";
+    [start, tag.as_bytes()].concat()
 }
 
 pub fn copy_dir(from: &Path, to: &Path) {

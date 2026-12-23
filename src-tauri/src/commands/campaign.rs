@@ -146,7 +146,11 @@ impl AppState {
         app: &AppHandle,
         run: impl FnOnce(&mut Session) -> Result<T, AppError>,
     ) -> Result<T, AppError> {
-        let (result, changed) = self.with_session(|s| Ok((run(s), s.take_changed())))?;
+        let (result, changed, images) =
+            self.with_session(|s| Ok((run(s), s.take_changed(), s.take_images_changed())))?;
+        if images {
+            let _ = app.emit("images-changed", ());
+        }
         for (id, revision) in changed {
             super::entries::changed(app, id, revision);
         }

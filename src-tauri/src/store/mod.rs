@@ -1,6 +1,8 @@
+pub mod assets;
 pub mod entities;
 pub mod entries;
 pub mod index;
+pub mod portraits;
 pub mod schema;
 
 use std::path::Path;
