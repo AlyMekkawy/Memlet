@@ -62,7 +62,7 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow, 
       if (e.key.toLowerCase() !== "f" || !e.ctrlKey || e.altKey || e.shiftKey || !view.current) return;
       const pane = document.activeElement?.closest("[data-entry]") ?? document;
       const editors = pane.querySelector(ENTRIES)?.querySelector(".at-editor") ?? pane.querySelector(".at-editor");
-      if (editors !== host.current) return;
+      if (!editors || editors !== host.current) return;
       e.preventDefault();
       openFind(view.current);
     };
