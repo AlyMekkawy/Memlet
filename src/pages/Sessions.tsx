@@ -13,10 +13,11 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
+  onNew: () => void;
   onOpen: (entry: EntrySummary, write: boolean) => void;
 };
 
-export default function Sessions({ settings, onSettings, onOpen }: Props) {
+export default function Sessions({ settings, onSettings, onNew, onOpen }: Props) {
   const { entries, ready, error } = useEntries();
   const [mood, setMood] = useState<number | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -34,6 +35,11 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
         <h2 className="app-page-title app-list-title">Sessions</h2>
         <div className="at-orn">
           <i />
+        </div>
+        <div className="app-actions">
+          <button type="button" className="at-textlink" onClick={onNew}>
+            New Session
+          </button>
         </div>
         <label className="at-check-label app-actions">
           <input

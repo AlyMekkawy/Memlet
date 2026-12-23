@@ -12,6 +12,7 @@ import * as campaignApi from "./api/campaign";
 import * as api from "./api/entries";
 import EntryPage from "./components/EntryPage";
 import { flushAll, saveThenClose } from "./state/autosave";
+import { today } from "./state/dates";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -223,31 +224,92 @@ async function editors(count = 1) {
 const typeText = (view: EditorView, insert: string) =>
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert } }));
 
-test("ENTRY-01 New Entry asks for a title and type, Note by default, then opens it", async () => {
-  await openApp();
-  fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
-  expect(((await screen.findByLabelText("Type")) as HTMLSelectElement).value).toBe("note");
-  fireEvent.change(screen.getByLabelText("Title"), {
-    target: { value: "Harbor" },
-  });
-  fireEvent.change(screen.getByLabelText("Type"), {
-    target: { value: "theory" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Create Entry" }));
-  await editors();
-  expect(m.createEntry).toHaveBeenCalledWith("theory", "Harbor");
-  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Harbor");
+const title = () => screen.getByLabelText<HTMLInputElement>("Title");
+const ctrlN = () => fireEvent.keyDown(document.body, { key: "n", code: "KeyN", ctrlKey: true });
+
+test("ENTRY-01 NAV-06 New Note and Ctrl+N open a blank note with the cursor in it", async () => {
+  await openApp("Entities");
+  fireEvent.click(screen.getByRole("button", { name: "New Note" }));
+  const [view] = await editors();
+  expect(m.createEntry).toHaveBeenCalledExactlyOnceWith("note", "New Note");
+  await waitFor(() => expect(document.activeElement).toBe(view.contentDOM));
+  typeText(view, "x");
+  ctrlN();
+  await waitFor(() => expect(m.createEntry).toHaveBeenCalledTimes(2));
 });
 
-test("ENTRY-02 a blank title creates nothing and says why", async () => {
+test("ENTRY-01 an unused blank note is used again instead of making another", async () => {
   await openApp();
-  fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
-  fireEvent.change(await screen.findByLabelText("Title"), {
-    target: { value: "  " },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Create Entry" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Give the entry a title.");
-  expect(m.createEntry).not.toHaveBeenCalled();
+  ctrlN();
+  await editors();
+  await tab("Home");
+  ctrlN();
+  await editors();
+  expect(m.createEntry).toHaveBeenCalledTimes(1);
+  act(() => void change("new", (full) => ({ ...full, entry: { ...full.entry, deleted: true } })));
+  ctrlN();
+  await waitFor(() => expect(m.createEntry).toHaveBeenCalledTimes(2));
+});
+
+test("ENTRY-02 the first line is the title until you type one or leave the note", async () => {
+  await openApp();
+  ctrlN();
+  const [view] = await editors();
+  typeText(view, "\n# **The** [[harbor]] burns\nAt dusk.");
+  expect(title().value).toBe("The harbor burns");
+  await act(flushAll);
+  expect(store.get("new")?.entry.title).toBe("The harbor burns");
+  typeText(view, "");
+  expect(title().value).toBe("New Note");
+  typeText(view, `- [ ] ${"long ".repeat(40)}`);
+  expect(title().value.length).toBeLessThanOrEqual(80);
+  fireEvent.change(title(), { target: { value: "Mine" } });
+  typeText(view, "Something else");
+  expect(title().value).toBe("Mine");
+});
+
+test("ENTRY-02 the first line stops being the title once you left the note", async () => {
+  await openApp();
+  ctrlN();
+  typeText((await editors())[0], "Harbor");
+  await tab("Home");
+  await tab("Journal");
+  typeText((await editors())[0], "Market");
+  expect(title().value).toBe("Harbor");
+});
+
+test("ENTRY-01 a note that can't be made says why and leaves you where you were", async () => {
+  await openApp();
+  m.createEntry.mockRejectedValueOnce({ message: "The disk is full." });
+  ctrlN();
+  expect((await screen.findByRole("alert")).textContent).toBe("The disk is full.");
+  expect(screen.getByRole("button", { name: "Home", current: "page" })).toBeTruthy();
+});
+
+test("ENTRY-08 New Session is numbered, dated today and ready to type, from Home and Sessions", async () => {
+  add("Old", "note", { sessionNumber: 7 });
+  add("Gone", "session", { sessionNumber: 4, deleted: true });
+  await openApp();
+  for (const [page, name] of [["Home", "Session 8"], ["Sessions", "Session 9"]]) {
+    await tab(page);
+    m.createEntry.mockImplementationOnce(async (type, wanted) => {
+      add(wanted, type, { sessionNumber: Number(wanted.slice(8)) });
+      return store.get(wanted) as EntryFull;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "New Session" }));
+    await screen.findByDisplayValue(name);
+    const [view] = await editors();
+    await waitFor(() => expect(document.activeElement).toBe(view.contentDOM));
+    expect(screen.getByLabelText<HTMLInputElement>("Session number").value).toBe(name.slice(8));
+    expect(screen.getByLabelText<HTMLInputElement>("Date").value).toBe(today());
+  }
+});
+
+test("ENTRY-08 the first session is number 0", async () => {
+  await openApp();
+  fireEvent.click(screen.getByRole("button", { name: "New Session" }));
+  await editors();
+  expect(m.createEntry).toHaveBeenCalledWith("session", "Session 0");
 });
 
 test("ENTRY-03 ENTRY-05 ENTRY-06 changing type shows that type's details and keeps the text", async () => {
@@ -582,13 +644,13 @@ function addSessions() {
   add("Note", "note");
 }
 
-test("HOME-01 HOME-02 Home lists six sessions by play date and offers New Entry", async () => {
+test("HOME-01 HOME-02 Home lists six sessions by play date and offers New Note", async () => {
   addSessions();
   for (let n = 0; n < 4; n++) add(`Old ${n}`, "session", { sessionDate: `2026-01-0${n + 1}` });
   await openApp();
   const shown = () => screen.queryAllByRole("listitem").map((row) => row.querySelector(".at-title")?.textContent);
   await waitFor(() => expect(shown()).toEqual(["Three", "Two", "One", "Old 3", "Old 2", "Old 1"]));
-  expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Two/ }));
   await editors();
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Two");

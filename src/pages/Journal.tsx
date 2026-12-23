@@ -5,7 +5,6 @@ import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
-import NewEntry from "../components/NewEntry";
 import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
@@ -19,17 +18,16 @@ const GROUPS: [EntryType, string][] = [
 
 type Props = {
   entryId: string | null;
-  creating: boolean;
+  fresh: boolean;
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   landing: Landing;
-  onOpen: (id: string | null, write: boolean) => void;
   onOpenEntity: (id: string, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
 };
 
-export default function Journal({ entryId, creating, settings, onSettings, landing, onOpen, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
+export default function Journal({ entryId, fresh, settings, onSettings, landing, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState("");
@@ -115,7 +113,7 @@ export default function Journal({ entryId, creating, settings, onSettings, landi
                     <EntryRow
                       key={e.id}
                       entry={e}
-                      current={!creating && e.id === entryId}
+                      current={e.id === entryId}
                       reflections={settings.reflections}
                       onOpen={onOpenEntry}
                     />
@@ -128,9 +126,7 @@ export default function Journal({ entryId, creating, settings, onSettings, landi
         {shown.length === 0 && !error && <p className="at-meta app-status">No entries here.</p>}
       </section>
       <section className="app-leaf at-leaf-right" aria-label="Entry" tabIndex={-1}>
-        {creating ? (
-          <NewEntry onCreated={(id) => onOpen(id, true)} onCancel={() => onOpen(entryId, false)} />
-        ) : entryId ? (
+        {entryId ? (
           <EntryPage
             key={entryId}
             id={entryId}
@@ -139,6 +135,7 @@ export default function Journal({ entryId, creating, settings, onSettings, landi
             known={known}
             layout="page"
             landing={landing}
+            fresh={fresh}
             onFocusMode={onFocusMode}
             onOpenEntity={onOpenEntity}
             onOpenEntry={onOpenEntry}

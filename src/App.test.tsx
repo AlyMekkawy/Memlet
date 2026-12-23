@@ -54,11 +54,11 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-test("the welcome screen has no page tabs or New Entry button", () => {
+test("the welcome screen has no page tabs or New Note button", () => {
   render(<App />);
   expect(screen.getByRole("heading", { name: "Memlet" })).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New Note" })).toBeNull();
 });
 
 test("CAMP-01 CAMP-10 welcome lists recent campaigns newest first and marks missing ones", async () => {

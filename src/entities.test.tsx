@@ -261,11 +261,12 @@ test("ENT-03 a refused key keeps the form open and says why", async () => {
   expect(await screen.findByRole("heading", { name: "Entities" })).toBeTruthy();
 });
 
-test("the gold button follows the page you are on", async () => {
+test("NAV-06 the gold button makes a note on every page, and New Entity is on Entities", async () => {
   await openTab();
-  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
+  expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "New Entity" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Journal" }));
-  expect(await screen.findByRole("button", { name: "New Entry" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "New Note" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "New Entity" })).toBeNull();
 });
 

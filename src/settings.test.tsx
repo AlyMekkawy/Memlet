@@ -4,7 +4,7 @@ import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
-import { listEntries } from "./api/entries";
+import { createEntry, listEntries } from "./api/entries";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -23,6 +23,7 @@ vi.mock("./api/images", () => ({
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
+  createEntry: vi.fn(() => new Promise(() => undefined)),
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
   onShowEntry: vi.fn(() => () => undefined),
@@ -85,7 +86,7 @@ test("CAMP-14 SESS-08 EDIT-06 the folder, reflections and appearance can be chan
   await waitFor(() => expect(settings).toMatchObject({ defaultFolder: "C:/New", reflections: false, editor: { size: 20 } }));
 });
 
-test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold button does", async () => {
+test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N makes a note", async () => {
   await openSettings();
   for (const [code, mods, page] of [
     ["KeyJ", {}, "Journal"],
@@ -99,11 +100,7 @@ test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold but
     await onPage(page);
   }
   press("KeyN");
-  expect(await screen.findByRole("heading", { name: "New Entity" })).toBeTruthy();
-  press("Digit1");
-  await onPage("Home");
-  press("KeyN");
-  expect(await screen.findByRole("button", { name: "Create Entry" })).toBeTruthy();
+  await waitFor(() => expect(createEntry).toHaveBeenCalledWith("note", "New Note"));
   press("KeyK");
   expect(await screen.findByRole("searchbox")).toBeTruthy();
 });

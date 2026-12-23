@@ -34,6 +34,7 @@ vi.mock("./api/entries", () => ({
   onEntryChanged: vi.fn(),
   onReconcileFinished: vi.fn(),
   onShowEntry: vi.fn(() => () => undefined),
+  createEntry: vi.fn(),
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
   poppedOut: vi.fn(() => null),
@@ -195,7 +196,7 @@ test("FOCUS-01 a message about your files still shows, and a page shortcut leave
   await focusOn(/Old Map/);
   act(() => reconciled({ error: { code: "IO", message: "A file could not be read." } } as ReconcileFinished));
   expect((await screen.findByRole("alert")).textContent).toBe("A file could not be read.");
-  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New Note" })).toBeNull();
   click("Dismiss");
   fireEvent.keyDown(document.body, { code: "KeyJ", ctrlKey: true });
   await screen.findByRole("navigation", { name: "Pages" });
@@ -233,6 +234,23 @@ test("FOCUS-05 Escape while a pane asks about deleting keeps the entry and focus
   escape();
   expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
   expect(screen.getByRole("region", { name: "Entries" })).toBeTruthy();
+});
+
+test("ENTRY-01 Ctrl+N in focus mode opens the blank note there", async () => {
+  await focusOn(/Old Map/);
+  m.createEntry.mockImplementation(async (_type, title) => {
+    page("new", title, "note");
+    return pages.get("new") as EntryFull;
+  });
+  fireEvent.keyDown(document.body, { key: "n", code: "KeyN", ctrlKey: true });
+  await screen.findByDisplayValue("New Note");
+  await waitFor(() => expect(document.activeElement).toBe(middle().querySelector(".cm-content")));
+  type(await textIn(middle, ""), "The well");
+  expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("The well");
+  click("Leave Focus Mode");
+  await screen.findByRole("navigation", { name: "Pages" });
+  type(await textIn(middle, "The well"), "Look: ");
+  expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("Look: The well");
 });
 
 const pane = (name: string) => screen.getByRole("region", { name });

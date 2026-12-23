@@ -18,6 +18,7 @@ export type Place = {
   entityId: string | null;
   mapId: string | null;
   creating: boolean;
+  fresh: boolean;
   focus: Panes | null;
   search: Search;
 };
@@ -28,7 +29,7 @@ export const cursors = new Map<string, { anchor: number; head: number }>();
 const MAX_PAST = 50;
 
 export const START: Trail = {
-  now: { page: "Home", entryId: null, entityId: null, mapId: null, creating: false, focus: null, search: NO_WORDS },
+  now: { page: "Home", entryId: null, entityId: null, mapId: null, creating: false, fresh: false, focus: null, search: NO_WORDS },
   past: [],
 };
 
@@ -52,7 +53,7 @@ export function put(p: Place, id: string | null, side: Side): Place {
 
 export function visit({ now, past }: Trail, wanted: Place): Trail {
   const next = settle(wanted);
-  if (same(now, next)) return { now: next, past };
+  if (same(now, next)) return { now: { ...next, fresh: next.fresh || now.fresh }, past };
   if (!now.creating) return { now: next, past: [...past, now].slice(-MAX_PAST) };
   const last = past[past.length - 1];
   return { now: next, past: last && same(last, next) ? past.slice(0, -1) : past };
@@ -60,5 +61,5 @@ export function visit({ now, past }: Trail, wanted: Place): Trail {
 
 export const back = (trail: Trail): Trail => {
   const last = trail.past[trail.past.length - 1];
-  return last ? { now: settle({ ...last, focus: trail.now.focus }), past: trail.past.slice(0, -1) } : trail;
+  return last ? { now: settle({ ...last, fresh: false, focus: trail.now.focus }), past: trail.past.slice(0, -1) } : trail;
 };

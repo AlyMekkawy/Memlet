@@ -17,12 +17,13 @@ type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   landing: Landing;
+  onCreate: () => void;
   onOpen: (id: string | null, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, landing, onOpen, onOpenEntry, onFocusMode }: Props) {
+export default function Entities({ entryId, creating, settings, onSettings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
@@ -95,6 +96,9 @@ export default function Entities({ entryId, creating, settings, onSettings, land
         </select>
         <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
           Edit Types
+        </button>
+        <button type="button" className="at-textlink" onClick={onCreate}>
+          New Entity
         </button>
       </div>
       {editing && <EntityTypes types={types} />}

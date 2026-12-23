@@ -12,6 +12,8 @@ test("NAV-05 a form or the same place twice leaves no step behind", () => {
   expect(back(trail).now.creating).toBe(false);
   const made = visit(trail, at({ page: "Journal", entryId: "new" }));
   expect(back(made).now.entryId).toBe("a");
+  const typing = visit(made, at({ page: "Journal", entryId: "new", focus: ALONE }));
+  expect(typing.now.fresh).toBe(false);
   const cancelled = visit(trail, entry);
   expect(back(cancelled).now.page).toBe("Home");
 });

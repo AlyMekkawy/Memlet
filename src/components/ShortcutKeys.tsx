@@ -25,7 +25,7 @@ export default function ShortcutKeys({ saved, onChange }: Props) {
   return (
     <>
       <p className="at-meta">
-        Click a field and press the keys you want. New Entry is always {NEW}, Back is always {BACK}, and Ctrl+Enter opens
+        Click a field and press the keys you want. New Note is always {NEW}, Back is always {BACK}, and Ctrl+Enter opens
         the link at your cursor.
       </p>
       {problem && (

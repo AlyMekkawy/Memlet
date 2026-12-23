@@ -10,6 +10,7 @@ import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
 import { convertEntry, deleteEntry, getEntry, onEntryChanged, popOut, restoreEntry } from "../api/entries";
 import { codeOf, EntryBuffer } from "../state/autosave";
+import { firstLine } from "../state/entries";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
 import Appearance, { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
@@ -39,9 +40,10 @@ type Props = {
   onFocusMode?: () => void;
   layout: "page" | "book" | "stack" | "focus";
   landing?: Landing;
+  fresh?: boolean;
 };
 
-export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout, landing }: Props) {
+export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout, landing, fresh }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -62,6 +64,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   const creating = useRef(false);
   const foot = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
+  const named = useRef("");
 
   useEffect(() => {
     let alive = true;
@@ -72,6 +75,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
         entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
         savedTitle.current = full.entry.title;
+        named.current = firstLine(full.text);
         setNotice("");
         setLoaded(full);
         if (!entry.holding) {
@@ -145,6 +149,13 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     const next = { ...entity, ...part };
     setLoaded((now) => now && { ...now, entity: next });
     edit({ entity: { typeKey: next.typeKey, description: next.description } });
+  }
+
+  function write(text: string) {
+    const auto = fresh && title === named.current;
+    named.current = firstLine(text);
+    if (auto) setTitle(named.current);
+    edit(auto ? { text, title: named.current } : { text });
   }
 
   async function follow(target: Target, write: boolean) {
@@ -337,7 +348,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           <Editor
             loaded={loaded}
             landing={landing}
-            onChange={(text) => edit({ text })}
+            onChange={write}
             entities={known.ready ? known.entities : null}
             onFollow={(target, write) => void follow(target, write)}
           />

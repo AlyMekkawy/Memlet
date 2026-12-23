@@ -14,11 +14,12 @@ const MAX_SESSIONS = 6;
 type Props = {
   campaign: CampaignInfo;
   settings: Settings;
+  onNew: () => void;
   onOpen: (entry: EntrySummary, write: boolean) => void;
   onClosed: () => void;
 };
 
-export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
+export default function Home({ campaign, settings, onNew, onOpen, onClosed }: Props) {
   const { entries, ready, error } = useEntries();
   const [status, setStatus] = useState(campaign.recentsError?.message ?? "");
   const sessions = entries
@@ -52,6 +53,9 @@ export default function Home({ campaign, settings, onOpen, onClosed }: Props) {
       </div>
       <p className="at-meta">{campaign.path}</p>
       <div className="app-actions">
+        <button type="button" className="at-textlink" onClick={onNew}>
+          New Session
+        </button>
         <button type="button" className="at-textlink" onClick={() => void run(revealCampaignFolder)}>
           Open Campaign Folder
         </button>

@@ -18,12 +18,13 @@ type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   landing: Landing;
+  fresh: boolean;
   onOpenEntity: (id: string, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onLeave: () => void;
 };
 
-export default function Focus({ id, panes, onPut, settings, onSettings, landing, onOpenEntity, onOpenEntry, onLeave }: Props) {
+export default function Focus({ id, panes, onPut, settings, onSettings, landing, fresh, onOpenEntity, onOpenEntry, onLeave }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [listing, setListing] = useState(false);
@@ -179,6 +180,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
                 known={known}
                 layout={side ? "stack" : "focus"}
                 landing={side ? undefined : landing}
+                fresh={!side && fresh}
                 onOpenEntity={(target, write) => pick(target, () => onOpenEntity(target, write))}
                 onOpenEntry={(entry, write) => pick(entry.id, () => onOpenEntry(entry, write))}
               />

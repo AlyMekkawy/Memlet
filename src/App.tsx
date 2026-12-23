@@ -1,10 +1,20 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
+import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, onSettingsChanged, updateSettings } from "./api/campaign";
-import { closePopouts, closeWindow, onReconcileFinished, onShowEntry } from "./api/entries";
+import {
+  closePopouts,
+  closeWindow,
+  createEntry,
+  getEntry,
+  listEntries,
+  onReconcileFinished,
+  onShowEntry,
+  saveEntry,
+} from "./api/entries";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
@@ -16,6 +26,8 @@ import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
+import { today } from "./state/dates";
+import { BLANK } from "./state/entries";
 import { ALONE, back, cursors, NO_WORDS, open, PAGES, type Place, put, START, TABS, TOOLS, visit } from "./state/places";
 import { DEFAULT_SETTINGS } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
@@ -33,6 +45,8 @@ export default function App() {
   const [asked, setAsked] = useState(0);
   const [landing, setLanding] = useState({ write: false });
   const main = useRef<HTMLElement>(null);
+  const making = useRef(false);
+  const blank = useRef<string | null>(null);
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
@@ -68,7 +82,7 @@ export default function App() {
       if (e.repeat) return;
       if (goBack) void move(back);
       else if (page) openPage(page);
-      else startNew();
+      else void startNew();
     };
     window.addEventListener("keydown", press, true);
     return () => window.removeEventListener("keydown", press, true);
@@ -84,6 +98,7 @@ export default function App() {
     setTrail(START);
     setLanding({ write: false });
     cursors.clear();
+    blank.current = null;
     setNotice(problem);
     setCampaign(info);
   }
@@ -109,7 +124,7 @@ export default function App() {
   }
 
   const go = (next: Partial<Place>, write?: boolean) =>
-    move((now) => visit(now, { ...now.now, creating: false, ...next }), write);
+    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), write);
 
   function change(patch: SettingsPatch) {
     setSettings((now) => now && { ...now, ...patch });
@@ -123,7 +138,40 @@ export default function App() {
   const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);
   const openSummary = (entry: EntrySummary, write?: boolean) =>
     entry.isEntity ? openEntity(entry.id, write) : openEntry(entry.id, write);
-  const startNew = () => void go({ page: making, creating: true });
+
+  async function make(create: () => Promise<EntryFull>, fresh: boolean) {
+    if (making.current) return;
+    making.current = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    try {
+      await flushAll();
+      const { entry } = await create();
+      await go({ page: "Journal", entryId: entry.id, fresh }, true);
+    } catch (e) {
+      setNotice(messageOf(e));
+      setLanding({ write: true });
+    }
+    making.current = false;
+  }
+
+  const startNew = () =>
+    make(async () => {
+      const last = blank.current ? await getEntry(blank.current).catch(() => null) : null;
+      if (last && !last.entry.deleted && last.entry.type === "note" && last.entry.title === BLANK && !last.text) return last;
+      const made = await createEntry("note", BLANK);
+      blank.current = made.entry.id;
+      return made;
+    }, true);
+
+  const startSession = () =>
+    make(async () => {
+      const last = (await listEntries()).reduce((most, { sessionNumber: n }) => Math.max(most, n ?? -1), -1);
+      const made = await createEntry("session", `Session ${last + 1}`);
+      const session = { number: made.entry.sessionNumber, date: today() };
+      await saveEntry(made.entry.id, { session }, made.revision).catch((e) => setNotice(messageOf(e)));
+      return made;
+    }, false);
+
   const openPage = (page: Place["page"]) => {
     if (page === "Search") setAsked(asked + 1);
     void go({
@@ -136,7 +184,6 @@ export default function App() {
   const focusMode = () => void go({ focus: ALONE }, true);
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
-  const making = place.page === "Entities" ? "Entities" : "Journal";
   const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
@@ -208,8 +255,8 @@ export default function App() {
           </button>
         )}
         {ready && !focused && (
-          <button type="button" className="at-btn app-new" title={NEW} onClick={startNew}>
-            {making === "Entities" ? "New Entity" : "New Entry"}
+          <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
+            New Note
           </button>
         )}
       </header>)}
@@ -228,17 +275,17 @@ export default function App() {
               onOpenEntry={openSummary}
               onLeave={() => void go({ focus: null }, true)}
               landing={landing}
+              fresh={place.fresh}
             />
           ) : place.page === "Home" ? (
-            <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />
+            <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
           ) : place.page === "Journal" ? (
             <Journal
               entryId={place.entryId}
-              creating={place.creating}
+              fresh={place.fresh}
               settings={settings}
               onSettings={change}
               landing={landing}
-              onOpen={openEntry}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}
@@ -250,6 +297,7 @@ export default function App() {
               settings={settings}
               onSettings={change}
               landing={landing}
+              onCreate={() => void go({ page: "Entities", creating: true })}
               onOpen={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}
@@ -272,7 +320,7 @@ export default function App() {
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />
           ) : (
-            <Sessions settings={settings} onSettings={change} onOpen={openSummary} />
+            <Sessions settings={settings} onSettings={change} onNew={() => void startSession()} onOpen={openSummary} />
           )}
         </main>
         {ready && !focused && (

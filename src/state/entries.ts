@@ -49,3 +49,12 @@ const compare = (a: string | number, b: string | number) => (a < b ? 1 : a > b ?
 
 export const byPlayDate = (a: EntrySummary, b: EntrySummary) =>
   compare(a.sessionDate ?? "", b.sessionDate ?? "") || compare(a.sessionNumber ?? -1, b.sessionNumber ?? -1);
+
+export const BLANK = "New Note";
+const MAX_TITLE = 80;
+
+export function firstLine(text: string) {
+  const line = text.split("\n").find((row) => row.replace(/[\s#>*+-]/g, "")) ?? "";
+  const plain = line.replace(/^(?:[\s#>*+-]+|\[[ xX]\])+/, "").replace(/\*\*|__|==|~~|\[\[|\]\]|`/g, "");
+  return plain.slice(0, MAX_TITLE).trim() || BLANK;
+}
