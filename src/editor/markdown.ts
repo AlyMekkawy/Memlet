@@ -7,6 +7,7 @@ import {
   foldedRanges,
   foldEffect,
   foldKeymap,
+  ensureSyntaxTree,
   syntaxTree,
   unfoldEffect,
 } from "@codemirror/language";
@@ -120,6 +121,9 @@ function decorate(view: EditorView): DecorationSet {
           }
         } else if (SPANS[name]) {
           found.push(Decoration.mark({ class: SPANS[name] }).range(from, to));
+        } else if (name === "HorizontalRule") {
+          if (touched(from, to)) return;
+          found.push(Decoration.line({ class: "md-rule" }).range(line(from).from), hide.range(from, to));
         } else if (name === "ListMark") {
           const row = line(from);
           if (/[-*+]/.test(state.sliceDoc(from, to)) && !touched(row.from, row.to)) found.push(bullet.range(from, to));
@@ -300,6 +304,45 @@ function closeFormatting(view: EditorView, from: number, to: number, key: string
   return put(key, 1);
 }
 
+const toggle =
+  (style: string, mark: string) =>
+  ({ state, dispatch }: EditorView) => {
+    if (state.readOnly) return false;
+    const size = mark.length;
+    const change = state.changeByRange((range) => {
+      const picked = state.sliceDoc(range.from, range.to);
+      const from = range.from + (picked.length - picked.trimStart().length);
+      const to = Math.max(from, range.to - (picked.length - picked.trimEnd().length));
+      const tree = ensureSyntaxTree(state, to, 100) ?? syntaxTree(state);
+      let node = tree.resolveInner(from, 1);
+      while (node.parent && !(node.name === style && node.from <= from && node.to >= to)) node = node.parent;
+      if (node.name === style) {
+        if (from === to && to === node.to - size) return { range: EditorSelection.cursor(node.to) };
+        const inside = (at: number) => Math.min(Math.max(at, node.from + size), node.to - size) - size;
+        return {
+          changes: [
+            { from: node.from, to: node.from + size },
+            { from: node.to - size, to: node.to },
+          ],
+          range: EditorSelection.range(inside(from), inside(to)),
+        };
+      }
+      if (from === to && state.sliceDoc(from - size, from) === mark && state.sliceDoc(to, to + size) === mark) {
+        return { changes: { from: from - size, to: to + size }, range: EditorSelection.cursor(from - size) };
+      }
+      const word = (from === to && state.wordAt(from)) || { from, to };
+      return {
+        changes: [
+          { from: word.from, insert: mark },
+          { from: word.to, insert: mark },
+        ],
+        range: EditorSelection.range(from + size, to + size),
+      };
+    });
+    dispatch(state.update(change, { scrollIntoView: true, userEvent: "input" }));
+    return true;
+  };
+
 const MARGIN = 72;
 const brackets = ["(", "[", "{", "'", '"', "`", "*", "_"];
 
@@ -330,6 +373,12 @@ export function editorState(
     arrows,
     preview,
     references(links),
+    Prec.high(
+      keymap.of([
+        { key: "Mod-b", run: toggle("StrongEmphasis", "**") },
+        { key: "Mod-i", run: toggle("Emphasis", "*") },
+      ]),
+    ),
     keymap.of([...closeBracketsKeymap, ...foldKeymap, ...historyKeymap, ...defaultKeymap]),
     EditorView.lineWrapping,
     EditorView.cursorScrollMargin.of(MARGIN),

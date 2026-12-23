@@ -347,6 +347,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
             onChange={write}
             entities={known.ready ? known.entities : null}
             onFollow={(target, write) => void follow(target, write)}
+            typeOf={(key) => known.types.find((t) => t.key === key)?.name ?? key}
           />
         )}
       </div>

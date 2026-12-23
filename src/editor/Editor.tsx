@@ -7,17 +7,19 @@ import { type Links, setEntities } from "./references";
 
 type Props = { loaded: EntryFull; landing?: Landing; onChange: (text: string) => void } & Links;
 
-export default function Editor({ loaded, landing, onChange, entities, onFollow }: Props) {
+export default function Editor({ loaded, landing, onChange, entities, onFollow, typeOf }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const change = useRef(onChange);
   const follow = useRef(onFollow);
   const known = useRef(entities);
+  const types = useRef(typeOf);
   const { id } = loaded.entry;
 
   useEffect(() => {
     change.current = onChange;
     follow.current = onFollow;
+    types.current = typeOf;
   });
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow }
           {
             entities: known.current,
             onFollow: (target, write) => follow.current(target, write),
+            typeOf: (key) => types.current?.(key) ?? key,
           },
           cursors.get(id),
         ),

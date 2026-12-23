@@ -1,10 +1,12 @@
-import { autocompletion, type CompletionContext, pickedCompletion } from "@codemirror/autocomplete";
+import { autocompletion, type CompletionContext, completionStatus, pickedCompletion } from "@codemirror/autocomplete";
 import { type EditorState, type Extension, Prec, type Range, StateEffect, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
   keymap,
+  showTooltip,
+  type Tooltip,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
@@ -12,7 +14,11 @@ import {
 import type { EntitySummary } from "../api/bindings/EntitySummary";
 
 export type Target = { entryId: string } | { create: string };
-export type Links = { entities: EntitySummary[] | null; onFollow: (target: Target, write: boolean) => void };
+export type Links = {
+  entities: EntitySummary[] | null;
+  onFollow: (target: Target, write: boolean) => void;
+  typeOf?: (key: string) => string;
+};
 type Match = { entity?: EntitySummary; shared: boolean };
 type Known = { entities: EntitySummary[]; match: ReturnType<typeof matcher> } | null;
 
@@ -88,7 +94,8 @@ const hide = Decoration.replace({});
 const plain = Decoration.mark({ class: "at-ref", attributes: { title: "Ctrl+click to open." } });
 const flagged = (title: string) => Decoration.mark({ class: "at-ref at-ref-new", attributes: { title } });
 const unknown = flagged("No entity has this name or key. Ctrl+click to create it.");
-const shared = flagged("More than one entity has this name. Use a lookup key.");
+const SHARED = "More than one entity has this name. Use a lookup key.";
+const shared = flagged(SHARED);
 
 function decorate(view: EditorView): DecorationSet {
   const { state } = view;
@@ -149,11 +156,49 @@ function targetAt(state: EditorState, at: number): Target | null {
   return shared ? null : { create: raw.trim() };
 }
 
-function suggest(context: CompletionContext) {
+const linkAt = (state: EditorState, at: number) => {
+  const row = state.doc.lineAt(at);
+  const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at <= row.from + l.to + 2);
+  return link && row.from + link.from;
+};
+
+function hintAt(state: EditorState): Tooltip | null {
+  const { main } = state.selection;
+  const link = main.empty && state.field(known) && !completionStatus(state) ? linkAt(state, main.head) : undefined;
+  if (link === undefined) return null;
+  const target = targetAt(state, link);
+  const says = !target
+    ? SHARED
+    : "create" in target
+      ? `Ctrl+click or Ctrl+Enter creates “${target.create}” and opens its page.`
+      : `Ctrl+click or Ctrl+Enter opens ${state.field(known)?.entities.find((e) => e.entryId === target.entryId)?.name}.`;
+  return {
+    pos: link,
+    create: () => {
+      const dom = document.createElement("div");
+      dom.className = "md-hint";
+      dom.textContent = says;
+      return { dom };
+    },
+  };
+}
+
+const hint = StateField.define<{ at: Tooltip | null; key: string }>({
+  create: () => ({ at: null, key: "" }),
+  update(value, { state, startState }) {
+    const at = hintAt(state);
+    const key = at ? `${at.pos} ${state.doc.lineAt(at.pos).text}` : "";
+    return key === value.key && state.field(known) === startState.field(known) ? value : { at, key };
+  },
+  provide: (field) => showTooltip.from(field, ({ at }) => at),
+});
+
+const suggest = ({ onFollow, typeOf = (key) => key }: Links) => (context: CompletionContext) => {
   const typed = context.matchBefore(/\[\[[^[\]]*$/);
   if (!typed || context.state.sliceDoc(typed.from - 1, typed.from) === "!") return null;
   const wanted = typed.text.slice(2).trimStart().toLowerCase();
-  const entities = context.state.field(known)?.entities ?? [];
+  const now = context.state.field(known);
+  const entities = now?.entities ?? [];
   const rank = (e: EntitySummary) => {
     const [name, key] = [e.name.toLowerCase(), e.key];
     if (name.startsWith(wanted) || key.startsWith(wanted)) return 0;
@@ -163,9 +208,26 @@ function suggest(context: CompletionContext) {
     .filter((e) => !e.deleted && rank(e) < 2)
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
     .slice(0, MAX_SUGGESTIONS)
-    .map((e) => ({ label: e.name, detail: e.key, apply: pick(e.key) }));
+    .map((e) => ({
+      label: e.name,
+      detail: [typeOf(e.typeKey), e.key !== fold(e.name) && e.key].filter(Boolean).join(" · "),
+      apply: pick(e.key),
+    }));
+  const fresh = typed.text.slice(2).trim();
+  const found = now?.match(fresh);
+  if (fresh && found && !found.entity && !found.shared) {
+    const finish = pick(fresh);
+    options.push({
+      label: `Create “${fresh}”`,
+      detail: "",
+      apply: (...at) => {
+        finish(...at);
+        onFollow({ create: fresh }, true);
+      },
+    });
+  }
   return options.length > 0 ? { from: typed.from + 2, options, filter: false } : null;
-}
+};
 
 const pick = (key: string) => (view: EditorView, option: object, from: number, to: number) => {
   const rest = view.state.sliceDoc(to, view.state.doc.lineAt(to).to);
@@ -178,7 +240,8 @@ const pick = (key: string) => (view: EditorView, option: object, from: number, t
   });
 };
 
-export function references({ entities, onFollow }: Links): Extension {
+export function references(links: Links): Extension {
+  const { entities, onFollow } = links;
   return [
     known.init(() => know(entities)),
     preview,
@@ -187,18 +250,32 @@ export function references({ entities, onFollow }: Links): Extension {
         {
           key: "Mod-Enter",
           run({ state }) {
-            const at = state.selection.main.head;
-            const row = state.doc.lineAt(at);
-            const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at <= row.from + l.to + 2);
-            if (!link) return false;
-            const target = state.field(known) && targetAt(state, row.from + link.from);
+            const link = linkAt(state, state.selection.main.head);
+            if (link === undefined) return false;
+            const target = state.field(known) && targetAt(state, link);
             if (target) onFollow(target, true);
             return true;
           },
         },
       ]),
     ),
-    autocompletion({ override: [suggest], icons: false }),
+    Prec.high(
+      keymap.of([
+        {
+          key: "Enter",
+          run({ state, dispatch }) {
+            const { empty, head } = state.selection.main;
+            const row = state.doc.lineAt(head);
+            const rest = /^[^[\]]*\]\]/.exec(row.text.slice(head - row.from));
+            if (!empty || !rest || !/\[\[[^[\]]+$/.test(row.text.slice(0, head - row.from) + rest[0].slice(0, -2))) return false;
+            dispatch({ selection: { anchor: head + rest[0].length }, scrollIntoView: true });
+            return true;
+          },
+        },
+      ]),
+    ),
+    hint,
+    autocompletion({ override: [suggest(links)], icons: false }),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         const link = event.target instanceof Element ? event.target.closest(".at-ref") : null;
