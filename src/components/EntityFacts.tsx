@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
 import type { EntitySummary } from "../api/bindings/EntitySummary";
-import type { EntityType } from "../api/bindings/EntityType";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { messageOf } from "../api/campaign";
 import { keyUsers, listMentions, renameKey } from "../api/entities";
 import { onEntryChanged } from "../api/entries";
+import { type Entities, nameTaken } from "../state/entities";
 import { useReloading } from "../state/entries";
 import EntryRow from "./EntryRow";
 
@@ -12,23 +12,26 @@ const NONE: EntrySummary[] = [];
 
 type Props = {
   entity: EntitySummary;
-  types: EntityType[];
+  known: Entities;
   reflections: boolean;
   onEdit: (part: { typeKey?: string; description?: string }) => void;
   onSave: () => Promise<void>;
   onOpen: (entry: EntrySummary) => void;
-  onBack: () => void;
+  onBack?: () => void;
 };
 
-export default function EntityFacts({ entity, types, reflections, onEdit, onSave, onOpen, onBack }: Props) {
+export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack }: Props) {
   const read = useCallback(() => listMentions(entity.entryId), [entity.entryId]);
+  const { types } = known;
   const { value: mentions, error } = useReloading(read, NONE, onEntryChanged);
 
   return (
     <>
-      <button type="button" className="at-textlink" onClick={onBack}>
-        All Entities
-      </button>
+      {onBack && (
+        <button type="button" className="at-textlink" onClick={onBack}>
+          All Entities
+        </button>
+      )}
       <div className="app-actions">
         <select
           className="at-stamp"
@@ -45,7 +48,7 @@ export default function EntityFacts({ entity, types, reflections, onEdit, onSave
           {!types.some((t) => t.key === entity.typeKey) && <option value={entity.typeKey}>{entity.typeKey}</option>}
         </select>
       </div>
-      <LookupKey key={entity.key} entity={entity} onSave={onSave} />
+      <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />
       <label className="at-group-label at-noteline">
         Visual description
         <textarea
@@ -62,7 +65,7 @@ export default function EntityFacts({ entity, types, reflections, onEdit, onSave
       </h3>
       <ul className="app-list">
         {mentions.map((entry) => (
-          <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={() => onOpen(entry)} />
+          <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={onOpen} />
         ))}
       </ul>
       {mentions.length === 0 && !error && (
@@ -79,12 +82,13 @@ export default function EntityFacts({ entity, types, reflections, onEdit, onSave
   );
 }
 
-function LookupKey({ entity, onSave }: Pick<Props, "entity" | "onSave">) {
+function LookupKey({ entity, known, onSave }: Pick<Props, "entity" | "known" | "onSave">) {
   const [key, setKey] = useState(entity.key);
   const [users, setUsers] = useState<EntrySummary[] | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const changed = key.trim().toLowerCase() !== entity.key;
+  const taken = changed && nameTaken(key, known.entities, entity.id);
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
@@ -127,6 +131,7 @@ function LookupKey({ entity, onSave }: Pick<Props, "entity" | "onSave">) {
           onChange={(e) => setKey(e.currentTarget.value)}
         />
       </label>
+      {taken && <p className="at-meta app-status">{taken}</p>}
       {changed && !users && (
         <div className="app-actions">
           <button type="submit" className="at-textlink">

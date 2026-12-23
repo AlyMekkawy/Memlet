@@ -24,6 +24,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   closeCampaign: vi.fn(async () => null),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
+  onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(),
@@ -37,6 +38,10 @@ vi.mock("./api/entries", () => ({
   closeHeard: vi.fn(async () => null),
   onEntryChanged: vi.fn(),
   onReconcileFinished: () => () => undefined,
+  onShowEntry: vi.fn(() => () => undefined),
+  closePopouts: vi.fn(async () => null),
+  popOut: vi.fn(async () => null),
+  closeRefused: vi.fn(async () => null),
 }));
 
 vi.mock("./api/entities", () => ({
@@ -136,6 +141,7 @@ beforeEach(() => {
       font: null,
       size: null,
     },
+    shortcuts: {},
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));
@@ -371,7 +377,7 @@ test("ENTRY-09 closing without saving is offered only after closing failed, unti
   await act(saveThenClose);
   expect(m.closeWindow).not.toHaveBeenCalled();
   fireEvent.click(offer() as HTMLElement);
-  expect(m.closeWindow).toHaveBeenCalledOnce();
+  await waitFor(() => expect(m.closeWindow).toHaveBeenCalledOnce());
 });
 
 test("two editors on one entry end up with the same text", async () => {
@@ -381,7 +387,7 @@ test("two editors on one entry end up with the same text", async () => {
       id="A"
       settings={settings}
       onSettings={() => undefined}
-      known={{ entities: [], types: [] }}
+      known={{ entities: [], types: [], ready: true, error: "" }} layout="page" onOpenEntry={() => undefined}
       onOpenEntity={() => undefined}
     />
   );
@@ -666,4 +672,15 @@ test("EDIT-06 appearance applies to the editor, is remembered and resets", async
   );
   fireEvent.click(screen.getByRole("button", { name: "Reset Appearance" }));
   await waitFor(() => expect(style()).toBe(""));
+});
+
+test("NAV-09 a conflict message can be dismissed", async () => {
+  add("A", "note");
+  await openEntry("A");
+  m.saveEntry.mockResolvedValueOnce({ revision: 1, changed: true, conflictCopy: "A.conflict-1.md" });
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "B" } });
+  await flushAll();
+  await screen.findByText(/A\.conflict-1\.md/);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/A\.conflict-1\.md/)).toBeNull();
 });

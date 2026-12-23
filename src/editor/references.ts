@@ -1,9 +1,10 @@
 import { autocompletion, type CompletionContext, pickedCompletion } from "@codemirror/autocomplete";
-import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import { type EditorState, type Extension, Prec, type Range, StateEffect, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
@@ -11,8 +12,9 @@ import {
 import type { EntitySummary } from "../api/bindings/EntitySummary";
 
 export type Target = { entryId: string } | { create: string };
-export type Links = { entities: EntitySummary[]; onFollow: (target: Target) => void };
+export type Links = { entities: EntitySummary[] | null; onFollow: (target: Target) => void };
 type Match = { entity?: EntitySummary; shared: boolean };
+type Known = { entities: EntitySummary[]; match: ReturnType<typeof matcher> } | null;
 
 const MAX_SUGGESTIONS = 8;
 const fold = (text: string) => text.trim().toLowerCase();
@@ -49,13 +51,15 @@ export function matcher(entities: EntitySummary[]) {
   };
 }
 
-export const setEntities = StateEffect.define<EntitySummary[]>();
+export const setEntities = StateEffect.define<EntitySummary[] | null>();
 
-const known = StateField.define({
-  create: () => ({ entities: [] as EntitySummary[], match: matcher([]) }),
+const know = (entities: EntitySummary[] | null): Known => entities && { entities, match: matcher(entities) };
+
+const known = StateField.define<Known>({
+  create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) {
-      if (effect.is(setEntities)) value = { entities: effect.value, match: matcher(effect.value) };
+      if (effect.is(setEntities)) value = know(effect.value);
     }
     return value;
   },
@@ -88,7 +92,8 @@ const shared = flagged("More than one entity has this name. Use a lookup key.");
 
 function decorate(view: EditorView): DecorationSet {
   const { state } = view;
-  const { match } = state.field(known);
+  const match = state.field(known)?.match;
+  if (!match) return Decoration.none;
   const found: Range<Decoration>[] = [];
   let done = -1;
   for (const visible of view.visibleRanges) {
@@ -139,7 +144,7 @@ function targetAt(state: EditorState, at: number): Target | null {
   const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at < row.from + l.to + 2);
   if (!link) return null;
   const raw = row.text.slice(link.from, link.to);
-  const { entity, shared } = state.field(known).match(raw);
+  const { entity, shared } = state.field(known)?.match(raw) ?? { shared: true };
   if (entity) return { entryId: entity.entryId };
   return shared ? null : { create: raw.trim() };
 }
@@ -148,7 +153,7 @@ function suggest(context: CompletionContext) {
   const typed = context.matchBefore(/\[\[[^[\]]*$/);
   if (!typed || context.state.sliceDoc(typed.from - 1, typed.from) === "!") return null;
   const wanted = typed.text.slice(2).trimStart().toLowerCase();
-  const { entities } = context.state.field(known);
+  const entities = context.state.field(known)?.entities ?? [];
   const rank = (e: EntitySummary) => {
     const [name, key] = [e.name.toLowerCase(), e.key];
     if (name.startsWith(wanted) || key.startsWith(wanted)) return 0;
@@ -163,7 +168,8 @@ function suggest(context: CompletionContext) {
 }
 
 const pick = (key: string) => (view: EditorView, option: object, from: number, to: number) => {
-  const end = view.state.sliceDoc(to, to + 2) === "]]" ? to + 2 : to;
+  const rest = view.state.sliceDoc(to, view.state.doc.lineAt(to).to);
+  const end = to + (/^[^[\]]*\]\]/.exec(rest)?.[0].length ?? 0);
   view.dispatch({
     changes: { from, to: end, insert: `${key}]]` },
     selection: { anchor: from + key.length + 2 },
@@ -174,8 +180,24 @@ const pick = (key: string) => (view: EditorView, option: object, from: number, t
 
 export function references({ entities, onFollow }: Links): Extension {
   return [
-    known.init(() => ({ entities, match: matcher(entities) })),
+    known.init(() => know(entities)),
     preview,
+    Prec.highest(
+      keymap.of([
+        {
+          key: "Mod-Enter",
+          run({ state }) {
+            const at = state.selection.main.head;
+            const row = state.doc.lineAt(at);
+            const link = findLinks(row.text).find((l) => row.from + l.from - 2 <= at && at <= row.from + l.to + 2);
+            if (!link) return false;
+            const target = state.field(known) && targetAt(state, row.from + link.from);
+            if (target) onFollow(target);
+            return true;
+          },
+        },
+      ]),
+    ),
     autocompletion({ override: [suggest], icons: false }),
     EditorView.domEventHandlers({
       mousedown(event, view) {

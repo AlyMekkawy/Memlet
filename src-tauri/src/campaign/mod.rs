@@ -32,6 +32,7 @@ pub struct Session {
     pub unlisted: Vec<String>,
     pub missing: Vec<String>,
     files: FileTable,
+    changed: Vec<(String, u64)>,
     _lock: File,
 }
 
@@ -50,6 +51,7 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         unlisted: Vec::new(),
         missing: Vec::new(),
         files: FileTable::default(),
+        changed: Vec::new(),
         _lock: lock,
     };
     let _ = session.finish_renames();

@@ -1,63 +1,98 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
+import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
-import { getSettings, messageOf, updateSettings } from "./api/campaign";
-import { closeWindow, onReconcileFinished } from "./api/entries";
+import { getSettings, messageOf, onSettingsChanged, updateSettings } from "./api/campaign";
+import { closePopouts, closeWindow, onReconcileFinished, onShowEntry } from "./api/entries";
 import Entities from "./pages/Entities";
+import Focus from "./pages/Focus";
 import Home from "./pages/Home";
 import Journal from "./pages/Journal";
 import Sessions from "./pages/Sessions";
+import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-
-const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
-type Place = {
-  page: (typeof TABS)[number];
-  entryId: string | null;
-  entityId: string | null;
-  creating: boolean;
-};
-const DEFAULTS: Settings = {
-  recent: [],
-  defaultFolder: null,
-  reflections: true,
-  collapsedGroups: [],
-  editor: { text: null, background: null, accent: null, font: null, size: null },
-};
-const START: Place = { page: "Home", entryId: null, entityId: null, creating: false };
+import { ALONE, back, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
+import { DEFAULT_SETTINGS } from "./state/settings";
+import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 export default function App() {
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [place, setPlace] = useState(START);
+  const [trail, setTrail] = useState(START);
   const [notice, setNotice] = useState("");
+  const [fileNotice, setFileNotice] = useState("");
   const [stuck, setStuck] = useState(false);
+  const [warned, setWarned] = useState(false);
 
-  useEffect(() => onReconcileFinished((result) => setNotice(result.error?.message ?? "")), []);
-  useEffect(() => onCloseFailed(setStuck), []);
+  const place = trail.now;
+  const ready = campaign !== null && settings !== null;
+  const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
+
+  useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
+  useEffect(() => onSettingsChanged((next) => setSettings((now) => now && next)), []);
+  useEffect(() => onShowEntry((entry) => openSummary(entry)), []);
+  useEffect(
+    () =>
+      onCloseFailed((failed, reason) => {
+        setStuck(failed);
+        setWarned(false);
+        if (reason) setNotice(reason);
+      }),
+    [],
+  );
   useEffect(() => onRenameRefused(setNotice), []);
+  useLayoutEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (!ready || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
+      const combo = comboOf(e);
+      const page = PAGES.find((name) => combo && shortcuts[name] === combo);
+      const goBack = e.key === "ArrowLeft" && e.altKey && !e.ctrlKey && !e.shiftKey;
+      if (!page && !goBack && combo !== NEW) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (goBack) void move(back);
+      else if (page) openPage(page);
+      else startNew();
+    };
+    window.addEventListener("keydown", press, true);
+    return () => window.removeEventListener("keydown", press, true);
+  });
 
   async function opened(info: CampaignInfo) {
     let problem = "";
     const read = await getSettings().catch((e) => {
       problem = messageOf(e);
-      return DEFAULTS;
+      return DEFAULT_SETTINGS;
     });
     setSettings(read);
-    setPlace(START);
+    setTrail(START);
     setNotice(problem);
     setCampaign(info);
   }
 
-  async function go(next: Partial<Place>) {
+  async function closeAnyway() {
+    try {
+      if (!warned) await closePopouts();
+      await closeWindow();
+    } catch (e) {
+      setWarned(true);
+      setNotice(`${messageOf(e)} Press Close Without Saving again to close everything and lose that text.`);
+    }
+  }
+
+  async function move(step: (trail: typeof START) => typeof START) {
     try {
       await flushAll();
     } catch {
       return;
     }
-    setPlace((now) => ({ ...now, creating: false, ...next }));
+    setTrail(step);
   }
+
+  const go = (next: Partial<Place>) => move((now) => visit(now, { ...now.now, creating: false, ...next }));
 
   function change(patch: SettingsPatch) {
     setSettings((now) => now && { ...now, ...patch });
@@ -69,41 +104,92 @@ export default function App() {
 
   const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
   const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
+  const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
+  const startNew = () => void go({ page: making, creating: true });
+  const openPage = (page: Place["page"]) =>
+    void go({ page, focus: null, ...(page === "Entities" && place.page === page && { entityId: null }) });
+  const focusMode = () => void go({ focus: ALONE });
+  const focused = ready && place.focus ? open(place) : null;
+  const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = place.page !== "Home" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
-  const ready = campaign !== null && settings !== null;
+  const spread = !focused && place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
     <div className="app">
-      <header className="at-cover">
+      {(!focused || message || stuck) && (<header className="at-cover">
+        {ready && !focused && (
+          <button
+            type="button"
+            className="at-iconbtn"
+            aria-label="Back"
+            title="Back (Alt+Left)"
+            disabled={trail.past.length === 0}
+            onClick={() => void move(back)}
+          >
+            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+          </button>
+        )}
         <h1 className="app-title">Memlet</h1>
-        {campaign && <span className="app-campaign">{campaign.name}</span>}
-        {notice && (
-          <span className="app-campaign app-status" role="alert">
-            {notice}
+        {ready && (
+          <span className="app-campaign">
+            {campaign.name} · {place.page}
           </span>
+        )}
+        {message && (
+          <>
+            <span className="app-campaign app-status" role="alert">
+              {message}
+            </span>
+            <button
+              type="button"
+              className="at-iconbtn"
+              aria-label="Dismiss"
+              onClick={() => {
+                setNotice("");
+                setFileNotice("");
+                setStuck(false);
+              }}
+            >
+              <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                <path d="M3 3l10 10M13 3 3 13" />
+              </svg>
+            </button>
+          </>
         )}
         {stuck && (
           <button
             type="button"
             className="at-btn"
-            onClick={() => void closeWindow().catch((e) => setNotice(messageOf(e)))}
+            onClick={() => void closeAnyway()}
           >
             Close Without Saving
           </button>
         )}
-        {ready && (
-          <button type="button" className="at-btn app-new" onClick={() => void go({ page: making, creating: true })}>
+        {ready && !focused && (
+          <button type="button" className="at-btn app-new" title={NEW} onClick={startNew}>
             {making === "Entities" ? "New Entity" : "New Entry"}
           </button>
         )}
-      </header>
-      <div className="app-book">
+      </header>)}
+      <div className={focused ? "app-book app-focused" : "app-book"}>
         <main className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
           {!ready ? (
             <Welcome onOpened={opened} />
+          ) : focused ? (
+            <Focus
+              id={focused}
+              panes={place.focus ?? ALONE}
+              onPut={(id, side) => void move((now) => visit(now, put(now.now, id, side)))}
+              settings={settings}
+              onSettings={change}
+              onOpenEntity={openEntity}
+              onOpenEntry={openSummary}
+              onLeave={() => void go({ focus: null })}
+            />
           ) : place.page === "Home" ? (
-            <Home campaign={campaign} settings={settings} onOpen={openEntry} onClosed={() => setCampaign(null)} />
+            <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />
           ) : place.page === "Journal" ? (
             <Journal
               entryId={place.entryId}
@@ -112,6 +198,8 @@ export default function App() {
               onSettings={change}
               onOpen={openEntry}
               onOpenEntity={openEntity}
+              onOpenEntry={openSummary}
+              onFocusMode={focusMode}
             />
           ) : place.page === "Entities" ? (
             <Entities
@@ -120,13 +208,16 @@ export default function App() {
               settings={settings}
               onSettings={change}
               onOpen={openEntity}
-              onOpenEntry={openEntry}
+              onOpenEntry={openSummary}
+              onFocusMode={focusMode}
             />
+          ) : place.page === "Settings" ? (
+            <SettingsPage settings={settings} onSettings={change} />
           ) : (
-            <Sessions settings={settings} onSettings={change} onOpen={openEntry} />
+            <Sessions settings={settings} onSettings={change} onOpen={openSummary} />
           )}
         </main>
-        {ready && (
+        {ready && !focused && (
           <nav className="app-tabs" aria-label="Pages">
             {TABS.map((page) => (
               <button
@@ -134,11 +225,21 @@ export default function App() {
                 type="button"
                 className="at-tab-main"
                 aria-current={page === place.page ? "page" : undefined}
-                onClick={() => void go({ page })}
+                title={shortcuts[page] ?? undefined}
+                onClick={() => openPage(page)}
               >
                 {page}
               </button>
             ))}
+            <button
+              type="button"
+              className="at-tab-tool"
+              aria-current={place.page === "Settings" ? "page" : undefined}
+              title={shortcuts.Settings ?? undefined}
+              onClick={() => openPage("Settings")}
+            >
+              Settings
+            </button>
           </nav>
         )}
       </div>

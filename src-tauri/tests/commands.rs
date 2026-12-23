@@ -1,9 +1,10 @@
 mod common;
 
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use common::Campaign;
-use memlet_lib::commands::campaign::{AppState, CloseGate};
+use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
 use memlet_lib::error::ErrorCode;
 
 fn state(campaign: &Campaign) -> AppState {
@@ -146,4 +147,113 @@ fn file_01_closing_never_waits_for_a_file_check_in_progress() {
     app.open_campaign(&campaign.path()).unwrap();
     let _checking = app.session.lock().unwrap();
     assert!(app.has_campaign());
+}
+
+#[test]
+fn pop_03_a_window_that_refuses_or_never_answers_stops_the_others_from_closing() {
+    let start = Instant::now();
+    let after = |ms| start + Duration::from_millis(ms);
+    let mut gate = CloseGate::default();
+    gate.press(start);
+    assert_eq!(gate.answer(after(1999)), Answer::Waiting);
+    assert_eq!(gate.answer(after(2000)), Answer::Silent);
+    gate.heard();
+    assert_eq!(gate.answer(after(60_000)), Answer::Waiting);
+    gate.refuse();
+    assert_eq!(gate.answer(after(60_000)), Answer::Refused);
+    assert!(!gate.press(after(61_000)));
+    assert_eq!(gate.answer(after(61_000)), Answer::Waiting);
+}
+
+#[test]
+fn pop_03_a_frozen_window_being_closed_no_longer_holds_up_the_rest() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let start = Instant::now();
+    let later = start + Duration::from_secs(3);
+    assert!(app.ask_to_close("popout-a", start));
+    assert!(app.ask_to_close("popout-b", later));
+    assert_eq!(app.close_answer("popout-a", later), Some(Answer::Silent));
+    assert!(!app.ask_to_close("popout-a", later));
+    assert_eq!(app.close_answer("popout-a", later), None);
+    assert_eq!(app.close_answer("popout-b", later), Some(Answer::Waiting));
+}
+
+#[test]
+fn entry_09_the_main_window_ignores_browser_keys_like_f5() {
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    assert_eq!(config["app"]["windows"][0]["browserAcceleratorKeys"], false);
+}
+
+#[test]
+fn pop_03_a_window_that_opens_while_the_others_close_is_asked_too() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let open = Mutex::new(vec!["popout-a"]);
+    let asked = Mutex::new(Vec::new());
+    let result = app.close_all(
+        || {
+            let open = open.lock().unwrap();
+            open.iter().map(|w| (w.to_string(), *w)).collect()
+        },
+        |window| {
+            asked.lock().unwrap().push(*window);
+            app.closing().get_mut(*window).unwrap().heard();
+            let mut open = open.lock().unwrap();
+            open.retain(|w| w != window);
+            if *window == "popout-a" {
+                open.push("popout-late");
+            }
+            true
+        },
+        |window| panic!("{window} was closed without saving"),
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(*asked.lock().unwrap(), ["popout-a", "popout-late"]);
+}
+
+#[test]
+fn pop_03_closing_stops_at_a_window_that_refuses_and_drops_one_that_cannot_be_asked() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let refused = app.close_all(
+        || vec![("popout-a".to_string(), "popout-a")],
+        |window| {
+            app.closing().get_mut(*window).unwrap().refuse();
+            true
+        },
+        |_| panic!("closed without saving"),
+    );
+    assert_eq!(refused, Err(("popout-a", Answer::Refused)));
+
+    let open = Mutex::new(vec![("popout-b".to_string(), "popout-b")]);
+    let gone = app.close_all(
+        || open.lock().unwrap().clone(),
+        |_| false,
+        |_| open.lock().unwrap().clear(),
+    );
+    assert_eq!(gone, Ok(()));
+}
+
+#[test]
+fn pop_02_two_quick_clicks_open_one_window() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let (open, made) = (Mutex::new(false), Mutex::new(0));
+    std::thread::scope(|threads| {
+        for _ in 0..2 {
+            threads.spawn(|| {
+                app.one_at_a_time(|| {
+                    if *open.lock().unwrap() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                    *made.lock().unwrap() += 1;
+                    *open.lock().unwrap() = true;
+                });
+            });
+        }
+    });
+    assert_eq!(*made.lock().unwrap(), 1);
 }

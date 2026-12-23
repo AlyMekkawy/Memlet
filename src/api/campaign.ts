@@ -1,9 +1,11 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CampaignInfo } from "./bindings/CampaignInfo";
 import type { RecentCampaign } from "./bindings/RecentCampaign";
 import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
+import { on } from "./entries";
 
 export const checkCampaign = (path: string) => invoke<null>("campaign_check", { path });
 export const openCampaign = (path: string) => invoke<CampaignInfo>("campaign_open", { path });
@@ -27,3 +29,6 @@ export function messageOf(error: unknown): string {
   }
   return String(error);
 }
+
+export const appVersion = () => getVersion();
+export const onSettingsChanged = (run: (settings: Settings) => void) => on("settings-changed", run);

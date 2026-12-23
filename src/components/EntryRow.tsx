@@ -1,3 +1,4 @@
+import type { DragEvent, ReactNode } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { localDay } from "../state/dates";
 import { MoodFace } from "./Mood";
@@ -19,16 +20,19 @@ type Props = {
   entry: EntrySummary;
   current?: boolean;
   reflections: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (entry: EntrySummary) => void;
+  onDragStart?: (e: DragEvent) => void;
+  children?: ReactNode;
 };
 
-export default function EntryRow({ entry, current, reflections, onOpen }: Props) {
+export default function EntryRow({ entry, current, reflections, onOpen, onDragStart, children }: Props) {
   return (
-    <li>
-      <button type="button" className="at-row" aria-current={current || undefined} onClick={() => onOpen(entry.id)}>
+    <li draggable={onDragStart !== undefined} onDragStart={onDragStart}>
+      <button type="button" className="at-row" aria-current={current || undefined} onClick={() => onOpen(entry)}>
         <span className="at-title">{entry.title}</span> <span className="at-sub">{details(entry)}</span>
         {reflections && entry.type === "session" && <MoodFace mood={entry.mood} />}
       </button>
+      {children}
     </li>
   );
 }

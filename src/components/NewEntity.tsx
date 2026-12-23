@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
-import { type Entities, suggestKey } from "../state/entities";
+import { type Entities, nameTaken, suggestKey } from "../state/entities";
 
-type Props = Entities & { onCreated: (id: string) => void; onCancel: () => void };
+type Props = Pick<Entities, "entities" | "types"> & { onCreated: (id: string) => void; onCancel: () => void };
 
 export default function NewEntity({ entities, types, onCreated, onCancel }: Props) {
   const [name, setName] = useState("");
@@ -12,6 +12,7 @@ export default function NewEntity({ entities, types, onCreated, onCancel }: Prop
   const [status, setStatus] = useState("");
   const busy = useRef(false);
   const key = ownKey ?? suggestKey(name, entities);
+  const taken = nameTaken(key, entities);
 
   async function create() {
     if (busy.current) return;
@@ -72,6 +73,7 @@ export default function NewEntity({ entities, types, onCreated, onCancel }: Prop
         />
       </label>
       <p className="at-meta">Typing [[{key || "lookup key"}]] in any entry links to this entity.</p>
+      {taken && <p className="at-meta app-status">{taken}</p>}
       <div className="app-actions">
         <button type="submit" className="at-textlink">
           Create Entity

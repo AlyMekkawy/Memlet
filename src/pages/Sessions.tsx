@@ -1,8 +1,10 @@
 import { useState } from "react";
+import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryRow from "../components/EntryRow";
 import { MoodFace, MoodPicker } from "../components/Mood";
+import Paige from "../components/Paige";
 import { monthName, monthOf, monthWeeks, shiftMonth, thisMonth } from "../state/dates";
 import { byPlayDate, useEntries } from "../state/entries";
 
@@ -11,17 +13,18 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
-  onOpen: (id: string) => void;
+  onOpen: (entry: EntrySummary) => void;
 };
 
 export default function Sessions({ settings, onSettings, onOpen }: Props) {
-  const { entries, error } = useEntries();
+  const { entries, ready, error } = useEntries();
   const [mood, setMood] = useState<number | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   const sessions = entries.filter((e) => e.type === "session" && !e.deleted).sort(byPlayDate);
   const wanted = settings.reflections ? mood : null;
   const shown = sessions.filter((e) => wanted === null || e.mood === wanted);
+  const empty = ready && shown.length === 0;
   const latest = sessions[0]?.sessionDate;
   const month = picked ?? (latest ? monthOf(latest) : thisMonth());
 
@@ -52,7 +55,8 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
             <EntryRow key={e.id} entry={e} reflections={settings.reflections} onOpen={onOpen} />
           ))}
         </ul>
-        {shown.length === 0 && !error && <p className="at-meta app-status">No sessions here.</p>}
+        {empty && <Paige mood={error ? "worried" : "idle"} />}
+        {empty && !error && <p className="at-meta app-status">No sessions here.</p>}
       </section>
       <section className="app-leaf at-leaf-right" aria-label="Calendar">
         <div className="at-month">
@@ -100,7 +104,7 @@ export default function Sessions({ settings, onSettings, onOpen }: Props) {
                       shown
                         .filter((e) => e.sessionDate === day)
                         .map((e) => (
-                          <button key={e.id} type="button" className="at-textlink" onClick={() => onOpen(e.id)}>
+                          <button key={e.id} type="button" className="at-textlink" onClick={() => onOpen(e)}>
                             {settings.reflections && <MoodFace mood={e.mood} />}
                             {e.title}
                           </button>

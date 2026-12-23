@@ -23,7 +23,7 @@ const entity = (name: string, key: string, deleted = false): EntitySummary => ({
 });
 const elara = entity("Elara Moon", "elara");
 
-function open(text: string, entities: EntitySummary[] = [elara], onFollow: (target: Target) => void = () => undefined) {
+function open(text: string, entities: EntitySummary[] | null = [elara], onFollow: (target: Target) => void = () => undefined) {
   view = new EditorView({ state: editorState(text, () => undefined, { entities, onFollow }), parent: document.body });
   return view;
 }
@@ -120,6 +120,9 @@ test("REF-06 picking a suggestion writes the lookup key and closes the link once
   for (const [before, after] of [
     ["[[El|", "[[elara]]|"],
     ["[[El|]] x", "[[elara]]| x"],
+    ["[[Ela|ra Moon]] x", "[[elara]]| x"],
+    ["[[El| and [[tom]]", "[[elara]]| and [[tom]]"],
+    ["[[El| left", "[[elara]]| left"],
   ]) {
     await suggest(before, [elara]);
     expect(acceptCompletion(view)).toBe(true);
@@ -128,4 +131,35 @@ test("REF-06 picking a suggestion writes the lookup key and closes the link once
     expect(`${text.slice(0, head)}|${text.slice(head)}`).toBe(after);
     view.destroy();
   }
+});
+
+test("REF-07 Ctrl+Enter follows the link at the cursor, and is an ordinary key elsewhere", () => {
+  const follow = vi.fn();
+  const enter = () =>
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  open("[[elara]] or [[Old Tom]] [[Twin]]", [elara, entity("Twin", "a"), entity("Twin", "b")], follow);
+  for (const at of [0, 4, 9]) {
+    view.dispatch({ selection: { anchor: at } });
+    enter();
+  }
+  expect(follow.mock.calls).toEqual(Array(3).fill([{ entryId: "p-elara" }]));
+  view.dispatch({ selection: { anchor: 16 } });
+  enter();
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  view.dispatch({ selection: { anchor: 30 } });
+  enter();
+  expect(follow).toHaveBeenCalledTimes(4);
+  expect(view.state.doc.lines).toBe(1);
+  view.dispatch({ selection: { anchor: 11 } });
+  enter();
+  expect(view.state.doc.lines).toBe(2);
+});
+
+test("REF-07 Ctrl+Enter on a link never adds a line, even before the entities are known", () => {
+  const follow = vi.fn();
+  open("[[elara]]", null, follow);
+  view.dispatch({ selection: { anchor: 4 } });
+  view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  expect(textOf(view.state)).toBe("[[elara]]");
+  expect(follow).not.toHaveBeenCalled();
 });

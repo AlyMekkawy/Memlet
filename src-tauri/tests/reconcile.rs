@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use common::Campaign;
 use memlet_lib::campaign::open;
+use memlet_lib::store::entries::EntryType;
 
 fn first_entry(campaign: &Campaign) -> (String, std::path::PathBuf) {
     let path = fs::read_dir(campaign.path().join("entries"))
@@ -298,4 +299,31 @@ fn budgets_for_big_campaigns_hold() {
     eprintln!("OPEN 2000 {opened:?} RECONCILE 2000 {idle:?}");
     assert!(opened.as_millis() < 2000, "open took {opened:?}");
     assert!(idle.as_millis() < 200, "reconcile took {idle:?}");
+}
+
+#[test]
+fn file_01_an_outside_edit_found_by_opening_the_entry_is_reported_to_every_window() {
+    let campaign = Campaign::copy();
+    let (id, path) = first_entry(&campaign);
+    let mut session = open(&campaign.path()).unwrap();
+    session.get_entry(&id).unwrap();
+    session.take_changed();
+
+    fs::write(&path, "edited by a sync tool").unwrap();
+    let found = session.get_entry(&id).unwrap();
+    assert_eq!(session.take_changed(), [(id.clone(), found.revision)]);
+    session.get_entry(&id).unwrap();
+    assert!(session.take_changed().is_empty());
+
+    session.create_entry(EntryType::Note, "New").unwrap();
+    assert!(session.take_changed().is_empty());
+}
+
+#[test]
+fn file_01_opening_an_unchanged_entry_reports_nothing() {
+    let campaign = Campaign::copy();
+    let (id, _) = first_entry(&campaign);
+    let mut session = open(&campaign.path()).unwrap();
+    session.get_entry(&id).unwrap();
+    assert!(session.take_changed().is_empty());
 }

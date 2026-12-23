@@ -12,6 +12,8 @@ import type { CampaignInfo } from "../api/bindings/CampaignInfo";
 import type { RecentCampaign } from "../api/bindings/RecentCampaign";
 import type { Settings } from "../api/bindings/Settings";
 
+import Paige from "../components/Paige";
+
 type Props = { onOpened: (campaign: CampaignInfo) => Promise<void> };
 
 export default function Welcome({ onOpened }: Props) {
@@ -20,6 +22,7 @@ export default function Welcome({ onOpened }: Props) {
   const [parent, setParent] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [status, setStatus] = useState("");
+  const [pleased, setPleased] = useState(false);
   const busy = useRef(false);
 
   useEffect(() => {
@@ -33,6 +36,7 @@ export default function Welcome({ onOpened }: Props) {
     if (busy.current) return;
     busy.current = true;
     setStatus("");
+    setPleased(false);
     try {
       await action();
     } catch (e) {
@@ -59,11 +63,14 @@ export default function Welcome({ onOpened }: Props) {
   const chooseDefault = () =>
     run(async () => {
       const picked = await pickFolder(defaultPath);
-      if (picked) setSettings(await setDefaultFolder(picked));
+      if (!picked) return;
+      setSettings(await setDefaultFolder(picked));
+      setPleased(true);
     });
 
   return (
-    <section>
+    <section className="app-welcome">
+      <Paige mood={status ? "worried" : pleased ? "happy" : "idle"} />
       <h2 className="app-page-title">Campaigns</h2>
       <div className="at-orn">
         <i />

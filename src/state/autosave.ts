@@ -1,6 +1,6 @@
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import { messageOf } from "../api/campaign";
-import { closeHeard, closeWindow, saveEntry } from "../api/entries";
+import { closeHeard, closeRefused, closeWindow, saveEntry } from "../api/entries";
 
 export const SAVE_DELAY = 600;
 
@@ -9,11 +9,13 @@ type Hooks = {
   onConflict: (file: string) => void;
   onStale: () => void;
   onBlocked: () => void;
+  onSaved: (patch: EntryPatch) => void;
 };
 
 const open = new Set<EntryBuffer>();
-const watchers = new Set<(failed: boolean) => void>();
-const closeFailed = (failed: boolean) => watchers.forEach((run) => run(failed));
+type Failed = (failed: boolean, message?: string) => void;
+const watchers = new Set<Failed>();
+const closeFailed: Failed = (failed, message) => watchers.forEach((run) => run(failed, message));
 
 const refusals = new Set<(message: string) => void>();
 
@@ -22,7 +24,7 @@ export function onRenameRefused(run: (message: string) => void) {
   return () => void refusals.delete(run);
 }
 
-export function onCloseFailed(run: (failed: boolean) => void) {
+export function onCloseFailed(run: Failed) {
   watchers.add(run);
   return () => void watchers.delete(run);
 }
@@ -46,7 +48,11 @@ export class EntryBuffer {
   }
 
   get dirty() {
-    return this.running !== null || Object.keys({ ...this.patch, ...this.held }).length > 0;
+    return this.running !== null || Object.keys(this.patch).length > 0;
+  }
+
+  get holding() {
+    return Object.keys(this.held).length > 0;
   }
 
   loaded(revision: number) {
@@ -72,7 +78,7 @@ export class EntryBuffer {
     return this.send();
   }
 
-  private send(): Promise<void> {
+  send(): Promise<void> {
     clearTimeout(this.timer);
     if (!this.running && Object.keys(this.patch).length === 0) return Promise.resolve();
     this.running ??= this.save().finally(() => (this.running = null));
@@ -96,6 +102,7 @@ export class EntryBuffer {
         this.revision = result.revision;
         if (sending.text !== undefined) this.textRevision = result.revision;
         saved = true;
+        this.hooks.onSaved(sending);
         this.stale ||= result.revision > base + (result.changed ? 1 : 0);
         if (result.conflictCopy) this.hooks.onConflict(result.conflictCopy);
       } catch (e) {
@@ -121,13 +128,25 @@ export async function flushAll() {
   await Promise.all([...open].map((buffer) => buffer.flush()));
 }
 
-export async function saveThenClose() {
-  void closeHeard().catch(() => undefined);
+async function allSaved() {
   try {
     await flushAll();
+    return true;
   } catch {
     closeFailed(true);
+    void closeRefused().catch(() => undefined);
+    return false;
+  }
+}
+
+export async function saveThenClose(closeOthers?: () => Promise<unknown>) {
+  void closeHeard().catch(() => undefined);
+  if (!(await allSaved())) return;
+  try {
+    await closeOthers?.();
+  } catch (e) {
+    closeFailed(true, messageOf(e));
     return;
   }
-  await closeWindow();
+  if (await allSaved()) await closeWindow();
 }

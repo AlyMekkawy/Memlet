@@ -42,7 +42,7 @@ const NONE: EntrySummary[] = [];
 
 export function useEntries() {
   const { value, error } = useReloading(listEntries, NONE, onEntryChanged);
-  return { entries: value, error };
+  return { entries: value, ready: value !== NONE || error !== "", error };
 }
 
 const compare = (a: string | number, b: string | number) => (a < b ? 1 : a > b ? -1 : 0);

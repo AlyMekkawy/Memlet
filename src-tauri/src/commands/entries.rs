@@ -15,8 +15,12 @@ pub fn entry_list(state: State<AppState>) -> Result<Vec<EntrySummary>, AppError>
 }
 
 #[tauri::command(async)]
-pub fn entry_get(state: State<AppState>, id: String) -> Result<EntryFull, AppError> {
-    state.with_session(|s| s.get_entry(&id))
+pub fn entry_get(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> Result<EntryFull, AppError> {
+    state.changing(&app, |s| s.get_entry(&id))
 }
 
 #[tauri::command(async)]
@@ -39,10 +43,7 @@ pub fn entry_save(
     patch: EntryPatch,
     base_revision: u64,
 ) -> Result<EntrySaved, AppError> {
-    let mut saved = state.with_session(|s| s.save_entry(&id, patch, base_revision))?;
-    for (other, revision) in saved.others.drain(..) {
-        changed(&app, other, revision);
-    }
+    let saved = state.changing(&app, |s| s.save_entry(&id, patch, base_revision))?;
     if saved.changed {
         changed(&app, id, saved.revision);
     }

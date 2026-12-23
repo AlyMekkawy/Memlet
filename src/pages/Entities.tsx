@@ -1,9 +1,11 @@
 import { useState } from "react";
+import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntityTypes from "../components/EntityTypes";
 import EntryPage from "../components/EntryPage";
 import NewEntity from "../components/NewEntity";
+import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
 
 type Props = {
@@ -12,11 +14,13 @@ type Props = {
   settings: Settings;
   onSettings: (patch: SettingsPatch) => void;
   onOpen: (id: string | null) => void;
-  onOpenEntry: (id: string) => void;
+  onOpenEntry: (entry: EntrySummary) => void;
+  onFocusMode: () => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry }: Props) {
-  const { entities, types, error } = useEntities();
+export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry, onFocusMode }: Props) {
+  const known = useEntities();
+  const { entities, types, error } = known;
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [deleted, setDeleted] = useState(false);
@@ -32,12 +36,12 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
         id={entryId}
         settings={settings}
         onSettings={onSettings}
-        known={{ entities, types }}
+        known={known}
+        layout="book"
+        onFocusMode={onFocusMode}
         onOpenEntity={onOpen}
-        book={{
-          onOpen: (entry) => (entry.isEntity ? onOpen(entry.id) : onOpenEntry(entry.id)),
-          onBack: () => onOpen(null),
-        }}
+        onOpenEntry={onOpenEntry}
+        onBack={() => onOpen(null)}
       />
     );
   }
@@ -49,6 +53,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
       (e) => (deleted || !e.deleted) && (kind === "" || e.typeKey === kind) && e.name.toLowerCase().includes(wanted),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
+  const empty = (known.ready || error !== "") && shown.length === 0;
   const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
 
   return (
@@ -110,7 +115,8 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
           </li>
         ))}
       </ul>
-      {shown.length === 0 && !error && <p className="at-meta app-status">No entities here.</p>}
+      {empty && <Paige mood={error ? "worried" : "idle"} />}
+      {empty && !error && <p className="at-meta app-status">No entities here.</p>}
     </section>
   );
 }
