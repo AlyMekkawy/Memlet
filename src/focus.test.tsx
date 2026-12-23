@@ -165,6 +165,8 @@ test("FOCUS-03 the list can be searched, and picking an entry replaces the main 
   click("Entries");
   const list = within(screen.getByRole("region", { name: "Entries" }));
   expect(await list.findAllByRole("listitem")).toHaveLength(3);
+  expect(list.getByRole("button", { name: /^The Village/ }).textContent).toMatch(/Session · /);
+  expect(list.getByRole("button", { name: /^Elara/ }).textContent).toMatch(/Entity · Edited /);
   fireEvent.change(list.getByLabelText("Filter by title"), { target: { value: "vill" } });
   expect(list.getAllByRole("listitem")).toHaveLength(1);
   fireEvent.click(list.getByRole("button", { name: /^The Village/ }));

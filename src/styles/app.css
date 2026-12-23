@@ -41,23 +41,23 @@ html,body,#root{height:100%}
 .app-focus-bar{margin:var(--space-2) 0}
 .app-focus>.app-focus-row{flex:1;min-height:0;display:flex;padding:0}
 .app-focus-row>*{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
-.app-focus-list{flex:0 0 300px;padding:0 var(--space-4) var(--space-6) var(--space-6);border-right:1px solid var(--rule);animation:app-slide .16s ease-out}
+.app-focus-list{flex:0 0 360px;padding:0 var(--space-4) var(--space-6) var(--space-6);border-right:1px solid var(--rule);animation:app-slide .16s ease-out}
 .app-focus-row>.app-focus-panes{position:relative;flex:1;min-width:0;display:flex;overflow:hidden}
 .app-focus-panes>section{min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 .app-focus-pane{flex:1 1 0;padding:0 var(--space-4) var(--space-6);border-right:1px solid var(--rule)}
 .app-focus-main~.app-focus-pane{border-right:0;border-left:1px solid var(--rule)}
-.app-focus-pane .at-titlefield{font-size:24px}
+.app-focus-pane .at-titlefield{font-size:21px}
 .app-focus-head{display:flex;align-items:center;justify-content:space-between;padding:var(--space-1) 0;border-bottom:1px solid var(--rule);cursor:grab}
 .app-focus-list li{position:relative}
-.app-focus-sides{position:absolute;right:calc(var(--space-3) + var(--space-6));bottom:var(--space-2);display:flex;gap:var(--space-3);opacity:0}
-.app-focus-list li:hover .app-focus-sides,.app-focus-list li:focus-within .app-focus-sides{opacity:1}
+.app-focus-sides{position:absolute;right:var(--space-3);bottom:var(--space-1);display:flex;gap:var(--space-3)}
+.app-focus-list .at-sub{padding-right:84px}
 .app-drop{position:absolute;inset:0 50% 0 0;display:flex;align-items:center;justify-content:center;border:2px dashed var(--rule);background:var(--parchment);color:var(--muted);font:italic 400 16px var(--font-body);opacity:.9}
 .app-drop-right{inset:0 0 0 50%}
 .app-drop[data-over]{border-color:var(--oxblood);background:var(--row-selected);color:var(--oxblood)}
 .app-focus-main{flex:1.4 1 0;padding:0 var(--space-6) var(--space-6)}
 .app-focus-main>*{max-width:46rem;margin:0 auto}
 .app-focus-list .app-list{margin-top:var(--space-3)}
-@keyframes app-slide{from{margin-left:-300px}}
+@keyframes app-slide{from{margin-left:-360px}}
 .app-popout{height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;padding:0 var(--space-6) var(--space-6)}
 .app-map{height:100%;display:flex;flex-direction:column}
 .app-map>.at-map{flex:1;min-height:260px}

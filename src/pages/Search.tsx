@@ -6,20 +6,19 @@ import type { PageKind } from "../api/bindings/PageKind";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
 import { searchEntries } from "../api/search";
-import { details } from "../components/EntryRow";
+import { details, kindOf } from "../components/EntryRow";
 import Paige from "../components/Paige";
 import { arrows, useReloading } from "../state/entries";
 import type { Search as Asked } from "../state/places";
 
 const DELAY = 150;
 const NONE: SearchHit[] = [];
-const KINDS: [PageKind, string, string][] = [
-  ["session", "Sessions", "Session"],
-  ["theory", "Theories", "Theory"],
-  ["note", "Notes", "Note"],
-  ["entity", "Entities", "Entity"],
+const KINDS: [PageKind, string][] = [
+  ["session", "Sessions"],
+  ["theory", "Theories"],
+  ["note", "Notes"],
+  ["entity", "Entities"],
 ];
-const nameOf = ({ isEntity, type }: EntrySummary) => KINDS.find(([kind]) => kind === (isEntity ? "entity" : type))?.[2];
 
 type Props = {
   search: Asked;
@@ -108,7 +107,7 @@ export default function Search({ search, onSearch, onOpen }: Props) {
                   <Marked pieces={title} />
                 </span>
                 <span className="at-sub">
-                  {nameOf(entry)} · {details(entry)}
+                  {kindOf(entry)} · {details(entry)}
                 </span>
                 <span className="at-excerpt">
                   <Marked pieces={excerpt} />

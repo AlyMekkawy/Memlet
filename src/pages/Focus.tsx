@@ -118,6 +118,7 @@ export default function Focus({ id, panes, onPut, settings, landing, fresh, onOp
                   key={e.id}
                   entry={e}
                   current={e.id === id}
+                  typed
                   reflections={settings.reflections}
                   onOpen={() => pick(e.id, () => onOpenEntry(e, true))}
                   onDragStart={(event) => drag(event, e.id)}

@@ -3,6 +3,11 @@ import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { localDay, playDay } from "../state/dates";
 import { MoodFace } from "./Mood";
 
+export function kindOf({ isEntity, type }: EntrySummary) {
+  const kind = isEntity ? "entity" : type;
+  return kind[0].toUpperCase() + kind.slice(1);
+}
+
 export function details(entry: EntrySummary) {
   const session = entry.type === "session";
   return [
@@ -19,13 +24,14 @@ export function details(entry: EntrySummary) {
 type Props = {
   entry: EntrySummary;
   current?: boolean;
+  typed?: boolean;
   reflections: boolean;
   onOpen: (entry: EntrySummary, write: boolean) => void;
   onDragStart?: (e: DragEvent) => void;
   children?: ReactNode;
 };
 
-export default function EntryRow({ entry, current, reflections, onOpen, onDragStart, children }: Props) {
+export default function EntryRow({ entry, current, typed, reflections, onOpen, onDragStart, children }: Props) {
   return (
     <li draggable={onDragStart !== undefined} onDragStart={onDragStart}>
       <button
@@ -35,7 +41,7 @@ export default function EntryRow({ entry, current, reflections, onOpen, onDragSt
         aria-current={current || undefined}
         onClick={(e) => onOpen(entry, e.detail === 0)}
       >
-        <span className="at-title">{entry.title}</span> <span className="at-sub">{details(entry)}</span>
+        <span className="at-title">{entry.title}</span> <span className="at-sub">{typed && `${kindOf(entry)} · `}{details(entry)}</span>
         {reflections && entry.type === "session" && <MoodFace mood={entry.mood} />}
       </button>
       {children}
