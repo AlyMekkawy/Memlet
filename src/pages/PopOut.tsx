@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
-import { getSettings, messageOf, onSettingsChanged, updateSettings } from "../api/campaign";
+import { getSettings, messageOf, onSettingsChanged } from "../api/campaign";
 import { closeWindow, keepOnTop, nameWindow, showEntry } from "../api/entries";
 import EntryPage from "../components/EntryPage";
 import { Saving } from "../components/Status";
@@ -34,11 +33,6 @@ export default function PopOut({ id }: { id: string }) {
     if (title) run(nameWindow(title));
   }, [title]);
 
-  function change(patch: SettingsPatch) {
-    setSettings((now) => now && { ...now, ...patch });
-    run(updateSettings(patch));
-  }
-
   return (
     <main className="at-page app-popout">
       <div className="app-actions app-focus-bar">
@@ -70,7 +64,6 @@ export default function PopOut({ id }: { id: string }) {
         <EntryPage
           id={id}
           settings={settings}
-          onSettings={change}
           known={known}
           layout="stack"
           onOpenEntity={(target) => run(showEntry(target))}

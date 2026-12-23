@@ -5,14 +5,13 @@ import type { EntryPatch } from "../api/bindings/EntryPatch";
 import type { EntryType } from "../api/bindings/EntryType";
 import type { Reflection } from "../api/bindings/Reflection";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
 import { convertEntry, deleteEntry, getEntry, onEntryChanged, popOut, restoreEntry } from "../api/entries";
 import { codeOf, EntryBuffer } from "../state/autosave";
 import { firstLine } from "../state/entries";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
-import Appearance, { appearanceStyle } from "./Appearance";
+import { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
 import type { Landing } from "../state/places";
 import EntityFacts from "./EntityFacts";
@@ -32,7 +31,6 @@ const NOTES = [
 type Props = {
   id: string;
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
   known: Entities;
   onOpenEntity: (id: string, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
@@ -43,7 +41,7 @@ type Props = {
   fresh?: boolean;
 };
 
-export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout, landing, fresh }: Props) {
+export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout, landing, fresh }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -54,7 +52,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   const [conflict, setConflict] = useState("");
   const [problem, setProblem] = useState({ title: "", number: "" });
   const [confirming, setConfirming] = useState(false);
-  const [styling, setStyling] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const buffer = useRef<EntryBuffer | null>(null);
   const goodNumber = useRef<number | null>(null);
@@ -251,30 +248,37 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           </button>
         )}
       </div>
-      <input
-        className="at-field at-titlefield"
-        aria-label={entity ? "Name" : "Title"}
-        name="title"
-        autoComplete="off"
-        value={title}
-        aria-invalid={problem.title !== ""}
-        onFocus={() => {
-          if (title.trim() !== "") goodTitle.current = title;
-        }}
-        onChange={(e) => {
-          const text = e.currentTarget.value;
-          setTitle(text);
-          const blank = text.trim() === "";
-          setProblem((p) => ({
-            ...p,
-            title: blank ? `An ${noun.toLowerCase()} needs a ${entity ? "name" : "title"}.` : "",
-          }));
-          const patch = { title: blank ? goodTitle.current : text };
-          if (entity) buffer.current?.hold(patch);
-          else edit(patch);
-        }}
-        onKeyDown={(e) => entity && e.key === "Enter" && e.currentTarget.blur()}
-      />
+      <h2 className="app-heading">
+        <textarea
+          className="at-field at-titlefield"
+          rows={1}
+          aria-label={entity ? "Name" : "Title"}
+          name="title"
+          autoComplete="off"
+          value={title}
+          aria-invalid={problem.title !== ""}
+          onFocus={() => {
+            if (title.trim() !== "") goodTitle.current = title;
+          }}
+          onChange={(e) => {
+            const text = e.currentTarget.value.replace(/\s*[\r\n]+\s*/g, " ");
+            setTitle(text);
+            const blank = text.trim() === "";
+            setProblem((p) => ({
+              ...p,
+              title: blank ? `An ${noun.toLowerCase()} needs a ${entity ? "name" : "title"}.` : "",
+            }));
+            const patch = { title: blank ? goodTitle.current : text };
+            if (entity) buffer.current?.hold(patch);
+            else edit(patch);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            e.currentTarget.closest("article")?.querySelector<HTMLElement>(".cm-content")?.focus();
+          }}
+        />
+      </h2>
       {problem.title && <Status text={`${problem.title} The last one is kept.`} />}
       <div className="at-orn">
         <i />
@@ -338,7 +342,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
       {notice && <Status text={notice} onDismiss={() => setNotice("")} />}
       {known.error && <Status text={known.error} />}
-      {(!entity || layout !== "book") && portraits}
+      {entity && layout !== "book" && portraits}
       <div className="at-writing" style={appearanceStyle(settings.editor)}>
         {Editor && (
           <Editor
@@ -369,6 +373,7 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           ))}
         </section>
       )}
+      {!entity && portraits}
       {!bare && (<div
         className="app-actions"
         ref={foot}
@@ -378,9 +383,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           if (e.key === "Escape") setConfirming(false);
         }}
       >
-        <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
-          Editor Appearance
-        </button>
         {entry.deleted ? (
           <>
             {newKey !== null && (
@@ -425,7 +427,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           </button>
         )}
       </div>)}
-      {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
     </article>
   );
   if (!entity || bare) return article;

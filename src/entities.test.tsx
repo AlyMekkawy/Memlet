@@ -340,6 +340,15 @@ test("ENT-08 REF-02 an entity's page shows its facts and mentions beside its tex
   expect(facts.getByLabelText<HTMLTextAreaElement>("Visual description").value).toBe("silver hair");
   expect(await screen.findByText("Owes money.")).toBeTruthy();
   expect(screen.queryByLabelText("Entry type")).toBeNull();
+  const order = [
+    facts.getByRole("region", { name: "Pictures" }),
+    facts.getByLabelText("Visual description"),
+    facts.getByRole("heading", { level: 2, name: /Mentioned In/ }),
+    facts.getByLabelText("Lookup key"),
+  ];
+  order.slice(1).forEach((part, n) =>
+    expect(order[n].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(),
+  );
 
   fireEvent.click(await facts.findByRole("button", { name: /Session 4/ }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy());

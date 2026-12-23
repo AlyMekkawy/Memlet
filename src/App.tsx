@@ -309,7 +309,6 @@ export default function App() {
               panes={place.focus ?? ALONE}
               onPut={(id, side) => void move((now) => visit(now, put(now.now, id, side)))}
               settings={settings}
-              onSettings={change}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
               onLeave={() => void go({ focus: null }, true)}
@@ -339,7 +338,6 @@ export default function App() {
               entryId={place.entityId}
               creating={place.creating}
               settings={settings}
-              onSettings={change}
               landing={landing}
               onCreate={() => void go({ page: "Entities", creating: true })}
               onOpen={openEntity}
@@ -364,7 +362,7 @@ export default function App() {
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />
           ) : (
-            <Sessions kept={place.kept} keep={keep} settings={settings} onSettings={change} onNew={() => void startSession()} onOpen={openSummary} />
+            <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
           )}
         </main>
         {ready && !focused && (

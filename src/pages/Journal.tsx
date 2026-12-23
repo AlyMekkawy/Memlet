@@ -150,7 +150,6 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
             key={entryId}
             id={entryId}
             settings={settings}
-            onSettings={onSettings}
             known={known}
             layout="page"
             landing={landing}

@@ -15,7 +15,7 @@ html,body,#root{height:100%}
 .app-home .at-sechead{margin-top:var(--space-5)}
 .app-home .app-foot{margin:auto 0 0;padding-top:var(--space-5)}
 .app-headed{position:relative}
-.app-headed .at-textlink{position:absolute;right:0;bottom:var(--space-2)}
+.app-headed .at-textlink{position:absolute;right:0;top:0}
 .app-status{font-style:italic}
 .app-list{list-style:none;margin:0;padding:0}
 .app-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);padding:0;overflow:hidden}

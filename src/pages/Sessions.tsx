@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import EntryRow from "../components/EntryRow";
 import { MoodFace, MoodPicker } from "../components/Mood";
 import Paige from "../components/Paige";
@@ -13,12 +12,11 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 type Props = Keeping & {
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
   onNew: () => void;
   onOpen: (entry: EntrySummary, write: boolean) => void;
 };
 
-export default function Sessions({ kept, keep, settings, onSettings, onNew, onOpen }: Props) {
+export default function Sessions({ kept, keep, settings, onNew, onOpen }: Props) {
   const { entries, ready, error } = useEntries();
   const [mood, setMood] = useState(kept.mood ?? null);
   const [picked, setPicked] = useState(kept.month ?? null);
@@ -43,15 +41,6 @@ export default function Sessions({ kept, keep, settings, onSettings, onNew, onOp
             New Session
           </button>
         </div>
-        <label className="at-check-label app-actions">
-          <input
-            type="checkbox"
-            className="at-check"
-            checked={settings.reflections}
-            onChange={(e) => onSettings({ reflections: e.currentTarget.checked })}
-          />
-          Show reflections
-        </label>
         {settings.reflections && <MoodPicker label="Only show" value={mood} onChange={setMood} />}
         {error && (
           <p className="at-meta app-status" role="alert">

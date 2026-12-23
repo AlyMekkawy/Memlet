@@ -25,6 +25,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   closeCampaign: vi.fn(async () => null),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
+  appVersion: vi.fn(async () => "0.1.0"),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -459,7 +460,6 @@ test("two editors on one entry end up with the same text", async () => {
     <EntryPage
       id="A"
       settings={settings}
-      onSettings={() => undefined}
       known={{ entities: [], types: [], ready: true, error: "" }} layout="page" onOpenEntry={() => undefined}
       onOpenEntity={() => undefined}
     />
@@ -715,7 +715,10 @@ test("SESS-06 SESS-07 SESS-08 faces show and filter, and vanish without losing d
   expect(screen.getAllByRole("img", { name: "Mood 4 of 5" })).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Mood 4 of 5" }));
   expect(titles("Sessions")).toEqual(["Two"]);
-  fireEvent.click(screen.getByLabelText("Show reflections"));
+  expect(screen.queryByLabelText("Show reflections")).toBeNull();
+  await tab("Settings");
+  fireEvent.click(await screen.findByLabelText("Show reflections"));
+  await tab("Sessions");
   await waitFor(() => expect(titles("Sessions")).toHaveLength(4));
   expect(screen.queryAllByRole("img")).toEqual([]);
   fireEvent.click(leaf("Sessions").getByRole("button", { name: /Two/ }));
@@ -727,14 +730,13 @@ test("SESS-06 SESS-07 SESS-08 faces show and filter, and vanish without losing d
 test("EDIT-06 appearance applies to the editor, is remembered and resets", async () => {
   add("A", "note");
   await openEntry("A");
-  fireEvent.click(screen.getByRole("button", { name: "Editor Appearance" }));
-  const style = () => document.querySelector(".at-editor")?.parentElement?.getAttribute("style") ?? "";
+  expect(screen.queryByRole("button", { name: "Editor Appearance" })).toBeNull();
+  await tab("Settings");
+  await screen.findByLabelText("Font");
   fireEvent.change(screen.getByLabelText("Font"), {
     target: { value: "consolas" },
   });
-  await waitFor(() => expect(style()).toContain("--editor-font: var(--font-editor-consolas)"));
   fireEvent.change(screen.getByLabelText("Size"), { target: { value: "28" } });
-  await waitFor(() => expect(style()).toContain("--editor-size: 28px"));
   const accent = "#".padEnd(7, "1");
   fireEvent.change(screen.getByLabelText("Accent"), {
     target: { value: accent },
@@ -746,8 +748,16 @@ test("EDIT-06 appearance applies to the editor, is remembered and resets", async
       accent,
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Reset Appearance" }));
-  await waitFor(() => expect(style()).toBe(""));
+  const style = () => document.querySelector(".at-editor")?.parentElement?.getAttribute("style") ?? "";
+  await tab("Journal");
+  await editors();
+  expect(style()).toContain("--editor-font: var(--font-editor-consolas)");
+  expect(style()).toContain("--editor-size: 28px");
+  await tab("Settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Reset Appearance" }));
+  await tab("Journal");
+  await editors();
+  expect(style()).toBe("");
 });
 
 test("NAV-09 a conflict message can be dismissed", async () => {
@@ -959,4 +969,17 @@ test("HOME-01 ENTRY-13 an empty campaign says how to start and how to link", asy
   add("Note", "note");
   await openApp();
   expect(await screen.findByText("No sessions yet. New Session starts one.")).toBeTruthy();
+});
+
+test("ENTRY-03 a long title wraps, never holds a line break, and Enter goes on to the text", async () => {
+  add("A", "note");
+  await openEntry("A");
+  const title = screen.getByLabelText<HTMLTextAreaElement>("Title");
+  expect(title.tagName).toBe("TEXTAREA");
+  expect(screen.getByRole("heading", { level: 2, name: /A/ }).contains(title)).toBe(true);
+  fireEvent.change(title, { target: { value: "What the ledger says\r\nabout the ships\n" } });
+  expect(title.value).toBe("What the ledger says about the ships ");
+  title.focus();
+  expect(fireEvent.keyDown(title, { key: "Enter" })).toBe(false);
+  await inText();
 });

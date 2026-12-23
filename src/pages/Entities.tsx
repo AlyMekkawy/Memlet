@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { imageUrl } from "../api/images";
 import EntityTypes from "../components/EntityTypes";
 import EntryPage from "../components/EntryPage";
@@ -16,7 +15,6 @@ type Props = Keeping & {
   entryId: string | null;
   creating: boolean;
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
   landing: Landing;
   onCreate: () => void;
   onOpen: (id: string | null, write: boolean) => void;
@@ -24,7 +22,7 @@ type Props = Keeping & {
   onFocusMode: () => void;
 };
 
-export default function Entities({ kept, keep, entryId, creating, settings, onSettings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
+export default function Entities({ kept, keep, entryId, creating, settings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
@@ -45,7 +43,6 @@ export default function Entities({ kept, keep, entryId, creating, settings, onSe
         key={entryId}
         id={entryId}
         settings={settings}
-        onSettings={onSettings}
         known={known}
         layout="book"
         landing={landing}

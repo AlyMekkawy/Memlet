@@ -1,8 +1,6 @@
 import { type DragEvent, useLayoutEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
-import Appearance from "../components/Appearance";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import { Saving } from "../components/Status";
@@ -17,7 +15,6 @@ type Props = {
   panes: Panes;
   onPut: (id: string | null, side: Side) => void;
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
   landing: Landing;
   fresh: boolean;
   onOpenEntity: (id: string, write: boolean) => void;
@@ -25,11 +22,10 @@ type Props = {
   onLeave: () => void;
 };
 
-export default function Focus({ id, panes, onPut, settings, onSettings, landing, fresh, onOpenEntity, onOpenEntry, onLeave }: Props) {
+export default function Focus({ id, panes, onPut, settings, landing, fresh, onOpenEntity, onOpenEntry, onLeave }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [listing, setListing] = useState(false);
-  const [styling, setStyling] = useState(false);
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<Side | null>(null);
@@ -85,9 +81,6 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
         <button type="button" className="at-textlink" aria-expanded={listing} onClick={() => setListing(!listing)}>
           Entries
         </button>
-        <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
-          Editor Appearance
-        </button>
         <Saving />
         <button
           type="button"
@@ -101,7 +94,6 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
           </svg>
         </button>
       </div>
-      {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
       <div className="app-focus-row">
         {listing && (
           <section className="app-focus-list" aria-label="Entries" onKeyDown={arrows}>
@@ -179,7 +171,6 @@ export default function Focus({ id, panes, onPut, settings, onSettings, landing,
               <EntryPage
                 id={key}
                 settings={settings}
-                onSettings={onSettings}
                 known={known}
                 layout={side ? "stack" : "focus"}
                 landing={side ? undefined : landing}
