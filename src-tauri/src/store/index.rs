@@ -119,14 +119,19 @@ fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
     Ok(body)
 }
 
-pub fn rebuild(
-    db: &Connection,
-    read: impl Fn(&str) -> Option<String>,
-) -> Result<(usize, usize), AppError> {
+pub fn repair_search(db: &Connection) -> Result<(), AppError> {
     db.execute(
         "INSERT INTO entry_search (entry_search) VALUES ('rebuild')",
         [],
     )?;
+    Ok(())
+}
+
+pub fn rebuild(
+    db: &Connection,
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<(usize, usize), AppError> {
+    repair_search(db)?;
     let mut query = db.prepare("SELECT entry_id, body FROM entry_search")?;
     let mut bodies: HashMap<String, String> = query
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

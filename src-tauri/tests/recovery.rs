@@ -383,6 +383,51 @@ fn recv_02_both_indexes_are_built_again_from_the_files() {
     assert!(session.take_changed().is_empty());
 }
 
+fn break_search(session: &Session) {
+    session
+        .db
+        .execute_batch("DELETE FROM entry_search_data WHERE id = 10")
+        .unwrap();
+}
+
+#[test]
+fn recv_02_a_broken_search_index_and_an_outside_change_can_still_be_repaired() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let id = note(&mut session, "Diary", "before");
+    break_search(&session);
+    fs::write(file(&campaign, &id), "quillfish").unwrap();
+    for _ in 0..2 {
+        let damage = session.scan().unwrap().damage;
+        assert_eq!(damage.len(), 1, "{damage:?}");
+        assert!(damage[0].contains("search index"), "{damage:?}");
+    }
+    session.rebuild_indexes().unwrap();
+    assert_eq!(session.scan().unwrap(), Findings::default());
+    assert_eq!(query(&session.db, "quillfish", None).unwrap().len(), 1);
+    let told = session.take_changed();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, id);
+}
+
+#[test]
+fn recv_02_a_campaign_with_a_broken_search_index_still_opens_for_the_repair() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let id = note(&mut session, "Diary", "before");
+    break_search(&session);
+    drop(session);
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::write(file(&campaign, &id), "quillfish").unwrap();
+    let text = fs::File::options().write(true).open(file(&campaign, &id));
+    text.unwrap().set_modified(later).unwrap();
+    let mut session = open(&campaign.path()).unwrap();
+    assert!(session.scan().unwrap().damage[0].contains("search index"));
+    session.rebuild_indexes().unwrap();
+    assert_eq!(session.scan().unwrap(), Findings::default());
+    assert_eq!(query(&session.db, "quillfish", None).unwrap().len(), 1);
+}
+
 #[test]
 fn recv_02_a_rebuild_that_fails_halfway_changes_nothing() {
     let campaign = Campaign::copy();

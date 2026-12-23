@@ -281,8 +281,14 @@ impl Session {
     }
 
     pub fn scan(&mut self) -> Result<Findings, AppError> {
-        self.refresh()?;
+        let refreshed = match self.refresh() {
+            Err(e) if e.code != ErrorCode::Database => return Err(e),
+            refreshed => refreshed,
+        };
         let damage = damage(&self.db).unwrap_or_else(|_| [BROKEN.to_string()].into());
+        if damage.is_empty() {
+            refreshed?;
+        }
         let mut found = match self.look() {
             Err(_) if !damage.is_empty() => Findings::default(),
             found => found?,
@@ -702,7 +708,13 @@ impl Session {
     }
 
     pub fn rebuild_indexes(&mut self) -> Result<Rebuilt, AppError> {
-        self.refresh()?;
+        match self.refresh() {
+            Err(e) if e.code == ErrorCode::Database => {
+                index::repair_search(&self.db)?;
+                self.refresh()?;
+            }
+            refreshed => refreshed?,
+        }
         let folder = self.path.join("entries");
         let tx = self.db.transaction()?;
         let (done, kept) =

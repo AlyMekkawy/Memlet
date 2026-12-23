@@ -61,8 +61,10 @@ pub fn open(path: &Path) -> Result<Session, AppError> {
         _lock: lock,
     };
     let _ = session.finish_renames();
-    session.reconcile()?;
-    Ok(session)
+    match session.reconcile() {
+        Err(e) if e.code != ErrorCode::Database => Err(e),
+        _ => Ok(session),
+    }
 }
 
 pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
