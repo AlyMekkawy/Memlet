@@ -1,10 +1,15 @@
+import type { SearchKind } from "../api/bindings/SearchKind";
+
 export const TABS = ["Home", "Journal", "Entities", "Sessions"] as const;
 
-export const PAGES = [...TABS, "Settings"] as const;
+export const PAGES = [...TABS, "Search", "Settings"] as const;
 
 export type Side = "left" | "right";
 export type Panes = Record<Side, string | null>;
 export const ALONE: Panes = { left: null, right: null };
+
+export type Search = { words: string; kind: SearchKind | null };
+export const NO_WORDS: Search = { words: "", kind: null };
 
 export type Place = {
   page: (typeof PAGES)[number];
@@ -12,13 +17,14 @@ export type Place = {
   entityId: string | null;
   creating: boolean;
   focus: Panes | null;
+  search: Search;
 };
 type Trail = { now: Place; past: Place[] };
 
 const MAX_PAST = 50;
 
 export const START: Trail = {
-  now: { page: "Home", entryId: null, entityId: null, creating: false, focus: null },
+  now: { page: "Home", entryId: null, entityId: null, creating: false, focus: null, search: NO_WORDS },
   past: [],
 };
 

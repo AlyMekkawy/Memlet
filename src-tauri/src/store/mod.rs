@@ -2,6 +2,7 @@ pub mod entities;
 pub mod entries;
 pub mod index;
 pub mod schema;
+pub mod search;
 
 use std::path::Path;
 

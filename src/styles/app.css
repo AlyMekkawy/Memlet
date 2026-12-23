@@ -16,6 +16,9 @@ html,body,#root{height:100%}
 .app-leaf:last-child{padding:var(--space-6) var(--space-7) var(--space-6) var(--space-8)}
 .app-list-title{font-size:30px}
 .app-new{margin-left:auto}
+.app-search{margin-left:auto;width:220px;display:flex;align-items:center;gap:var(--space-2);text-align:left}
+.app-search>:last-child{margin-left:auto}
+.app-search+.app-new{margin-left:0}
 .app-saving{margin-left:auto}
 .app-tabs .at-tab-tool{margin-top:auto}
 .app-focused{padding:var(--space-4)}

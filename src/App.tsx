@@ -9,11 +9,12 @@ import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
 import Journal from "./pages/Journal";
+import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { ALONE, back, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
+import { ALONE, back, NO_WORDS, open, PAGES, type Place, put, START, TABS, visit } from "./state/places";
 import { DEFAULT_SETTINGS } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
@@ -25,6 +26,7 @@ export default function App() {
   const [fileNotice, setFileNotice] = useState("");
   const [stuck, setStuck] = useState(false);
   const [warned, setWarned] = useState(false);
+  const [asked, setAsked] = useState(0);
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
@@ -106,13 +108,20 @@ export default function App() {
   const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
   const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
   const startNew = () => void go({ page: making, creating: true });
-  const openPage = (page: Place["page"]) =>
-    void go({ page, focus: null, ...(page === "Entities" && place.page === page && { entityId: null }) });
+  const openPage = (page: Place["page"]) => {
+    if (page === "Search") setAsked(asked + 1);
+    void go({
+      page,
+      focus: null,
+      ...(page === "Entities" && place.page === page && { entityId: null }),
+      ...(place.page !== "Search" && { search: NO_WORDS }),
+    });
+  };
   const focusMode = () => void go({ focus: ALONE });
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const making = place.page === "Entities" ? "Entities" : "Journal";
-  const spread = !focused && place.page !== "Home" && place.page !== "Settings" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
+  const spread = !focused && place.page !== "Home" && place.page !== "Settings" && place.page !== "Search" && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
     <div className="app">
@@ -167,6 +176,21 @@ export default function App() {
             Close Without Saving
           </button>
         )}
+        {ready && !focused && place.page !== "Search" && (
+          <button
+            type="button"
+            className="at-field app-search"
+            aria-label="Search"
+            title={shortcuts.Search ?? undefined}
+            onClick={() => openPage("Search")}
+          >
+            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+              <path d="M10.5 10.5 14 14M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0-9z" />
+            </svg>
+            Search…
+            {shortcuts.Search && <span className="app-campaign">{shortcuts.Search}</span>}
+          </button>
+        )}
         {ready && !focused && (
           <button type="button" className="at-btn app-new" title={NEW} onClick={startNew}>
             {making === "Entities" ? "New Entity" : "New Entry"}
@@ -210,6 +234,13 @@ export default function App() {
               onOpen={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}
+            />
+          ) : place.page === "Search" ? (
+            <SearchPage
+              key={asked}
+              search={place.search}
+              onSearch={(search) => setTrail((now) => ({ ...now, now: { ...now.now, search } }))}
+              onOpen={openSummary}
             />
           ) : place.page === "Settings" ? (
             <SettingsPage settings={settings} onSettings={change} />

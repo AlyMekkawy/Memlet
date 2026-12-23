@@ -3,7 +3,7 @@ import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { localDay } from "../state/dates";
 import { MoodFace } from "./Mood";
 
-function details(entry: EntrySummary) {
+export function details(entry: EntrySummary) {
   const session = entry.type === "session";
   return [
     entry.deleted && "Deleted",

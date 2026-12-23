@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, SystemTime};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -24,6 +25,14 @@ impl Campaign {
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));
         copy_dir(&source, &root.join("Campaign"));
+        let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        for entry in fs::read_dir(root.join("Campaign/entries")).unwrap() {
+            let file = fs::File::options()
+                .write(true)
+                .open(entry.unwrap().path())
+                .unwrap();
+            file.set_modified(long_ago).unwrap();
+        }
         Campaign { root }
     }
 
