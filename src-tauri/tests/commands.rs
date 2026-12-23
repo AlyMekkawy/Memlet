@@ -86,6 +86,17 @@ fn pop_01_a_window_left_open_through_a_ui_reload_still_notices_newer_text() {
 }
 
 #[test]
+fn camp_15_only_the_open_campaign_keeps_its_windows() {
+    let (campaign, other) = (Campaign::copy(), Campaign::copy());
+    let app = state(&campaign);
+    assert!(!app.is_open(&campaign.path()));
+    app.open_campaign(&campaign.path()).unwrap();
+    assert!(app.is_open(&campaign.path().join(".")));
+    assert!(!app.is_open(&other.path()));
+    assert!(!app.is_open(&campaign.parent().join("nowhere")));
+}
+
+#[test]
 fn camp_09_reopening_after_a_ui_reload_recreates_missing_subfolders() {
     let campaign = Campaign::copy();
     let app = state(&campaign);

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Window};
 use ts_rs::TS;
 
+use super::windows::popouts_close;
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::settings::{EditorAppearance, NormalPlace, RecentCampaign, Settings, Shortcuts};
@@ -164,17 +165,20 @@ impl AppState {
         !matches!(self.session.try_lock(), Ok(open) if open.is_none())
     }
 
-    pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
+    pub fn is_open(&self, path: &Path) -> bool {
         let target = std::fs::canonicalize(path).ok();
-        let mut held = self.session();
-        if let Some(session) = held.as_mut()
-            && target.is_some()
-            && std::fs::canonicalize(&session.path).ok() == target
+        let held = self.session();
+        let open = held.as_ref().map(|s| std::fs::canonicalize(&s.path).ok());
+        target.is_some() && open == Some(target)
+    }
+
+    pub fn open_campaign(&self, path: &Path) -> Result<CampaignInfo, AppError> {
+        if self.is_open(path)
+            && let Some(session) = self.session().as_mut()
         {
             session.reopen()?;
             return self.describe(session);
         }
-        drop(held);
         let session = campaign::open(path)?;
         self.start(session)
     }
@@ -275,16 +279,25 @@ pub fn campaign_check(path: PathBuf) -> Result<(), AppError> {
 }
 
 #[tauri::command(async)]
-pub fn campaign_open(state: State<AppState>, path: PathBuf) -> Result<CampaignInfo, AppError> {
+pub fn campaign_open(
+    app: AppHandle,
+    state: State<AppState>,
+    path: PathBuf,
+) -> Result<CampaignInfo, AppError> {
+    if !state.is_open(&path) {
+        popouts_close(app, state.clone())?;
+    }
     state.open_campaign(&path)
 }
 
 #[tauri::command(async)]
 pub fn campaign_create(
+    app: AppHandle,
     state: State<AppState>,
     parent: PathBuf,
     name: String,
 ) -> Result<CampaignInfo, AppError> {
+    popouts_close(app, state.clone())?;
     state.create_campaign(&parent, &name)
 }
 

@@ -89,7 +89,7 @@ pub fn popouts_close(app: AppHandle, state: State<AppState>) -> Result<(), AppEr
             Answer::Refused => {
                 "An entry in its own window couldn't be saved, so nothing else was closed. The reason is in that window."
             }
-            _ => "An entry's own window isn't answering. Close again to close it without saving.",
+            _ => "An entry's own window isn't answering. Try again to close it without saving.",
         };
         AppError::new(ErrorCode::Io, message)
     })
