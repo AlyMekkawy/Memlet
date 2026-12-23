@@ -16,11 +16,13 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
   })),
   updateSettings: vi.fn(async () => ({})),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -198,7 +200,9 @@ test("FOCUS-01 a message about your files still shows, and a page shortcut leave
   act(() => reconciled({ error: { code: "IO", message: "A file could not be read." } } as ReconcileFinished));
   expect((await screen.findByRole("alert")).textContent).toBe("A file could not be read.");
   expect(screen.queryByRole("button", { name: "New Note" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Open Recovery" })).toBeTruthy();
   click("Dismiss");
+  expect(screen.queryByRole("button", { name: "Open Recovery" })).toBeNull();
   fireEvent.keyDown(document.body, { code: "KeyJ", ctrlKey: true });
   await screen.findByRole("navigation", { name: "Pages" });
   expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy();

@@ -238,6 +238,7 @@ pub struct CampaignInfo {
 pub struct SettingsPatch {
     pub default_folder: Option<PathBuf>,
     pub reflections: Option<bool>,
+    pub zoom: Option<u16>,
     pub collapsed_groups: Option<Vec<String>>,
     pub editor: Option<EditorAppearance>,
     pub shortcuts: Option<Shortcuts>,

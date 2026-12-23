@@ -5,6 +5,7 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--focus-page);outline-offset:2px}
 [tabindex="-1"]:focus-visible{outline:none}
 .at-cover :focus-visible,.at-tab-main:focus-visible,.at-tab-tool:focus-visible{outline-color:var(--focus-cover)}
+:is(.at-tab-main,.at-tab-tool)[aria-current=page]:focus-visible{outline-color:var(--focus-page);outline-offset:-4px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .at-stage{padding:var(--space-4);display:flex;gap:var(--space-4);flex-wrap:wrap;align-items:center}
 .at-cover{background:var(--leather);color:var(--cover-text);padding:var(--space-3) var(--space-4);display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}

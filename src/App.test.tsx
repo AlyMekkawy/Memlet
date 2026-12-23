@@ -15,6 +15,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   setDefaultFolder: vi.fn(),
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 
@@ -38,6 +39,7 @@ const settings = {
   recent: [],
   defaultFolder: null,
   reflections: true,
+  zoom: 100,
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
@@ -90,7 +92,9 @@ test("CAMP-02 new campaign asks for a folder, then a name, then opens it", async
   m.createCampaign.mockResolvedValue(strahd);
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "New Campaign…" }));
-  fireEvent.change(await screen.findByLabelText(/Campaign name/), { target: { value: "Curse of Strahd" } });
+  const field = await screen.findByLabelText(/Campaign name/);
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: "Curse of Strahd" } });
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
   expect(await screen.findByRole("heading", { name: "Curse of Strahd" })).toBeTruthy();
   expect(m.createCampaign).toHaveBeenCalledWith("C:/Games", "Curse of Strahd");

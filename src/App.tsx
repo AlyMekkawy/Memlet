@@ -48,7 +48,7 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS } from "./state/settings";
+import { DEFAULT_SETTINGS, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
@@ -74,6 +74,7 @@ export default function App() {
   const ready = campaign !== null && settings !== null;
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
+  useZoom(ready ? settings : null, change);
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
   useEffect(() => onSettingsChanged((next) => setSettings((now) => now && next)), []);
   useEffect(() => onShowEntry((entry) => openSummary(entry)), []);
@@ -253,6 +254,11 @@ export default function App() {
             <span className="app-campaign app-status" role="alert">
               {message}
             </span>
+            {fileNotice && ready && place.page !== "Recovery" && (
+              <button type="button" className="at-btn" onClick={() => openPage("Recovery")}>
+                Open Recovery
+              </button>
+            )}
             <button
               type="button"
               className="at-iconbtn"
@@ -360,7 +366,7 @@ export default function App() {
           ) : place.page === "Recovery" ? (
             <Recovery onOpen={openSummary} />
           ) : place.page === "Settings" ? (
-            <SettingsPage settings={settings} onSettings={change} />
+            <SettingsPage settings={settings} onSettings={change} onOpenPage={openPage} />
           ) : (
             <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
           )}
@@ -379,18 +385,15 @@ export default function App() {
                 {page}
               </button>
             ))}
-            {TOOLS.map((page) => (
-              <button
-                key={page}
-                type="button"
-                className="at-tab-tool"
-                aria-current={page === place.page ? "page" : undefined}
-                title={shortcuts[page] ?? undefined}
-                onClick={() => openPage(page)}
-              >
-                {page}
-              </button>
-            ))}
+            <button
+              type="button"
+              className="at-tab-tool"
+              aria-current={TOOLS.some((page) => page === place.page) ? "page" : undefined}
+              title={shortcuts.Settings ?? undefined}
+              onClick={() => openPage("Settings")}
+            >
+              Settings
+            </button>
           </nav>
         )}
       </div>

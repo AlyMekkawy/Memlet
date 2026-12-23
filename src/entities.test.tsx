@@ -19,11 +19,13 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
   })),
   updateSettings: vi.fn(async () => ({})),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({

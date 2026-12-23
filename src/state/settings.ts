@@ -1,10 +1,43 @@
+import { useEffect } from "react";
 import type { Settings } from "../api/bindings/Settings";
+import type { SettingsPatch } from "../api/bindings/SettingsPatch";
+import { setZoom } from "../api/campaign";
+
+export const ZOOMS = [90, 100, 110, 125, 150];
 
 export const DEFAULT_SETTINGS: Settings = {
   recent: [],
   defaultFolder: null,
   reflections: true,
+  zoom: 100,
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
 };
+
+function zoomFor(key: string, now: number) {
+  if (key === "0") return 100;
+  if (key === "-") return Math.max(...ZOOMS.filter((zoom) => zoom < now), ZOOMS[0]);
+  if (key === "+" || key === "=") return ZOOMS.find((zoom) => zoom > now) ?? now;
+  return null;
+}
+
+export function useZoom(settings: Settings | null, onChange: (patch: SettingsPatch) => void) {
+  const zoom = settings?.zoom ?? null;
+
+  useEffect(() => {
+    if (zoom && ZOOMS.includes(zoom)) void setZoom(zoom).catch(() => undefined);
+  }, [zoom]);
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (zoom === null || !e.ctrlKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest("[data-keys]")) return;
+      const next = zoomFor(e.key, zoom);
+      if (next === null) return;
+      e.preventDefault();
+      if (next !== zoom) onChange({ zoom: next });
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  });
+}

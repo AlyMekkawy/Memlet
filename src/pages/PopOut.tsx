@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Settings } from "../api/bindings/Settings";
-import { getSettings, messageOf, onSettingsChanged } from "../api/campaign";
+import { getSettings, messageOf, onSettingsChanged, updateSettings } from "../api/campaign";
 import { closeWindow, keepOnTop, nameWindow, showEntry } from "../api/entries";
 import EntryPage from "../components/EntryPage";
 import { Saving } from "../components/Status";
 import { onCloseFailed, onRenameRefused } from "../state/autosave";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
-import { DEFAULT_SETTINGS } from "../state/settings";
+import { DEFAULT_SETTINGS, useZoom } from "../state/settings";
 
 export default function PopOut({ id }: { id: string }) {
   const known = useEntities();
@@ -20,6 +20,10 @@ export default function PopOut({ id }: { id: string }) {
 
   const run = (action: Promise<unknown>) => void action.catch((e) => setNotice(messageOf(e)));
 
+  useZoom(settings, (patch) => {
+    setSettings((now) => now && { ...now, ...patch });
+    run(updateSettings(patch));
+  });
   useEffect(() => onSettingsChanged(setSettings), []);
   useEffect(() => onCloseFailed(setStuck), []);
   useEffect(() => onRenameRefused(setNotice), []);

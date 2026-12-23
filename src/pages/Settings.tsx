@@ -4,10 +4,15 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { appVersion, messageOf, pickFolder } from "../api/campaign";
 import Appearance from "../components/Appearance";
 import ShortcutKeys from "../components/ShortcutKeys";
+import { ZOOMS } from "../state/settings";
 
-type Props = { settings: Saved; onSettings: (patch: SettingsPatch) => void };
+type Props = {
+  settings: Saved;
+  onSettings: (patch: SettingsPatch) => void;
+  onOpenPage: (page: "Import" | "Recovery") => void;
+};
 
-export default function Settings({ settings, onSettings }: Props) {
+export default function Settings({ settings, onSettings, onOpenPage }: Props) {
   const [version, setVersion] = useState("");
   const [status, setStatus] = useState("");
 
@@ -43,6 +48,34 @@ export default function Settings({ settings, onSettings }: Props) {
           Set Default Folder…
         </button>
       </div>
+      <h3 className="at-sechead">This Campaign</h3>
+      <div className="app-actions">
+        <button type="button" className="at-textlink" onClick={() => onOpenPage("Import")}>
+          Import
+        </button>
+        <span className="at-meta">Bring in Markdown files as entries or entities.</span>
+      </div>
+      <div className="app-actions">
+        <button type="button" className="at-textlink" onClick={() => onOpenPage("Recovery")}>
+          Recovery
+        </button>
+        <span className="at-meta">Look for missing or damaged files and repair them.</span>
+      </div>
+      <h3 className="at-sechead">Interface</h3>
+      <label className="at-check-label app-actions">
+        Interface size
+        <select
+          className="at-select"
+          value={settings.zoom}
+          onChange={(e) => onSettings({ zoom: Number(e.currentTarget.value) })}
+        >
+          {ZOOMS.map((zoom) => (
+            <option key={zoom} value={zoom}>
+              {zoom}%
+            </option>
+          ))}
+        </select>
+      </label>
       <h3 className="at-sechead">Writing</h3>
       <label className="at-check-label app-actions">
         <input

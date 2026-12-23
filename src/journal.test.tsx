@@ -26,6 +26,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   appVersion: vi.fn(async () => "0.1.0"),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -139,6 +140,7 @@ beforeEach(() => {
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: {
       text: null,

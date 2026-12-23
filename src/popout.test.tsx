@@ -18,12 +18,14 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
   })),
   updateSettings: vi.fn(async () => ({})),
   closeCampaign: vi.fn(async () => null),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -173,6 +175,14 @@ test("POP-04 a new editor look in another window arrives at once", async () => {
   const next = { ...((await campaignApi.getSettings()) as Settings), reflections: false };
   act(() => arrive({ ...next, editor: { ...next.editor, size: 24 } }));
   expect(document.querySelector<HTMLElement>(".at-editor")?.parentElement?.style.getPropertyValue("--editor-size")).toBe("24px");
+});
+
+test("SET-04 Ctrl+Plus works in a pop-out too", async () => {
+  render(<PopOut id="n1" />);
+  await editor("torn");
+  fireEvent.keyDown(document.body, { key: "+", ctrlKey: true });
+  await waitFor(() => expect(campaignApi.setZoom).toHaveBeenLastCalledWith(110));
+  expect(campaignApi.updateSettings).toHaveBeenCalledWith({ zoom: 110 });
 });
 
 test("POP-03 a window that can't save says so, stays, and offers to close anyway", async () => {

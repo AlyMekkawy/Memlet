@@ -13,10 +13,12 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
   })),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -175,7 +177,8 @@ test("RECV-01 a scan that fails says why and never claims that all is well", asy
   m.scanCampaign.mockRejectedValueOnce({ message: "A campaign file could not be read or written." });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "Recovery" }));
+  await screen.findByRole("button", { name: "Home", current: "page" });
+  fireEvent.keyDown(document.body, { code: "KeyR", ctrlKey: true, shiftKey: true });
   expect((await screen.findByRole("alert")).textContent).toBe("A campaign file could not be read or written.");
   expect(screen.queryByText("No problems found.")).toBeNull();
   expect(paige()).toBe("worried");

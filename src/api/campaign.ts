@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CampaignInfo } from "./bindings/CampaignInfo";
 import type { RecentCampaign } from "./bindings/RecentCampaign";
@@ -30,5 +31,6 @@ export function messageOf(error: unknown): string {
   return String(error);
 }
 
+export const setZoom = (percent: number) => getCurrentWebviewWindow().setZoom(percent / 100);
 export const appVersion = () => getVersion();
 export const onSettingsChanged = (run: (settings: Settings) => void) => on("settings-changed", run);

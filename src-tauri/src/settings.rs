@@ -22,6 +22,8 @@ const MIN_HEIGHT: u32 = 300;
 const REACHABLE: i64 = 80;
 const EDGE: i64 = 16;
 
+const ZOOMS: [u16; 5] = [90, 100, 110, 125, 150];
+
 const EDITOR_FONTS: [&str; 4] = ["alegreya", "atkinson", "georgia", "consolas"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -31,6 +33,7 @@ pub struct Settings {
     pub recent: Vec<Recent>,
     pub default_folder: Option<PathBuf>,
     pub reflections: bool,
+    pub zoom: u16,
     pub collapsed_groups: Vec<String>,
     pub editor: EditorAppearance,
     pub shortcuts: Shortcuts,
@@ -44,6 +47,7 @@ impl Default for Settings {
             recent: Vec::new(),
             default_folder: None,
             reflections: true,
+            zoom: 100,
             collapsed_groups: Vec::new(),
             editor: EditorAppearance::default(),
             shortcuts: Shortcuts::new(),
@@ -216,11 +220,20 @@ impl Settings {
                 "That shortcut can't be used.",
             ));
         }
+        if patch.zoom.is_some_and(|zoom| !ZOOMS.contains(&zoom)) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That interface size can't be used.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
         if let Some(reflections) = patch.reflections {
             self.reflections = reflections;
+        }
+        if let Some(zoom) = patch.zoom {
+            self.zoom = zoom;
         }
         if let Some(groups) = patch.collapsed_groups {
             self.collapsed_groups = groups;
