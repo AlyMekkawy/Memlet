@@ -21,6 +21,7 @@ html,body,#root{height:100%}
 .app-list{list-style:none;margin:0;padding:0}
 .app-spread{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);padding:0;overflow:hidden}
 .app-leaf{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+.at-leaf-left{contain:size layout}
 .app-leaf:first-child{padding:var(--space-6) var(--space-8) var(--space-6) var(--space-7)}
 .app-leaf:last-child{padding:var(--space-6) var(--space-7) var(--space-6) var(--space-8)}
 .app-list-title{font-size:30px}
