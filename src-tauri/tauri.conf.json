@@ -30,6 +30,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Memlet",
     "targets": [
       "nsis"
     ],

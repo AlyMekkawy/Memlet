@@ -7,7 +7,7 @@ use common::Campaign;
 use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
 use memlet_lib::commands::windows::browser_args;
 use memlet_lib::error::ErrorCode;
-use tauri::utils::config::Config;
+use tauri::utils::config::{Config, NSISInstallerMode, WebviewInstallMode};
 
 fn config() -> Config {
     serde_json::from_str(include_str!("../tauri.conf.json")).unwrap()
@@ -214,6 +214,21 @@ fn sys_01_pages_may_only_load_from_the_app_itself() {
     for source in policy.split([' ', ';']).filter(|s| s.contains([':', '*'])) {
         assert!(["data:", "http://atreya-asset.localhost"].contains(&source));
     }
+}
+
+#[test]
+fn sys_04_sys_06_the_installer_is_named_memlet_and_needs_no_administrator() {
+    let config = config();
+    assert_eq!(config.product_name.as_deref(), Some("Memlet"));
+    assert_eq!(config.bundle.publisher.as_deref(), Some("Memlet"));
+    assert_eq!(config.app.windows[0].title, "Memlet");
+    let windows = config.bundle.windows;
+    let mode = windows.nsis.unwrap_or_default().install_mode;
+    assert_eq!(mode, NSISInstallerMode::CurrentUser);
+    assert_eq!(
+        windows.webview_install_mode,
+        WebviewInstallMode::DownloadBootstrapper { silent: true }
+    );
 }
 
 #[test]
