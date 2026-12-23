@@ -19,11 +19,13 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
   })),
   updateSettings: vi.fn(async () => ({})),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -261,11 +263,12 @@ test("ENT-03 a refused key keeps the form open and says why", async () => {
   expect(await screen.findByRole("heading", { name: "Entities" })).toBeTruthy();
 });
 
-test("the gold button follows the page you are on", async () => {
+test("NAV-06 the gold button makes a note on every page, and New Entity is on Entities", async () => {
   await openTab();
-  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
+  expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "New Entity" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Journal" }));
-  expect(await screen.findByRole("button", { name: "New Entry" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "New Note" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "New Entity" })).toBeNull();
 });
 
@@ -339,6 +342,15 @@ test("ENT-08 REF-02 an entity's page shows its facts and mentions beside its tex
   expect(facts.getByLabelText<HTMLTextAreaElement>("Visual description").value).toBe("silver hair");
   expect(await screen.findByText("Owes money.")).toBeTruthy();
   expect(screen.queryByLabelText("Entry type")).toBeNull();
+  const order = [
+    facts.getByRole("region", { name: "Pictures" }),
+    facts.getByLabelText("Visual description"),
+    facts.getByRole("heading", { level: 2, name: /Mentioned In/ }),
+    facts.getByLabelText("Lookup key"),
+  ];
+  order.slice(1).forEach((part, n) =>
+    expect(order[n].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(),
+  );
 
   fireEvent.click(await facts.findByRole("button", { name: /Session 4/ }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Journal", current: "page" })).toBeTruthy());
@@ -394,7 +406,8 @@ test("ENT-10 a blocked rename puts the old name back and names the entry", async
   fireEvent.change(name, { target: { value: "Queen" } });
   fireEvent.blur(name);
   await waitFor(() => expect(name.value).toBe("Elara"));
-  expect(screen.getByRole("status").textContent).toContain("Ledger");
+  expect(screen.getByRole("alert").textContent).toContain("Ledger");
+  expect(screen.getByRole("status").textContent).toBe("");
 });
 
 test("REF-05 a key change lists the entries first and only runs when confirmed", async () => {
@@ -451,7 +464,7 @@ test("ENT-05 restoring asks for a new key when the old one is taken", async () =
 async function openText(text: string) {
   page("n1", "Harbor notes", false, text);
   await openTab("Journal");
-  fireEvent.click(await screen.findByRole("button", { name: /Harbor notes/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Harbor notes/ }), { detail: 1 });
   await waitFor(() => expect(document.querySelector(".cm-content")).toBeTruthy());
 }
 
@@ -596,7 +609,7 @@ test("ENT-08 an entity that was made a session opens as an entity from Home and 
     fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
     fireEvent.click(await screen.findByRole("button", { name: tab }));
     await screen.findByRole("button", { name: tab, current: "page" });
-    fireEvent.click(await screen.findByRole("button", { name: /Elara/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /Elara/ })).pop() as HTMLElement);
     expect(await screen.findByRole("region", { name: "Entity" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Entities", current: "page" })).toBeTruthy();
     cleanup();
@@ -677,4 +690,23 @@ test("NAV-09 a message stays until you dismiss it, and coming back to the window
   expect(header.getByRole("alert").textContent).toContain("Ledger");
   fireEvent.click(header.getByRole("button", { name: "Dismiss" }));
   expect(header.queryByRole("alert")).toBeNull();
+});
+
+test("NAV-05 Back and All Entities return to the same cards, and Back to the card you opened", async () => {
+  entity("Elara", "character");
+  entity("Harbor", "place");
+  await openTab();
+  fireEvent.change(await screen.findByLabelText("Filter by name"), { target: { value: "ela" } });
+  const main = screen.getByRole("main");
+  for (const leave of ["Back", "All Entities"]) {
+    main.scrollTop = 600;
+    fireEvent.click(await screen.findByRole("button", { name: /Elara/ }), { detail: 1 });
+    await screen.findByRole("region", { name: "Entity" });
+    main.scrollTop = 0;
+    fireEvent.click(screen.getByRole("button", { name: leave }));
+    await screen.findByRole("list", { name: "Entities" });
+    expect(cards()).toHaveLength(1);
+    expect(main.scrollTop).toBe(600);
+    if (leave === "Back") expect(document.activeElement).toBe(cards()[0]);
+  }
 });

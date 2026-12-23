@@ -1,37 +1,41 @@
 import { useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { imageUrl } from "../api/images";
 import EntityTypes from "../components/EntityTypes";
 import EntryPage from "../components/EntryPage";
 import NewEntity from "../components/NewEntity";
 import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
+import { arrows } from "../state/entries";
 import { useEntities } from "../state/entities";
+import { type Keeping, type Landing, useKeep } from "../state/places";
 
-type Props = {
+type Props = Keeping & {
   entryId: string | null;
   creating: boolean;
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
-  onOpen: (id: string | null) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  landing: Landing;
+  onCreate: () => void;
+  onOpen: (id: string | null, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
 };
 
-export default function Entities({ entryId, creating, settings, onSettings, onOpen, onOpenEntry, onFocusMode }: Props) {
+export default function Entities({ kept, keep, entryId, creating, settings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
   const error = known.error || portraits.error;
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState("");
-  const [deleted, setDeleted] = useState(false);
+  const [query, setQuery] = useState(kept.query ?? "");
+  const [type, setType] = useState(kept.type ?? "");
+  const [deleted, setDeleted] = useState(kept.deleted ?? false);
   const [editing, setEditing] = useState(false);
 
+  useKeep(keep, { query, type, deleted });
+
   if (creating) {
-    return <NewEntity entities={entities} types={types} onCreated={onOpen} onCancel={() => onOpen(entryId)} />;
+    return <NewEntity entities={entities} types={types} onCreated={(id) => onOpen(id, true)} onCancel={() => onOpen(entryId, false)} />;
   }
   if (entryId) {
     return (
@@ -39,13 +43,13 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
         key={entryId}
         id={entryId}
         settings={settings}
-        onSettings={onSettings}
         known={known}
         layout="book"
+        landing={landing}
         onFocusMode={onFocusMode}
         onOpenEntity={onOpen}
         onOpenEntry={onOpenEntry}
-        onBack={() => onOpen(null)}
+        onBack={() => onOpen(null, false)}
       />
     );
   }
@@ -62,12 +66,12 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
   const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
 
   return (
-    <section>
+    <section onKeyDown={arrows}>
       <h2 className="app-page-title">Entities</h2>
       <div className="at-orn">
         <i />
       </div>
-      <div className="app-actions">
+      <div className="app-actions app-filter">
         <input
           type="search"
           className="at-field at-grow"
@@ -93,17 +97,11 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
         <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
           Edit Types
         </button>
+        <button type="button" className="at-textlink" onClick={onCreate}>
+          New Entity
+        </button>
       </div>
       {editing && <EntityTypes types={types} />}
-      <label className="at-check-label">
-        <input
-          type="checkbox"
-          className="at-check"
-          checked={deleted}
-          onChange={(e) => setDeleted(e.currentTarget.checked)}
-        />
-        Include deleted entities
-      </label>
       {error && (
         <p className="at-meta app-status" role="alert">
           {error}
@@ -112,7 +110,7 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
       <ul className="app-list at-cards" aria-label="Entities">
         {shown.map((e) => (
           <li key={e.id}>
-            <button type="button" className="at-card" onClick={() => onOpen(e.entryId)}>
+            <button type="button" className="at-card" data-row={e.entryId} onClick={(click) => onOpen(e.entryId, click.detail === 0)}>
               {pictures.has(e.entryId) && (
                 <img
                   className="at-card-picture"
@@ -131,6 +129,15 @@ export default function Entities({ entryId, creating, settings, onSettings, onOp
       </ul>
       {empty && <Paige mood={error ? "worried" : "idle"} />}
       {empty && !error && <p className="at-meta app-status">No entities here.</p>}
+      <label className="at-check-label app-last">
+        <input
+          type="checkbox"
+          className="at-check"
+          checked={deleted}
+          onChange={(e) => setDeleted(e.currentTarget.checked)}
+        />
+        Include deleted entities
+      </label>
     </section>
   );
 }

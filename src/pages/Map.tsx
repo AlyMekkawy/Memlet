@@ -30,10 +30,11 @@ import { reasons } from "../components/Portraits";
 import Status from "../components/Status";
 import { useEntities } from "../state/entities";
 import { useReloading } from "../state/entries";
+import { type Keeping, useKeep, type View } from "../state/places";
 import { readOverlay } from "../state/regions";
 
 const NONE: MapSummary[] = [];
-const START = { x: 0, y: 0, z: 1 };
+const START: View = { x: 0, y: 0, z: 1 };
 const STEP = 1.25;
 const PAN = 40;
 const DRAG = 4;
@@ -60,9 +61,9 @@ function useNotice() {
   return { status: notice && <Status text={notice} onDismiss={() => setNotice("")} />, run };
 }
 
-type Props = { mapId: string | null; onShow: (id: string) => void; onOpenEntity: (entryId: string) => void };
+type Props = Keeping & { mapId: string | null; onShow: (id: string) => void; onOpenEntity: (entryId: string) => void };
 
-export default function MapPage({ mapId, onShow, onOpenEntity }: Props) {
+export default function MapPage({ kept, keep, mapId, onShow, onOpenEntity }: Props) {
   const { value: maps, error } = useReloading(listMaps, NONE, onImagesChanged);
   const { status, run } = useNotice();
   const map = maps.find((m) => m.id === mapId) ?? maps[0];
@@ -90,7 +91,7 @@ export default function MapPage({ mapId, onShow, onOpenEntity }: Props) {
       {status}
       {error && <Status text={error} />}
       {map ? (
-        <OneMap key={map.id} map={map} onOpenEntity={onOpenEntity}>
+        <OneMap key={map.id} kept={kept} keep={keep} map={map} onOpenEntity={onOpenEntity}>
           <select
             className="at-select"
             aria-label="Shown map"
@@ -118,13 +119,17 @@ export default function MapPage({ mapId, onShow, onOpenEntity }: Props) {
   );
 }
 
-function OneMap({ map, onOpenEntity, children }: { map: MapSummary; onOpenEntity: Props["onOpenEntity"]; children: ReactNode }) {
+type OneProps = Keeping & { map: MapSummary; onOpenEntity: Props["onOpenEntity"]; children: ReactNode };
+
+function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
   const known = useEntities();
   const { status, run } = useNotice();
   const [name, setName] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [view, setView] = useState(START);
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState(kept.region ?? null);
+  const [view, setView] = useState(kept.view ?? START);
+  useKeep(keep, { region: picked, view });
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [missing, setMissing] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
@@ -137,7 +142,13 @@ function OneMap({ map, onOpenEntity, children }: { map: MapSummary; onOpenEntity
   const regions = overlay?.regions ?? [];
   const region = regions.find((r) => r.index === picked);
   const live = known.entities.filter((e) => !e.deleted).sort((a, b) => a.name.localeCompare(b.name));
-  const target = live.find((e) => e.key === region?.entity);
+  const targetOf = (key?: string | null) => live.find((e) => e.key === key);
+  const target = targetOf(region?.entity);
+
+  function openLinked(key?: string | null) {
+    const linked = targetOf(key);
+    if (linked) onOpenEntity(linked.entryId);
+  }
 
   const zoom = (factor: number, x = 0, y = 0) =>
     setView((now) => {
@@ -211,7 +222,10 @@ function OneMap({ map, onOpenEntity, children }: { map: MapSummary; onOpenEntity
     <>
       <div className="app-actions">
         {children}
-        {name !== null ? (
+        <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          Edit Map
+        </button>
+        {!editing ? null : name !== null ? (
           <form
             className="at-check-label"
             onSubmit={(e) => {
@@ -322,10 +336,12 @@ function OneMap({ map, onOpenEntity, children }: { map: MapSummary; onOpenEntity
                     "aria-label": r.name,
                     "aria-pressed": r === region,
                     onClick: () => setPicked(r.index),
+                    onDoubleClick: () => openLinked(r.entity),
                     onKeyDown: (e: KeyboardEvent) => {
                       if (e.key !== "Enter" && e.key !== " ") return;
                       e.preventDefault();
-                      setPicked(r.index);
+                      if (e.key === "Enter" && r === region) openLinked(r.entity);
+                      else setPicked(r.index);
                     },
                   },
                   <title>{r.name}</title>,
@@ -370,10 +386,10 @@ function OneMap({ map, onOpenEntity, children }: { map: MapSummary; onOpenEntity
         ) : (
           <span className="at-meta app-status">
             {regions.length > 0
-              ? "Click a region to see its name."
+              ? "Click a region to see its name. Double-click it to open its entity."
               : overlay
                 ? "This SVG has no shapes to click."
-                : !map.overlay && "Add an SVG to make parts of this map clickable."}
+                : !map.overlay && "Use Edit Map to add an SVG that makes parts of this map clickable."}
           </span>
         )}
         <span className="at-meta app-new">{Math.round(view.z * 100)}%</span>

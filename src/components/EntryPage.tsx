@@ -1,24 +1,25 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EntryFull } from "../api/bindings/EntryFull";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryPatch } from "../api/bindings/EntryPatch";
 import type { EntryType } from "../api/bindings/EntryType";
 import type { Reflection } from "../api/bindings/Reflection";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
 import { convertEntry, deleteEntry, getEntry, onEntryChanged, popOut, restoreEntry } from "../api/entries";
 import { codeOf, EntryBuffer } from "../state/autosave";
+import { firstLine } from "../state/entries";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
-import Appearance, { appearanceStyle } from "./Appearance";
+import { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
+import type { Landing } from "../state/places";
 import EntityFacts from "./EntityFacts";
 import { MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
 import Status from "./Status";
 
-const Editor = lazy(() => import("../editor/Editor"));
+let Editor: typeof import("../editor/Editor").default | undefined;
 
 const STATUSES = ["open", "supported", "disproved", "uncertain"];
 const NOTES = [
@@ -30,44 +31,48 @@ const NOTES = [
 type Props = {
   id: string;
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
   known: Entities;
-  onOpenEntity: (id: string) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  onOpenEntity: (id: string, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onBack?: () => void;
   onFocusMode?: () => void;
   layout: "page" | "book" | "stack" | "focus";
+  landing?: Landing;
+  fresh?: boolean;
 };
 
-export default function EntryPage({ id, settings, onSettings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout }: Props) {
+export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, layout, landing, fresh }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
   const [date, setDate] = useState("");
   const [status, setStatus] = useState("open");
   const [reflection, setReflection] = useState<Reflection | null>(null);
-  const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState("");
   const [problem, setProblem] = useState({ title: "", number: "" });
   const [confirming, setConfirming] = useState(false);
-  const [styling, setStyling] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const buffer = useRef<EntryBuffer | null>(null);
   const goodNumber = useRef<number | null>(null);
   const goodTitle = useRef("");
   const savedTitle = useRef("");
   const creating = useRef(false);
+  const foot = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const named = useRef("");
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const full = await getEntry(id);
+        const [full, editor] = await Promise.all([getEntry(id), import("../editor/Editor")]);
+        Editor = editor.default;
         if (!alive || entry.dirty || full.revision < entry.revision) return;
         entry.loaded(full.revision);
         goodNumber.current = full.entry.sessionNumber;
         savedTitle.current = full.entry.title;
+        named.current = firstLine(full.text);
         setNotice("");
         setLoaded(full);
         if (!entry.holding) {
@@ -85,7 +90,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       }
     };
     const entry = new EntryBuffer(id, {
-      onStatus: setSaving,
       onConflict: (file) =>
         setConflict(`This entry was also changed outside Memlet. That version is kept in the entries folder as ${file}.`),
       onStale: () => void load(),
@@ -110,6 +114,11 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       entry.close();
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!pressed.current || document.activeElement !== document.body) return;
+    foot.current?.querySelector<HTMLElement>("button:last-child")?.focus();
+  }, [confirming, loaded?.entry.deleted]);
 
   const edit = (patch: EntryPatch) => buffer.current?.edit(patch);
   const flush = () => void buffer.current?.flush().catch(() => undefined);
@@ -138,16 +147,23 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
     edit({ entity: { typeKey: next.typeKey, description: next.description } });
   }
 
-  async function follow(target: Target) {
+  function write(text: string) {
+    const auto = fresh && title === named.current;
+    named.current = firstLine(text);
+    if (auto) setTitle(named.current);
+    edit(auto ? { text, title: named.current } : { text });
+  }
+
+  async function follow(target: Target, write: boolean) {
     if ("entryId" in target) {
-      onOpenEntity(target.entryId);
+      onOpenEntity(target.entryId, write);
       return;
     }
     if (creating.current) return;
     creating.current = true;
     await act(async () => {
       const made = await createEntity(target.create, target.create.toLowerCase(), "other");
-      onOpenEntity(made.entry.id);
+      onOpenEntity(made.entry.id, true);
     });
     creating.current = false;
   }
@@ -205,13 +221,10 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           <option value="session">Session</option>
         </select>)}
         {entry.deleted && <span className="at-meta">Deleted</span>}
-        <span className="at-meta app-status app-saving" role="status">
-          {saving}
-        </span>
         {onFocusMode && (
           <button
             type="button"
-            className="at-iconbtn"
+            className="at-iconbtn app-new"
             aria-label="Pop Out"
             title="Open in its own window"
             onClick={() => void act(() => popOut(id))}
@@ -235,30 +248,37 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           </button>
         )}
       </div>
-      <input
-        className="at-field at-titlefield"
-        aria-label={entity ? "Name" : "Title"}
-        name="title"
-        autoComplete="off"
-        value={title}
-        aria-invalid={problem.title !== ""}
-        onFocus={() => {
-          if (title.trim() !== "") goodTitle.current = title;
-        }}
-        onChange={(e) => {
-          const text = e.currentTarget.value;
-          setTitle(text);
-          const blank = text.trim() === "";
-          setProblem((p) => ({
-            ...p,
-            title: blank ? `An ${noun.toLowerCase()} needs a ${entity ? "name" : "title"}.` : "",
-          }));
-          const patch = { title: blank ? goodTitle.current : text };
-          if (entity) buffer.current?.hold(patch);
-          else edit(patch);
-        }}
-        onKeyDown={(e) => entity && e.key === "Enter" && e.currentTarget.blur()}
-      />
+      <h2 className="app-heading">
+        <textarea
+          className="at-field at-titlefield"
+          rows={1}
+          aria-label={entity ? "Name" : "Title"}
+          name="title"
+          autoComplete="off"
+          value={title}
+          aria-invalid={problem.title !== ""}
+          onFocus={() => {
+            if (title.trim() !== "") goodTitle.current = title;
+          }}
+          onChange={(e) => {
+            const text = e.currentTarget.value.replace(/\s*[\r\n]+\s*/g, " ");
+            setTitle(text);
+            const blank = text.trim() === "";
+            setProblem((p) => ({
+              ...p,
+              title: blank ? `An ${noun.toLowerCase()} needs a ${entity ? "name" : "title"}.` : "",
+            }));
+            const patch = { title: blank ? goodTitle.current : text };
+            if (entity) buffer.current?.hold(patch);
+            else edit(patch);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            e.currentTarget.closest("article")?.querySelector<HTMLElement>(".cm-content")?.focus();
+          }}
+        />
+      </h2>
       {problem.title && <Status text={`${problem.title} The last one is kept.`} />}
       <div className="at-orn">
         <i />
@@ -322,16 +342,18 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
       {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
       {notice && <Status text={notice} onDismiss={() => setNotice("")} />}
       {known.error && <Status text={known.error} />}
-      {(!entity || layout !== "book") && portraits}
-      <div style={appearanceStyle(settings.editor)}>
-        <Suspense fallback={null}>
+      {entity && layout !== "book" && portraits}
+      <div className="at-writing" style={appearanceStyle(settings.editor)}>
+        {Editor && (
           <Editor
             loaded={loaded}
-            onChange={(text) => edit({ text })}
+            landing={landing}
+            onChange={write}
             entities={known.ready ? known.entities : null}
-            onFollow={(target) => void follow(target)}
+            onFollow={(target, write) => void follow(target, write)}
+            typeOf={(key) => known.types.find((t) => t.key === key)?.name ?? key}
           />
-        </Suspense>
+        )}
       </div>
       {!entity && !bare && entry.type === "session" && settings.reflections && (
         <section className="at-reflection">
@@ -351,10 +373,16 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           ))}
         </section>
       )}
-      {!bare && (<div className="app-actions">
-        <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
-          Editor Appearance
-        </button>
+      {!entity && portraits}
+      {!bare && (<div
+        className="app-actions"
+        ref={foot}
+        data-escape={confirming || undefined}
+        onClick={() => (pressed.current = true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setConfirming(false);
+        }}
+      >
         {entry.deleted ? (
           <>
             {newKey !== null && (
@@ -399,7 +427,6 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
           </button>
         )}
       </div>)}
-      {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
     </article>
   );
   if (!entity || bare) return article;
@@ -428,10 +455,10 @@ export default function EntryPage({ id, settings, onSettings, known, onOpenEntit
   }
   return (
     <>
-      <section className="app-leaf at-leaf-left" aria-label="Entity" onBlur={flush}>
+      <section className="app-leaf at-leaf-left" aria-label="Entity" data-scroll="facts" onBlur={flush}>
         {facts}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Entity text">
+      <section className="app-leaf at-leaf-right" aria-label="Entity text" data-scroll="page" tabIndex={-1}>
         {article}
       </section>
     </>

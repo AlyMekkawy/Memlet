@@ -1,23 +1,54 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
+import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import { getSettings, messageOf, onSettingsChanged, updateSettings } from "./api/campaign";
-import { closePopouts, closeWindow, onReconcileFinished, onShowEntry } from "./api/entries";
+import {
+  closePopouts,
+  closeWindow,
+  createEntry,
+  getEntry,
+  listEntries,
+  onReconcileFinished,
+  onShowEntry,
+  saveEntry,
+} from "./api/entries";
+import { Saving } from "./components/Status";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
-import Import from "./pages/Import";
+import Import, { type Listed } from "./pages/Import";
 import Journal from "./pages/Journal";
 import Recovery from "./pages/Recovery";
 import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import Welcome from "./pages/Welcome";
-import { flushAll, onCloseFailed, onRenameRefused } from "./state/autosave";
-import { ALONE, back, NO_WORDS, open, PAGES, type Place, put, START, TABS, TOOLS, visit } from "./state/places";
-import { DEFAULT_SETTINGS } from "./state/settings";
+import { flushAll, onCloseFailed, onRenameRefused, stayed } from "./state/autosave";
+import { today } from "./state/dates";
+import { BLANK } from "./state/entries";
+import {
+  ALONE,
+  back,
+  cursors,
+  type Kept,
+  type Landing,
+  NO_WORDS,
+  open,
+  PAGES,
+  type Panes,
+  type Place,
+  put,
+  scrolls,
+  START,
+  TABS,
+  TOOLS,
+  useLanding,
+  visit,
+} from "./state/places";
+import { DEFAULT_SETTINGS, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
@@ -31,11 +62,19 @@ export default function App() {
   const [stuck, setStuck] = useState(false);
   const [warned, setWarned] = useState(false);
   const [asked, setAsked] = useState(0);
+  const [landing, setLanding] = useState<Landing>({ write: false });
+  const [listed, setListed] = useState<Listed[]>([]);
+  const main = useRef<HTMLElement>(null);
+  const making = useRef(false);
+  const blank = useRef<string | null>(null);
+  const keep = useRef<Kept>({});
+  const panes = useRef<Panes>(ALONE);
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
+  useZoom(ready ? settings : null, change);
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
   useEffect(() => onSettingsChanged((next) => setSettings((now) => now && next)), []);
   useEffect(() => onShowEntry((entry) => openSummary(entry)), []);
@@ -49,25 +88,30 @@ export default function App() {
     [],
   );
   useEffect(() => onRenameRefused(setNotice), []);
+  useLanding(main, place, landing);
+  useEffect(() => {
+    if (place.focus) panes.current = place.focus;
+  }, [place.focus]);
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!ready || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
       const combo = comboOf(e);
       const page = PAGES.find((name) => combo && shortcuts[name] === combo);
-      const goBack = e.key === "ArrowLeft" && e.altKey && !e.ctrlKey && !e.shiftKey;
-      if (!page && !goBack && combo !== NEW) return;
+      const toBack = e.key === "ArrowLeft" && e.altKey && !e.ctrlKey && !e.shiftKey;
+      if (!page && !toBack && combo !== NEW) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
-      if (goBack) void move(back);
+      if (toBack) goBack();
       else if (page) openPage(page);
-      else startNew();
+      else void startNew();
     };
     window.addEventListener("keydown", press, true);
     return () => window.removeEventListener("keydown", press, true);
   });
 
   async function opened(info: CampaignInfo) {
+    void import("./editor/Editor");
     let problem = "";
     const read = await getSettings().catch((e) => {
       problem = messageOf(e);
@@ -75,6 +119,11 @@ export default function App() {
     });
     setSettings(read);
     setTrail(START);
+    setLanding({ write: false });
+    cursors.clear();
+    blank.current = null;
+    panes.current = ALONE;
+    setListed([]);
     setNotice(problem);
     setCampaign(info);
   }
@@ -89,16 +138,30 @@ export default function App() {
     }
   }
 
-  async function move(step: (trail: typeof START) => typeof START) {
-    try {
-      await flushAll();
-    } catch {
-      return;
-    }
-    setTrail(step);
+  const saved = () =>
+    flushAll().then(
+      () => true,
+      () => {
+        stayed();
+        return false;
+      },
+    );
+
+  async function move(step: (trail: typeof START) => typeof START, next: Landing = { write: false }) {
+    if (!(await saved())) return;
+    const kept = { ...keep.current, ...scrolls(main.current) };
+    setTrail(({ now, past }) => {
+      const scroll = { ...now.kept.scroll, ...kept.scroll };
+      return step({ past, now: { ...now, kept: { ...now.kept, ...kept, scroll } } });
+    });
+    setLanding(next);
   }
 
-  const go = (next: Partial<Place>) => move((now) => visit(now, { ...now.now, creating: false, ...next }));
+  const goBack = () =>
+    void move(back, { write: trail.past[trail.past.length - 1]?.kept.writing ?? false, back: open(place) });
+
+  const go = (next: Partial<Place>, write = false, words?: string) =>
+    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words });
 
   function change(patch: SettingsPatch) {
     setSettings((now) => now && { ...now, ...patch });
@@ -108,10 +171,46 @@ export default function App() {
     });
   }
 
-  const openEntry = (entryId: string | null) => void go({ page: "Journal", entryId });
-  const openEntity = (entityId: string | null) => void go({ page: "Entities", entityId });
-  const openSummary = (entry: EntrySummary) => (entry.isEntity ? openEntity(entry.id) : openEntry(entry.id));
-  const startNew = () => void go({ page: making, creating: true });
+  const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);
+  const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string) =>
+    void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words);
+
+  async function make(create: () => Promise<EntryFull>, fresh: boolean) {
+    if (making.current) return;
+    making.current = true;
+    if (!(await saved())) {
+      making.current = false;
+      return;
+    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    try {
+      const { entry } = await create();
+      await go({ page: "Journal", entryId: entry.id, fresh }, true);
+    } catch (e) {
+      setNotice(messageOf(e));
+      setLanding({ write: true });
+    }
+    making.current = false;
+  }
+
+  const startNew = () =>
+    make(async () => {
+      const last = blank.current ? await getEntry(blank.current).catch(() => null) : null;
+      if (last && !last.entry.deleted && last.entry.type === "note" && last.entry.title === BLANK && !last.text) return last;
+      const made = await createEntry("note", BLANK);
+      blank.current = made.entry.id;
+      return made;
+    }, true);
+
+  const startSession = () =>
+    make(async () => {
+      const last = (await listEntries()).reduce((most, { sessionNumber: n }) => Math.max(most, n ?? -1), -1);
+      const made = await createEntry("session", `Session ${last + 1}`);
+      const session = { number: made.entry.sessionNumber, date: today() };
+      await saveEntry(made.entry.id, { session }, made.revision).catch((e) => setNotice(messageOf(e)));
+      return made;
+    }, false);
+
   const openPage = (page: Place["page"]) => {
     if (page === "Search") setAsked(asked + 1);
     void go({
@@ -121,10 +220,9 @@ export default function App() {
       ...(place.page !== "Search" && { search: NO_WORDS }),
     });
   };
-  const focusMode = () => void go({ focus: ALONE });
+  const focusMode = () => void go({ focus: panes.current }, true);
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
-  const making = place.page === "Entities" ? "Entities" : "Journal";
   const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
 
   return (
@@ -137,7 +235,7 @@ export default function App() {
             aria-label="Back"
             title="Back (Alt+Left)"
             disabled={trail.past.length === 0}
-            onClick={() => void move(back)}
+            onClick={goBack}
           >
             <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
               <path d="M10 3 5 8l5 5" />
@@ -150,11 +248,17 @@ export default function App() {
             {campaign.name} · {place.page}
           </span>
         )}
+        {ready && !focused && <Saving />}
         {message && (
           <>
             <span className="app-campaign app-status" role="alert">
               {message}
             </span>
+            {fileNotice && ready && place.page !== "Recovery" && (
+              <button type="button" className="at-btn" onClick={() => openPage("Recovery")}>
+                Open Recovery
+              </button>
+            )}
             <button
               type="button"
               className="at-iconbtn"
@@ -196,13 +300,13 @@ export default function App() {
           </button>
         )}
         {ready && !focused && (
-          <button type="button" className="at-btn app-new" title={NEW} onClick={startNew}>
-            {making === "Entities" ? "New Entity" : "New Entry"}
+          <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
+            New Note
           </button>
         )}
       </header>)}
       <div className={focused ? "app-book app-focused" : "app-book"}>
-        <main className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
+        <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
           {!ready ? (
             <Welcome onOpened={opened} />
           ) : focused ? (
@@ -211,37 +315,44 @@ export default function App() {
               panes={place.focus ?? ALONE}
               onPut={(id, side) => void move((now) => visit(now, put(now.now, id, side)))}
               settings={settings}
-              onSettings={change}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
-              onLeave={() => void go({ focus: null })}
+              onLeave={() => void go({ focus: null }, true)}
+              landing={landing}
+              fresh={place.fresh}
             />
           ) : place.page === "Home" ? (
-            <Home campaign={campaign} settings={settings} onOpen={openSummary} onClosed={() => setCampaign(null)} />
+            <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
           ) : place.page === "Journal" ? (
             <Journal
+              kept={place.kept}
+              keep={keep}
               entryId={place.entryId}
-              creating={place.creating}
+              fresh={place.fresh}
               settings={settings}
               onSettings={change}
-              onOpen={openEntry}
+              landing={landing}
+              onShow={(entryId) => setTrail((now) => (now.now.entryId ? now : { ...now, now: { ...now.now, entryId } }))}
               onOpenEntity={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}
             />
           ) : place.page === "Entities" ? (
             <Entities
+              kept={place.kept}
+              keep={keep}
               entryId={place.entityId}
               creating={place.creating}
               settings={settings}
-              onSettings={change}
+              landing={landing}
+              onCreate={() => void go({ page: "Entities", creating: true })}
               onOpen={openEntity}
               onOpenEntry={openSummary}
               onFocusMode={focusMode}
             />
           ) : place.page === "Map" ? (
             <Suspense fallback={null}>
-              <MapPage mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
+              <MapPage kept={place.kept} keep={keep} mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
             </Suspense>
           ) : place.page === "Search" ? (
             <SearchPage
@@ -251,13 +362,13 @@ export default function App() {
               onOpen={openSummary}
             />
           ) : place.page === "Import" ? (
-            <Import />
+            <Import files={listed} onFiles={setListed} />
           ) : place.page === "Recovery" ? (
             <Recovery onOpen={openSummary} />
           ) : place.page === "Settings" ? (
-            <SettingsPage settings={settings} onSettings={change} />
+            <SettingsPage settings={settings} onSettings={change} onOpenPage={openPage} />
           ) : (
-            <Sessions settings={settings} onSettings={change} onOpen={openSummary} />
+            <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
           )}
         </main>
         {ready && !focused && (
@@ -274,18 +385,15 @@ export default function App() {
                 {page}
               </button>
             ))}
-            {TOOLS.map((page) => (
-              <button
-                key={page}
-                type="button"
-                className="at-tab-tool"
-                aria-current={page === place.page ? "page" : undefined}
-                title={shortcuts[page] ?? undefined}
-                onClick={() => openPage(page)}
-              >
-                {page}
-              </button>
-            ))}
+            <button
+              type="button"
+              className="at-tab-tool"
+              aria-current={TOOLS.some((page) => page === place.page) ? "page" : undefined}
+              title={shortcuts.Settings ?? undefined}
+              onClick={() => openPage("Settings")}
+            >
+              Settings
+            </button>
           </nav>
         )}
       </div>

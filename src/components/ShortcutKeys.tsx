@@ -25,8 +25,8 @@ export default function ShortcutKeys({ saved, onChange }: Props) {
   return (
     <>
       <p className="at-meta">
-        Click a field and press the keys you want. New Entry is always {NEW}, Back is always {BACK}, and Ctrl+Enter opens
-        the link at your cursor.
+        Click a field and press the keys you want. New Note is always {NEW}, Back is always {BACK}, Ctrl+Enter opens the
+        link at your cursor, Ctrl+F finds words in the open entry, and Ctrl with +, − or 0 changes the interface size.
       </p>
       {problem && (
         <p className="at-meta app-status" role="alert">

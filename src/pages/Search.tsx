@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Piece } from "../api/bindings/Piece";
 import type { SearchHit } from "../api/bindings/SearchHit";
@@ -6,31 +6,30 @@ import type { PageKind } from "../api/bindings/PageKind";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
 import { searchEntries } from "../api/search";
-import { details } from "../components/EntryRow";
+import { details, kindOf } from "../components/EntryRow";
 import Paige from "../components/Paige";
-import { useReloading } from "../state/entries";
+import { arrows, useReloading } from "../state/entries";
 import type { Search as Asked } from "../state/places";
 
 const DELAY = 150;
+const MOST = 50;
 const NONE: SearchHit[] = [];
-const KINDS: [PageKind, string, string][] = [
-  ["session", "Sessions", "Session"],
-  ["theory", "Theories", "Theory"],
-  ["note", "Notes", "Note"],
-  ["entity", "Entities", "Entity"],
+const KINDS: [PageKind, string][] = [
+  ["session", "Sessions"],
+  ["theory", "Theories"],
+  ["note", "Notes"],
+  ["entity", "Entities"],
 ];
-const nameOf = ({ isEntity, type }: EntrySummary) => KINDS.find(([kind]) => kind === (isEntity ? "entity" : type))?.[2];
 
 type Props = {
   search: Asked;
   onSearch: (search: Asked) => void;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean, words: string) => void;
 };
 
 export default function Search({ search, onSearch, onOpen }: Props) {
   const [asked, setAsked] = useState(search);
   const [refused, setRefused] = useState("");
-  const list = useRef<HTMLDivElement>(null);
   const latest = useRef(search);
   latest.current = search;
 
@@ -45,6 +44,14 @@ export default function Search({ search, onSearch, onOpen }: Props) {
   const problem = waiting ? "" : refused || error;
   const hits = waiting || problem ? NONE : value;
 
+  const nothing = !waiting && !problem && value !== NONE && hits.length === 0;
+  const said =
+    hits.length === MOST
+      ? `Only the first ${MOST} results are shown. Another word narrows them down.`
+      : hits.length > 0
+        ? `${hits.length} ${hits.length === 1 ? "result" : "results"}.`
+        : nothing && "Nothing found.";
+
   function change(next: Asked) {
     setRefused("");
     onSearch(next);
@@ -54,23 +61,14 @@ export default function Search({ search, onSearch, onOpen }: Props) {
     if (waiting) return;
     try {
       const best = (await searchEntries(search.words, search.kind))[0];
-      if (best && latest.current === search) onOpen(best.entry);
+      if (best && latest.current === search) onOpen(best.entry, true, search.words);
     } catch (e) {
       setRefused(messageOf(e));
     }
   }
 
-  function press(e: KeyboardEvent) {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    const from = e.target as HTMLElement;
-    if (!step || from.tagName === "SELECT") return;
-    e.preventDefault();
-    const stops = [...(list.current?.querySelectorAll<HTMLElement>("input, .at-row") ?? [])];
-    stops[stops.indexOf(from) + step]?.focus();
-  }
-
   return (
-    <section ref={list} onKeyDown={press}>
+    <section onKeyDown={arrows}>
       <h2 className="app-page-title">Search</h2>
       <div className="at-orn">
         <i />
@@ -109,16 +107,20 @@ export default function Search({ search, onSearch, onOpen }: Props) {
           {problem}
         </p>
       )}
+      {nothing && <Paige />}
+      <p className="at-meta app-status" role="status">
+        {said}
+      </p>
       {hits.length > 0 && (
         <ul className="app-list" aria-label="Results">
           {hits.map(({ entry, title, excerpt }) => (
             <li key={entry.id}>
-              <button type="button" className="at-row" onClick={() => onOpen(entry)}>
+              <button type="button" className="at-row" data-row={entry.id} onClick={(e) => onOpen(entry, e.detail === 0, search.words)}>
                 <span className="at-title">
                   <Marked pieces={title} />
                 </span>
                 <span className="at-sub">
-                  {nameOf(entry)} · {details(entry)}
+                  {kindOf(entry)} · {details(entry)}
                 </span>
                 <span className="at-excerpt">
                   <Marked pieces={excerpt} />
@@ -135,14 +137,6 @@ export default function Search({ search, onSearch, onOpen }: Props) {
         </>
       )}
       {problem && <Paige mood="worried" />}
-      {!waiting && !problem && value !== NONE && hits.length === 0 && (
-        <>
-          <Paige />
-          <p className="at-meta app-status" role="status">
-            Nothing found.
-          </p>
-        </>
-      )}
     </section>
   );
 }

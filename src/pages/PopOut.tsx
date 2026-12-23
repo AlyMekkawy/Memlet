@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { getSettings, messageOf, onSettingsChanged, updateSettings } from "../api/campaign";
 import { closeWindow, keepOnTop, nameWindow, showEntry } from "../api/entries";
 import EntryPage from "../components/EntryPage";
-import { onCloseFailed } from "../state/autosave";
+import { Saving } from "../components/Status";
+import { onCloseFailed, onRenameRefused } from "../state/autosave";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
-import { DEFAULT_SETTINGS } from "../state/settings";
+import { DEFAULT_SETTINGS, useZoom } from "../state/settings";
 
 export default function PopOut({ id }: { id: string }) {
   const known = useEntities();
@@ -20,8 +20,13 @@ export default function PopOut({ id }: { id: string }) {
 
   const run = (action: Promise<unknown>) => void action.catch((e) => setNotice(messageOf(e)));
 
+  useZoom(settings, (patch) => {
+    setSettings((now) => now && { ...now, ...patch });
+    run(updateSettings(patch));
+  });
   useEffect(() => onSettingsChanged(setSettings), []);
   useEffect(() => onCloseFailed(setStuck), []);
+  useEffect(() => onRenameRefused(setNotice), []);
   useEffect(() => {
     getSettings().then(setSettings, (e) => {
       setNotice(messageOf(e));
@@ -32,14 +37,10 @@ export default function PopOut({ id }: { id: string }) {
     if (title) run(nameWindow(title));
   }, [title]);
 
-  function change(patch: SettingsPatch) {
-    setSettings((now) => now && { ...now, ...patch });
-    run(updateSettings(patch));
-  }
-
   return (
     <main className="at-page app-popout">
       <div className="app-actions app-focus-bar">
+        <Saving />
         {notice && (
           <span className="at-meta app-status" role="alert">
             {notice}
@@ -67,7 +68,6 @@ export default function PopOut({ id }: { id: string }) {
         <EntryPage
           id={id}
           settings={settings}
-          onSettings={change}
           known={known}
           layout="stack"
           onOpenEntity={(target) => run(showEntry(target))}

@@ -117,7 +117,7 @@ export default function Recovery({ onOpen }: { onOpen: (entry: EntrySummary) => 
           Scan Again
         </button>
         <button type="button" className="at-textlink" onClick={() => void rebuild()}>
-          Rebuild Indexes
+          Rebuild Search and Links
         </button>
         <span className="at-meta app-status" role="status">
           {scanning && !status ? "Scanning…" : status}

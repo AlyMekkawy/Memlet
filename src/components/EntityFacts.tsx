@@ -16,7 +16,7 @@ type Props = {
   reflections: boolean;
   onEdit: (part: { typeKey?: string; description?: string }) => void;
   onSave: () => Promise<void>;
-  onOpen: (entry: EntrySummary) => void;
+  onOpen: (entry: EntrySummary, write: boolean) => void;
   onBack?: () => void;
   children?: ReactNode;
 };
@@ -50,7 +50,6 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
         </select>
       </div>
       {children}
-      <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />
       <label className="at-group-label at-noteline">
         Visual description
         <textarea
@@ -62,9 +61,9 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
           onChange={(e) => onEdit({ description: e.currentTarget.value })}
         />
       </label>
-      <h3 className="at-sechead">
+      <h2 className="at-sechead">
         Mentioned In <span className="at-count">{mentions.length}</span>
-      </h3>
+      </h2>
       <ul className="app-list">
         {mentions.map((entry) => (
           <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={onOpen} />
@@ -80,6 +79,7 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
           {error}
         </p>
       )}
+      <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />
     </>
   );
 }

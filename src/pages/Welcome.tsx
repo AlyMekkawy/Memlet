@@ -7,12 +7,14 @@ import {
   pickFolder,
   recentCampaigns,
   setDefaultFolder,
+  updateSettings,
 } from "../api/campaign";
 import type { CampaignInfo } from "../api/bindings/CampaignInfo";
 import type { RecentCampaign } from "../api/bindings/RecentCampaign";
 import type { Settings } from "../api/bindings/Settings";
 
 import Paige from "../components/Paige";
+import { useZoom } from "../state/settings";
 
 type Props = { onOpened: (campaign: CampaignInfo) => Promise<void> };
 
@@ -45,6 +47,8 @@ export default function Welcome({ onOpened }: Props) {
       busy.current = false;
     }
   }
+
+  useZoom(settings, (patch) => void run(async () => setSettings(await updateSettings(patch))));
 
   const newCampaign = () =>
     run(async () => {
@@ -103,6 +107,7 @@ export default function Welcome({ onOpened }: Props) {
             className="at-field"
             name="campaignName"
             autoComplete="off"
+            autoFocus
             placeholder="Name your campaign…"
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}

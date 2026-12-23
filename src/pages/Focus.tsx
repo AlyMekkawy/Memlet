@@ -1,13 +1,12 @@
 import { type DragEvent, useLayoutEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
-import type { SettingsPatch } from "../api/bindings/SettingsPatch";
-import Appearance from "../components/Appearance";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
+import { Saving } from "../components/Status";
 import { useEntities } from "../state/entities";
-import { useEntries } from "../state/entries";
-import type { Panes, Side } from "../state/places";
+import { arrows, useEntries } from "../state/entries";
+import type { Landing, Panes, Side } from "../state/places";
 
 const SIDES: Side[] = ["left", "right"];
 
@@ -16,29 +15,35 @@ type Props = {
   panes: Panes;
   onPut: (id: string | null, side: Side) => void;
   settings: Settings;
-  onSettings: (patch: SettingsPatch) => void;
-  onOpenEntity: (id: string) => void;
-  onOpenEntry: (entry: EntrySummary) => void;
+  landing: Landing;
+  fresh: boolean;
+  onOpenEntity: (id: string, write: boolean) => void;
+  onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onLeave: () => void;
 };
 
-export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEntity, onOpenEntry, onLeave }: Props) {
+export default function Focus({ id, panes, onPut, settings, landing, fresh, onOpenEntity, onOpenEntry, onLeave }: Props) {
   const { entries, error } = useEntries();
   const known = useEntities();
   const [listing, setListing] = useState(false);
-  const [styling, setStyling] = useState(false);
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<Side | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
+  const textOf = (part: ParentNode | null | undefined) => part?.querySelector<HTMLElement>(".cm-content");
+
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || root.current?.querySelector(".cm-tooltip-autocomplete")) return;
+      const from = e.target instanceof Element ? e.target : null;
+      if (from?.closest("[data-escape]") || from?.closest(".at-editor")?.querySelector(".md-find")) return;
       e.preventDefault();
       e.stopPropagation();
-      if (listing) setListing(false);
-      else onLeave();
+      if (listing) {
+        setListing(false);
+        textOf(root.current?.querySelector(".app-focus-main"))?.focus();
+      } else onLeave();
     };
     window.addEventListener("keydown", press, true);
     return () => window.removeEventListener("keydown", press, true);
@@ -50,7 +55,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
   function pick(target: string, open: () => void) {
     const shown = [...(root.current?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
     const there = shown.find((pane) => pane.dataset.entry === target);
-    if (there) there.querySelector<HTMLElement>(".cm-content")?.focus();
+    if (there) textOf(there)?.focus();
     else open();
   }
 
@@ -76,9 +81,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
         <button type="button" className="at-textlink" aria-expanded={listing} onClick={() => setListing(!listing)}>
           Entries
         </button>
-        <button type="button" className="at-textlink" aria-expanded={styling} onClick={() => setStyling(!styling)}>
-          Editor Appearance
-        </button>
+        <Saving />
         <button
           type="button"
           className="at-iconbtn app-new"
@@ -91,10 +94,9 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
           </svg>
         </button>
       </div>
-      {styling && <Appearance editor={settings.editor} onChange={(editor) => onSettings({ editor })} />}
       <div className="app-focus-row">
         {listing && (
-          <section className="app-focus-list" aria-label="Entries">
+          <section className="app-focus-list" aria-label="Entries" onKeyDown={arrows}>
             <input
               type="search"
               className="at-field at-wide"
@@ -116,8 +118,9 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
                   key={e.id}
                   entry={e}
                   current={e.id === id}
+                  typed
                   reflections={settings.reflections}
-                  onOpen={() => pick(e.id, () => onOpenEntry(e))}
+                  onOpen={() => pick(e.id, () => onOpenEntry(e, true))}
                   onDragStart={(event) => drag(event, e.id)}
                 >
                   {e.id !== id && (
@@ -147,6 +150,7 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
               key={key}
               data-entry={key}
               className={side ? "app-focus-pane" : "app-focus-main"}
+              tabIndex={-1}
               aria-label={side ? (side === "left" ? "Left pane" : "Right pane") : "Entry"}
             >
               {side && (
@@ -168,11 +172,12 @@ export default function Focus({ id, panes, onPut, settings, onSettings, onOpenEn
               <EntryPage
                 id={key}
                 settings={settings}
-                onSettings={onSettings}
                 known={known}
                 layout={side ? "stack" : "focus"}
-                onOpenEntity={(target) => pick(target, () => onOpenEntity(target))}
-                onOpenEntry={(entry) => pick(entry.id, () => onOpenEntry(entry))}
+                landing={side ? undefined : landing}
+                fresh={!side && fresh}
+                onOpenEntity={(target, write) => pick(target, () => onOpenEntity(target, write))}
+                onOpenEntry={(entry, write) => pick(entry.id, () => onOpenEntry(entry, write))}
               />
             </section>
           ))}

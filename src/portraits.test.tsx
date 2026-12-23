@@ -88,7 +88,6 @@ async function show(id: string, layout: "page" | "book" | "stack" | "focus" = "p
     <EntryPage
       id={id}
       settings={DEFAULT_SETTINGS}
-      onSettings={() => undefined}
       known={known}
       layout={layout}
       onOpenEntity={() => undefined}
@@ -181,6 +180,19 @@ test("PORT-05 every full page of an entity shows its pictures once, and focus mo
   expect(screen.queryByRole("button", { name: "Add Pictures…" })).toBeNull();
 });
 
+test("PORT-01 a note's pictures come after its text, an entity's before it", async () => {
+  const before = () =>
+    Boolean(
+      screen.getByRole("region", { name: "Pictures" }).compareDocumentPosition(document.querySelector(".at-writing") as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  await show("note", "page");
+  expect(before()).toBe(false);
+  cleanup();
+  await show("elara", "stack");
+  expect(before()).toBe(true);
+});
+
 test("PORT-05 a change made in another window appears at once", async () => {
   portraits = pictures("elara", "a");
   await show("elara", "book");
@@ -196,10 +208,13 @@ test("PORT-02 PORT-05 a card shows the main picture, also right after it changes
   ];
   render(
     <Entities
+      kept={{}}
+      keep={{ current: {} }}
       entryId={null}
       creating={false}
+      landing={{ write: false }}
       settings={DEFAULT_SETTINGS}
-      onSettings={() => undefined}
+      onCreate={() => undefined}
       onOpen={() => undefined}
       onOpenEntry={() => undefined}
       onFocusMode={() => undefined}

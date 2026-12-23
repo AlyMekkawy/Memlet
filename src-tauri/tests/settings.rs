@@ -1,5 +1,6 @@
 mod common;
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::Campaign;
@@ -273,4 +274,37 @@ fn set_04_a_window_restored_from_maximised_is_remembered_as_it_is_now() {
     normal.saw(back);
     normal.saw(FULL);
     assert_eq!(normal.to_keep(FULL, None).x, 300);
+}
+
+#[test]
+fn set_04_the_interface_size_survives_a_restart_and_other_sizes_are_refused() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    let patch = |zoom| SettingsPatch {
+        zoom: Some(zoom),
+        ..Default::default()
+    };
+    fs::write(&file, "{}").unwrap();
+    let mut settings = Settings::load(&file).unwrap();
+    assert_eq!(settings.zoom, 100);
+    for zoom in [90, 110, 125, 150] {
+        settings.apply(patch(zoom)).unwrap();
+        settings.save(&file).unwrap();
+        assert_eq!(Settings::load(&file).unwrap().zoom, zoom);
+    }
+    for zoom in [0, 89, 151, 1000] {
+        assert!(settings.apply(patch(zoom)).is_err(), "{zoom}");
+    }
+    assert_eq!(settings.zoom, 150);
+}
+
+#[test]
+fn set_04_every_window_may_change_its_size() {
+    for file in [
+        include_str!("../capabilities/default.json"),
+        include_str!("../capabilities/popout.json"),
+    ] {
+        assert!(file.contains("\"core:webview:allow-set-webview-zoom\""));
+    }
 }

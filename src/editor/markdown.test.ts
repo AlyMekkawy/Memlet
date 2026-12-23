@@ -200,3 +200,41 @@ test("EDIT-05 Enter continues a list", () => {
   press("Enter");
   expect(textOf(view.state)).toBe("1. one\n2. ");
 });
+
+function styled(start: string, key: string) {
+  const [from, to] = [start.indexOf("|"), start.lastIndexOf("|")];
+  open(start.split("|").join(""));
+  put(from, from === to ? to : to - 1);
+  view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }));
+  const { from: a, to: b } = view.state.selection.main;
+  const text = textOf(view.state);
+  view.destroy();
+  return a === b ? `${text.slice(0, a)}|${text.slice(a)}` : `${text.slice(0, a)}|${text.slice(a, b)}|${text.slice(b)}`;
+}
+
+test("EDIT-01 Ctrl+B and Ctrl+I style the selection or the word, and take it off again", () => {
+  expect(styled("a |red| fox", "b")).toBe("a **|red|** fox");
+  expect(styled("a |red| fox", "i")).toBe("a *|red|* fox");
+  expect(styled("a |red |fox", "b")).toBe("a **|red|** fox");
+  expect(styled("a **|red|** fox", "b")).toBe("a |red| fox");
+  expect(styled("a |**red**| fox", "b")).toBe("a |red| fox");
+  expect(styled("a __r|e|d__ fox", "b")).toBe("a r|e|d fox");
+  expect(styled("a r|ed fox", "i")).toBe("a *r|ed* fox");
+  expect(styled("**a |red| fox**", "i")).toBe("**a *|red|* fox**");
+});
+
+test("EDIT-01 Ctrl+B starts bold text, and pressed again ends it", () => {
+  expect(styled("a | fox", "b")).toBe("a **|** fox");
+  expect(styled("a **|** fox", "b")).toBe("a | fox");
+  expect(styled("a **red|** fox", "b")).toBe("a **red**| fox");
+});
+
+test("EDIT-01 three dashes show as a line until the cursor is on them", () => {
+  open("above\n\n---\n\nbelow");
+  expect(lines()[2]).toBe("");
+  expect(view.contentDOM.querySelectorAll(".md-rule")).toHaveLength(1);
+  view.focus();
+  put(8);
+  expect(lines()[2]).toBe("---");
+  expect(view.contentDOM.querySelectorAll(".md-rule")).toHaveLength(0);
+});

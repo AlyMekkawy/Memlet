@@ -23,6 +23,8 @@ export function thisMonth() {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}`;
 }
 
+export const today = () => `${thisMonth()}-${two(new Date().getDate())}`;
+
 export function monthName(month: string) {
   const [year, m] = parts(month);
   return `${MONTHS[m - 1]} ${year}`;
@@ -53,3 +55,5 @@ export const localDay = (timestamp: string) =>
     month: "short",
     year: "numeric",
   });
+
+export const playDay = (date: string) => localDay(`${date}T00:00`);

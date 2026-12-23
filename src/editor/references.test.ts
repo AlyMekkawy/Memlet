@@ -23,8 +23,8 @@ const entity = (name: string, key: string, deleted = false): EntitySummary => ({
 });
 const elara = entity("Elara Moon", "elara");
 
-function open(text: string, entities: EntitySummary[] | null = [elara], onFollow: (target: Target) => void = () => undefined) {
-  view = new EditorView({ state: editorState(text, () => undefined, { entities, onFollow }), parent: document.body });
+function open(text: string, entities: EntitySummary[] | null = [elara], onFollow: (target: Target, write: boolean) => void = () => undefined) {
+  view = new EditorView({ state: editorState(text, () => undefined, { entities, onFollow, typeOf: () => "Place" }), parent: document.body });
   return view;
 }
 
@@ -79,37 +79,44 @@ test("REF-07 REF-08 Ctrl+click follows a link, a plain click doesn't", () => {
   press(ref(0), false);
   expect(follow).not.toHaveBeenCalled();
   press(ref(0), true);
-  expect(follow).toHaveBeenLastCalledWith({ entryId: "p-elara" });
+  expect(follow).toHaveBeenLastCalledWith({ entryId: "p-elara" }, false);
   press(ref(1), true);
-  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" }, false);
   press(ref(2), true);
   expect(follow).toHaveBeenCalledTimes(2);
 });
 
-async function suggest(text: string, entities: EntitySummary[]) {
+async function suggest(text: string, entities: EntitySummary[], follow?: (target: Target, write: boolean) => void) {
   const at = text.indexOf("|");
-  open(text.replace("|", ""), entities);
+  open(text.replace("|", ""), entities, follow);
   view.focus();
   view.dispatch({ selection: { anchor: at } });
   startCompletion(view);
   await vi.waitFor(() => expect(completionStatus(view.state)).not.toBe("pending"));
   await new Promise((resolve) => setTimeout(resolve, 100));
-  return currentCompletions(view.state).map((c) => `${c.label} ${c.detail}`);
+  return currentCompletions(view.state).map((c) => `${c.label} ${c.detail ?? ""}`);
 }
 
 test("REF-06 [[ suggests by name or key, best first, without deleted ones", async () => {
   const all = [entity("Queen Moon", "queen"), entity("Moon Gate", "gate"), elara, entity("Tom", "moonless")];
   expect(await suggest("see [[moo|", [...all, entity("Moon", "gone", true)])).toEqual([
-    "Moon Gate gate",
-    "Tom moonless",
-    "Elara Moon elara",
-    "Queen Moon queen",
+    "Moon Gate Place · gate",
+    "Tom Place · moonless",
+    "Elara Moon Place · elara",
+    "Queen Moon Place · queen",
+    "Create “moo” ",
   ]);
   view.destroy();
   const many = Array.from({ length: 20 }, (_, n) => entity(`E${n}`, `e${n}`));
   expect(await suggest("[[|]]", many)).toHaveLength(8);
   view.destroy();
-  expect(await suggest("[[zzz|", all)).toEqual([]);
+  expect(await suggest("[[zzz|", all)).toEqual(["Create “zzz” "]);
+  view.destroy();
+  expect(await suggest("[[ TOM|", [entity("Tom", "tom")])).toEqual(["Tom Place"]);
+  view.destroy();
+  expect(await suggest("[[twin|", [entity("Twin", "a"), entity("Twin", "b")])).toHaveLength(2);
+  view.destroy();
+  expect(await suggest("[[ |", [])).toEqual([]);
   view.destroy();
   expect(await suggest("![[moo|", all)).toEqual([]);
   view.destroy();
@@ -142,10 +149,10 @@ test("REF-07 Ctrl+Enter follows the link at the cursor, and is an ordinary key e
     view.dispatch({ selection: { anchor: at } });
     enter();
   }
-  expect(follow.mock.calls).toEqual(Array(3).fill([{ entryId: "p-elara" }]));
+  expect(follow.mock.calls).toEqual(Array(3).fill([{ entryId: "p-elara" }, true]));
   view.dispatch({ selection: { anchor: 16 } });
   enter();
-  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" });
+  expect(follow).toHaveBeenLastCalledWith({ create: "Old Tom" }, true);
   view.dispatch({ selection: { anchor: 30 } });
   enter();
   expect(follow).toHaveBeenCalledTimes(4);
@@ -162,4 +169,42 @@ test("REF-07 Ctrl+Enter on a link never adds a line, even before the entities ar
   view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
   expect(textOf(view.state)).toBe("[[elara]]");
   expect(follow).not.toHaveBeenCalled();
+});
+
+test("REF-08 picking Create finishes the link and creates the entity", async () => {
+  const follow = vi.fn();
+  await suggest("met [[Old Tom|]] here", [elara], follow);
+  expect(acceptCompletion(view)).toBe(true);
+  expect(textOf(view.state)).toBe("met [[Old Tom]] here");
+  expect(view.state.selection.main.head).toBe(15);
+  expect(follow).toHaveBeenCalledExactlyOnceWith({ create: "Old Tom" }, true);
+});
+
+test("REF-06 Enter inside a link jumps past it instead of breaking it", () => {
+  const enter = () =>
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  open("[[Old Tom]] x");
+  for (const at of [2, 5, 9]) {
+    view.dispatch({ selection: { anchor: at } });
+    enter();
+    expect(textOf(view.state)).toBe("[[Old Tom]] x");
+    expect(view.state.selection.main.head).toBe(11);
+  }
+  enter();
+  expect(view.state.doc.lines).toBe(2);
+});
+
+test("REF-07 REF-08 with the cursor in a link a line under it says how to open it", () => {
+  open("a [[elara]] [[Bob]] [[Twin]]", [elara, entity("Twin", "a"), entity("Twin", "b")]);
+  const hint = () => document.querySelector(".md-hint")?.textContent;
+  view.focus();
+  expect(hint()).toBeUndefined();
+  view.dispatch({ selection: { anchor: 6 } });
+  expect(hint()).toBe("Ctrl+click or Ctrl+Enter opens Elara Moon.");
+  view.dispatch({ selection: { anchor: 15 } });
+  expect(hint()).toBe("Ctrl+click or Ctrl+Enter creates “Bob” and opens its page.");
+  view.dispatch({ selection: { anchor: 24 } });
+  expect(hint()).toBe("More than one entity has this name. Use a lookup key.");
+  view.dispatch({ selection: { anchor: 0 } });
+  expect(hint()).toBeUndefined();
 });

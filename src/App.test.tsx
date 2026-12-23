@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { SLEEPY } from "./components/Paige";
@@ -15,6 +15,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   setDefaultFolder: vi.fn(),
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 
@@ -38,6 +39,7 @@ const settings = {
   recent: [],
   defaultFolder: null,
   reflections: true,
+  zoom: 100,
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
@@ -54,11 +56,11 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-test("the welcome screen has no page tabs or New Entry button", () => {
+test("the welcome screen has no page tabs or New Note button", () => {
   render(<App />);
   expect(screen.getByRole("heading", { name: "Memlet" })).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "New Entry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New Note" })).toBeNull();
 });
 
 test("CAMP-01 CAMP-10 welcome lists recent campaigns newest first and marks missing ones", async () => {
@@ -90,7 +92,9 @@ test("CAMP-02 new campaign asks for a folder, then a name, then opens it", async
   m.createCampaign.mockResolvedValue(strahd);
   render(<App />);
   fireEvent.click(screen.getByRole("button", { name: "New Campaign…" }));
-  fireEvent.change(await screen.findByLabelText(/Campaign name/), { target: { value: "Curse of Strahd" } });
+  const field = await screen.findByLabelText(/Campaign name/);
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: "Curse of Strahd" } });
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
   expect(await screen.findByRole("heading", { name: "Curse of Strahd" })).toBeTruthy();
   expect(m.createCampaign).toHaveBeenCalledWith("C:/Games", "Curse of Strahd");
@@ -120,7 +124,7 @@ test("CAMP-10 an open campaign says when its recents could not be saved", async 
   });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
-  expect((await screen.findByRole("status")).textContent).toBe("Settings could not be saved.");
+  expect((await within(screen.getByRole("main")).findByRole("status")).textContent).toBe("Settings could not be saved.");
 });
 
 test("CAMP-14 the default folder is offered first and can be changed", async () => {
@@ -192,6 +196,6 @@ test("THEME-05 Paige is happy about a new campaign", async () => {
   m.openCampaign.mockResolvedValue(strahd);
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Curse of Strahd/ }));
-  await screen.findByText("No sessions yet.");
+  await screen.findByText(/^Press Ctrl\+N/);
   expect(paige()).toBe("happy");
 });

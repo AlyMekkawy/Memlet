@@ -12,6 +12,7 @@ import * as campaignApi from "./api/campaign";
 import * as api from "./api/entries";
 import EntryPage from "./components/EntryPage";
 import { flushAll, saveThenClose } from "./state/autosave";
+import { today } from "./state/dates";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -24,6 +25,8 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   closeCampaign: vi.fn(async () => null),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
+  appVersion: vi.fn(async () => "0.1.0"),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -137,6 +140,7 @@ beforeEach(() => {
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: {
       text: null,
@@ -223,31 +227,92 @@ async function editors(count = 1) {
 const typeText = (view: EditorView, insert: string) =>
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert } }));
 
-test("ENTRY-01 New Entry asks for a title and type, Note by default, then opens it", async () => {
-  await openApp();
-  fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
-  expect(((await screen.findByLabelText("Type")) as HTMLSelectElement).value).toBe("note");
-  fireEvent.change(screen.getByLabelText("Title"), {
-    target: { value: "Harbor" },
-  });
-  fireEvent.change(screen.getByLabelText("Type"), {
-    target: { value: "theory" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Create Entry" }));
-  await editors();
-  expect(m.createEntry).toHaveBeenCalledWith("theory", "Harbor");
-  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Harbor");
+const title = () => screen.getByLabelText<HTMLInputElement>("Title");
+const ctrlN = () => fireEvent.keyDown(document.body, { key: "n", code: "KeyN", ctrlKey: true });
+
+test("ENTRY-01 NAV-06 New Note and Ctrl+N open a blank note with the cursor in it", async () => {
+  await openApp("Entities");
+  fireEvent.click(screen.getByRole("button", { name: "New Note" }));
+  const [view] = await editors();
+  expect(m.createEntry).toHaveBeenCalledExactlyOnceWith("note", "New Note");
+  await waitFor(() => expect(document.activeElement).toBe(view.contentDOM));
+  typeText(view, "x");
+  ctrlN();
+  await waitFor(() => expect(m.createEntry).toHaveBeenCalledTimes(2));
 });
 
-test("ENTRY-02 a blank title creates nothing and says why", async () => {
+test("ENTRY-01 an unused blank note is used again instead of making another", async () => {
   await openApp();
-  fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
-  fireEvent.change(await screen.findByLabelText("Title"), {
-    target: { value: "  " },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Create Entry" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Give the entry a title.");
-  expect(m.createEntry).not.toHaveBeenCalled();
+  ctrlN();
+  await editors();
+  await tab("Home");
+  ctrlN();
+  await editors();
+  expect(m.createEntry).toHaveBeenCalledTimes(1);
+  act(() => void change("new", (full) => ({ ...full, entry: { ...full.entry, deleted: true } })));
+  ctrlN();
+  await waitFor(() => expect(m.createEntry).toHaveBeenCalledTimes(2));
+});
+
+test("ENTRY-02 the first line is the title until you type one or leave the note", async () => {
+  await openApp();
+  ctrlN();
+  const [view] = await editors();
+  typeText(view, "\n# **The** [[harbor]] burns\nAt dusk.");
+  expect(title().value).toBe("The harbor burns");
+  await act(flushAll);
+  expect(store.get("new")?.entry.title).toBe("The harbor burns");
+  typeText(view, "");
+  expect(title().value).toBe("New Note");
+  typeText(view, `- [ ] ${"long ".repeat(40)}`);
+  expect(title().value.length).toBeLessThanOrEqual(80);
+  fireEvent.change(title(), { target: { value: "Mine" } });
+  typeText(view, "Something else");
+  expect(title().value).toBe("Mine");
+});
+
+test("ENTRY-02 the first line stops being the title once you left the note", async () => {
+  await openApp();
+  ctrlN();
+  typeText((await editors())[0], "Harbor");
+  await tab("Home");
+  await tab("Journal");
+  typeText((await editors())[0], "Market");
+  expect(title().value).toBe("Harbor");
+});
+
+test("ENTRY-01 a note that can't be made says why and leaves you where you were", async () => {
+  await openApp();
+  m.createEntry.mockRejectedValueOnce({ message: "The disk is full." });
+  ctrlN();
+  expect((await screen.findByRole("alert")).textContent).toBe("The disk is full.");
+  expect(screen.getByRole("button", { name: "Home", current: "page" })).toBeTruthy();
+});
+
+test("ENTRY-08 New Session is numbered, dated today and ready to type, from Home and Sessions", async () => {
+  add("Old", "note", { sessionNumber: 7 });
+  add("Gone", "session", { sessionNumber: 4, deleted: true });
+  await openApp();
+  for (const [page, name] of [["Home", "Session 8"], ["Sessions", "Session 9"]]) {
+    await tab(page);
+    m.createEntry.mockImplementationOnce(async (type, wanted) => {
+      add(wanted, type, { sessionNumber: Number(wanted.slice(8)) });
+      return store.get(wanted) as EntryFull;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "New Session" }));
+    await screen.findByDisplayValue(name);
+    const [view] = await editors();
+    await waitFor(() => expect(document.activeElement).toBe(view.contentDOM));
+    expect(screen.getByLabelText<HTMLInputElement>("Session number").value).toBe(name.slice(8));
+    expect(screen.getByLabelText<HTMLInputElement>("Date").value).toBe(today());
+  }
+});
+
+test("ENTRY-08 the first session is number 0", async () => {
+  await openApp();
+  fireEvent.click(screen.getByRole("button", { name: "New Session" }));
+  await editors();
+  expect(m.createEntry).toHaveBeenCalledWith("session", "Session 0");
 });
 
 test("ENTRY-03 ENTRY-05 ENTRY-06 changing type shows that type's details and keeps the text", async () => {
@@ -353,7 +418,14 @@ test("a failed save keeps you on the page with the text and the reason, and the 
   m.saveEntry.mockRejectedValue({ message: "The disk is full." });
   typeText(view, "precious");
   fireEvent.click(screen.getByRole("button", { name: "Home" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Not saved. The disk is full."));
+  const stays = "Not saved, so this page stays open. The disk is full.";
+  const status = () => within(screen.getByRole("banner")).getByRole("status").textContent;
+  await waitFor(() => expect(status()).toBe(stays));
+  expect(screen.queryByRole("alert")).toBeNull();
+  ctrlN();
+  await act(async () => undefined);
+  expect(m.createEntry).not.toHaveBeenCalled();
+  expect(status()).toBe(stays);
   await act(saveThenClose);
   expect(m.closeWindow).not.toHaveBeenCalled();
   expect((await editors())[0].state.doc.toString()).toBe("precious");
@@ -390,7 +462,6 @@ test("two editors on one entry end up with the same text", async () => {
     <EntryPage
       id="A"
       settings={settings}
-      onSettings={() => undefined}
       known={{ entities: [], types: [], ready: true, error: "" }} layout="page" onOpenEntry={() => undefined}
       onOpenEntity={() => undefined}
     />
@@ -582,14 +653,17 @@ function addSessions() {
   add("Note", "note");
 }
 
-test("HOME-01 HOME-02 Home lists six sessions by play date and offers New Entry", async () => {
+test("HOME-01 HOME-02 Home lists six sessions by play date and offers New Note", async () => {
   addSessions();
   for (let n = 0; n < 4; n++) add(`Old ${n}`, "session", { sessionDate: `2026-01-0${n + 1}` });
   await openApp();
-  const shown = () => screen.queryAllByRole("listitem").map((row) => row.querySelector(".at-title")?.textContent);
+  const shown = () =>
+    within(screen.getByRole("list", { name: "Recent Sessions" }))
+      .queryAllByRole("listitem")
+      .map((row) => row.querySelector(".at-title")?.textContent);
   await waitFor(() => expect(shown()).toEqual(["Three", "Two", "One", "Old 3", "Old 2", "Old 1"]));
-  expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Two/ }));
+  expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: /Two/ })[0]);
   await editors();
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Two");
 });
@@ -611,7 +685,11 @@ test("SESS-01 SESS-02 DATE-01 sessions are sorted and sit on their day; a click 
 test("SESS-03 SESS-04 SESS-05 mood and notes save apart from the text; the same face clears", async () => {
   add("S", "session", {}, "body");
   await openEntry("S");
-  fireEvent.click(await screen.findByRole("button", { name: "Mood 4 of 5" }));
+  const faces = within(await screen.findByRole("group", { name: "Mood" }));
+  expect(faces.getAllByRole("button").map((face) => face.title)).toEqual(["Awful", "Bad", "Okay", "Good", "Great"]);
+  expect(faces.queryByText("Good")).toBeNull();
+  fireEvent.click(faces.getByRole("button", { name: "Good, mood 4 of 5" }));
+  expect(faces.getByText("Good")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("What stood out"), {
     target: { value: "the storm" },
   });
@@ -631,7 +709,7 @@ test("SESS-03 SESS-04 SESS-05 mood and notes save apart from the text; the same 
       notes: "shh",
     },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Mood 4 of 5" }));
+  fireEvent.click(screen.getByRole("button", { name: "Good, mood 4 of 5" }));
   await act(flushAll);
   expect(store.get("S")?.reflection.mood).toBeNull();
 });
@@ -640,10 +718,13 @@ test("SESS-06 SESS-07 SESS-08 faces show and filter, and vanish without losing d
   addSessions();
   await openApp("Sessions");
   await waitFor(() => expect(titles("Sessions")).toHaveLength(4));
-  expect(screen.getAllByRole("img", { name: "Mood 4 of 5" })).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Mood 4 of 5" }));
+  expect(screen.getAllByRole("img", { name: "Good, mood 4 of 5" })).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Good, mood 4 of 5" }));
   expect(titles("Sessions")).toEqual(["Two"]);
-  fireEvent.click(screen.getByLabelText("Show reflections"));
+  expect(screen.queryByLabelText("Show reflections")).toBeNull();
+  await tab("Settings");
+  fireEvent.click(await screen.findByLabelText("Show reflections"));
+  await tab("Sessions");
   await waitFor(() => expect(titles("Sessions")).toHaveLength(4));
   expect(screen.queryAllByRole("img")).toEqual([]);
   fireEvent.click(leaf("Sessions").getByRole("button", { name: /Two/ }));
@@ -655,14 +736,13 @@ test("SESS-06 SESS-07 SESS-08 faces show and filter, and vanish without losing d
 test("EDIT-06 appearance applies to the editor, is remembered and resets", async () => {
   add("A", "note");
   await openEntry("A");
-  fireEvent.click(screen.getByRole("button", { name: "Editor Appearance" }));
-  const style = () => document.querySelector(".at-editor")?.parentElement?.getAttribute("style") ?? "";
+  expect(screen.queryByRole("button", { name: "Editor Appearance" })).toBeNull();
+  await tab("Settings");
+  await screen.findByLabelText("Font");
   fireEvent.change(screen.getByLabelText("Font"), {
     target: { value: "consolas" },
   });
-  await waitFor(() => expect(style()).toContain("--editor-font: var(--font-editor-consolas)"));
   fireEvent.change(screen.getByLabelText("Size"), { target: { value: "28" } });
-  await waitFor(() => expect(style()).toContain("--editor-size: 28px"));
   const accent = "#".padEnd(7, "1");
   fireEvent.change(screen.getByLabelText("Accent"), {
     target: { value: accent },
@@ -674,8 +754,16 @@ test("EDIT-06 appearance applies to the editor, is remembered and resets", async
       accent,
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Reset Appearance" }));
-  await waitFor(() => expect(style()).toBe(""));
+  const style = () => document.querySelector(".at-editor")?.parentElement?.getAttribute("style") ?? "";
+  await tab("Journal");
+  await editors();
+  expect(style()).toContain("--editor-font: var(--font-editor-consolas)");
+  expect(style()).toContain("--editor-size: 28px");
+  await tab("Settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Reset Appearance" }));
+  await tab("Journal");
+  await editors();
+  expect(style()).toBe("");
 });
 
 test("NAV-09 a conflict message can be dismissed", async () => {
@@ -687,4 +775,238 @@ test("NAV-09 a conflict message can be dismissed", async () => {
   await screen.findByText(/A\.conflict-1\.md/);
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByText(/A\.conflict-1\.md/)).toBeNull();
+});
+
+const inText = () => waitFor(() => expect(document.activeElement?.className).toContain("cm-content"));
+
+test("ENTRY-01 a row opened with the keyboard puts the cursor in the text, a click leaves it on the row", async () => {
+  add("One", "note", {}, "first");
+  add("Two", "note", {}, "second");
+  await openApp("Journal");
+  const row = (name: string) => leaf("Entries").findByRole("button", { name: new RegExp(`^${name}`) });
+  const one = await row("One");
+  one.focus();
+  fireEvent.click(one, { detail: 1 });
+  await editors();
+  await screen.findByDisplayValue("One");
+  expect(document.activeElement).toBe(one);
+  fireEvent.click(await row("Two"), { detail: 0 });
+  await screen.findByDisplayValue("Two");
+  await inText();
+  fireEvent.click(await row("Two"), { detail: 1 });
+  (await row("Two")).focus();
+  fireEvent.click(await row("Two"), { detail: 0 });
+  await inText();
+});
+
+test("ENTRY-01 an entry opened with the mouse from Home keeps the keyboard on its page, not nowhere", async () => {
+  add("One", "session", {}, "first");
+  await openApp();
+  fireEvent.click((await screen.findAllByRole("button", { name: /^One/ }))[1], { detail: 1 });
+  await editors();
+  expect(document.activeElement).toBe(screen.getByRole("region", { name: "Entry" }));
+});
+
+test("ENTRY-11 deleting keeps the keyboard on the choice, and Escape means Keep", async () => {
+  add("One", "note", {}, "first");
+  await openEntry("One");
+  const button = (name: string) => screen.getByRole("button", { name });
+  const press = (name: string) => {
+    button(name).focus();
+    fireEvent.click(button(name));
+  };
+  press("Delete Entry");
+  expect(document.activeElement).toBe(button("Keep"));
+  fireEvent.keyDown(button("Keep"), { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+  expect(document.activeElement).toBe(button("Delete Entry"));
+  expect(m.deleteEntry).not.toHaveBeenCalledWith("One");
+  press("Delete Entry");
+  press("Delete");
+  await waitFor(() => expect(document.activeElement).toBe(button("Restore Entry")));
+  press("Restore Entry");
+  await waitFor(() => expect(document.activeElement).toBe(button("Delete Entry")));
+});
+
+const scroller = (name: string) => screen.getByRole("region", { name });
+
+test("NAV-05 Back returns to the same place in the list, the entry and its text", async () => {
+  add("One", "note", {}, "first line");
+  add("Two", "note", {}, "second line");
+  await openEntry("One");
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "o" } });
+  const [view] = await editors();
+  act(() => {
+    view.focus();
+    view.dispatch({ selection: { anchor: 5 } });
+  });
+  scroller("Entries").scrollTop = 600;
+  scroller("Entry").scrollTop = 300;
+  await tab("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  const [again] = await editors();
+  expect(screen.getByLabelText<HTMLInputElement>("Filter by title").value).toBe("o");
+  expect([scroller("Entries").scrollTop, scroller("Entry").scrollTop]).toEqual([600, 300]);
+  await waitFor(() => expect(document.activeElement).toBe(again.contentDOM));
+  expect(again.state.selection.main.head).toBe(5);
+  fireEvent.click(await leaf("Entries").findByRole("button", { name: /^Two/ }), { detail: 1 });
+  await screen.findByDisplayValue("Two");
+  expect([scroller("Entries").scrollTop, scroller("Entry").scrollTop]).toEqual([600, 0]);
+});
+
+test("NAV-05 Back returns to the month and mood you were looking at", async () => {
+  add("One", "session", { sessionDate: "2026-05-04", mood: 2 });
+  await openApp("Sessions");
+  await screen.findByText("May 2026");
+  fireEvent.click(screen.getByRole("button", { name: "Next Month" }));
+  fireEvent.click(leaf("Sessions").getByRole("button", { name: /2/, pressed: false }));
+  await tab("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByText("June 2026")).toBeTruthy();
+  expect(leaf("Sessions").getByRole("button", { name: /2/, pressed: true })).toBeTruthy();
+});
+
+test("EDIT-01 Ctrl+F finds words in the open entry from anywhere on the page", async () => {
+  add("One", "note", {}, "a dragon");
+  await openEntry("One");
+  const ctrlF = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "f", code: "KeyF", ctrlKey: true });
+  screen.getByLabelText("Filter by title").focus();
+  expect(ctrlF()).toBe(false);
+  expect(document.activeElement).toBe(screen.getByLabelText("Find in this entry"));
+  await tab("Home");
+  expect(ctrlF()).toBe(true);
+});
+
+const day = (n: number) => `2026-10-${String(n).padStart(2, "0")}`;
+
+test("ENTRY-13 only the five latest sessions show until All Sessions, by play date and not by last edit", async () => {
+  for (let n = 1; n <= 8; n++) {
+    add(`S${n}`, "session", { sessionDate: day(n), updatedAt: `2026-12-0${9 - n}T10:00:00.000Z` });
+  }
+  add("Note", "note", { updatedAt: "2026-12-20T10:00:00.000Z" });
+  await openApp("Journal");
+  await waitFor(() => expect(titles("Entries")).toEqual(["S8", "S7", "S6", "S5", "S4", "Note"]));
+  expect(leaf("Entries").getByRole("button", { name: "Sessions 8" })).toBeTruthy();
+  fireEvent.click(leaf("Entries").getByRole("button", { name: "All Sessions" }));
+  expect(titles("Entries")).toHaveLength(9);
+  expect(leaf("Entries").queryByRole("button", { name: "All Sessions" })).toBeNull();
+  await tab("Home");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(titles("Entries")).toHaveLength(9));
+});
+
+test("ENTRY-13 ENTRY-15 a filter looks through every session, and an older open one stays listed", async () => {
+  for (let n = 1; n <= 8; n++) add(`S${n}`, "session", { sessionDate: day(n) });
+  await openApp("Journal");
+  await waitFor(() => expect(titles("Entries")).toHaveLength(6));
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "s2" } });
+  expect(titles("Entries")).toEqual(["S2"]);
+  fireEvent.click(leaf("Entries").getByRole("button", { name: /^S2/ }));
+  await screen.findByDisplayValue("S2");
+  fireEvent.change(screen.getByLabelText("Filter by title"), { target: { value: "" } });
+  expect(titles("Entries")).toEqual(["S8", "S7", "S6", "S5", "S4", "S2"]);
+  fireEvent.change(screen.getByLabelText("Filter by type"), { target: { value: "session" } });
+  expect(titles("Entries")).toHaveLength(8);
+});
+
+test("ENTRY-13 the Journal opens on the entry you edited last, and Back leaves the Journal at once", async () => {
+  add("Old", "note", { updatedAt: "2026-11-01T10:00:00.000Z" });
+  add("Latest", "theory", { updatedAt: "2026-12-05T10:00:00.000Z" });
+  add("Gone", "note", { updatedAt: "2026-12-09T10:00:00.000Z", deleted: true });
+  add("Someone", "note", { updatedAt: "2026-12-10T10:00:00.000Z", isEntity: true });
+  await openApp("Journal");
+  expect(await screen.findByDisplayValue("Latest")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Focus Mode" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Leave Focus Mode" }));
+  await screen.findByDisplayValue("Latest");
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Home", current: "page" })).toBeTruthy());
+});
+
+test("ENTRY-13 the arrow keys go through the list", async () => {
+  add("A", "note", { updatedAt: "2026-12-05T10:00:00.000Z" });
+  add("B", "note");
+  await openApp("Journal");
+  await screen.findByDisplayValue("A");
+  const arrow = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
+  const row = (name: RegExp) => leaf("Entries").getByRole("button", { name });
+  screen.getByLabelText("Filter by title").focus();
+  arrow("ArrowDown");
+  expect(document.activeElement).toBe(row(/^Notes/));
+  arrow("ArrowDown");
+  arrow("ArrowDown");
+  expect(document.activeElement).toBe(row(/^B/));
+  arrow("ArrowDown");
+  expect(document.activeElement).toBe(row(/^B/));
+  arrow("ArrowUp");
+  expect(document.activeElement).toBe(row(/^A/));
+});
+
+test("ENTRY-13 every date in a list looks the same", async () => {
+  add("S", "session", { sessionDate: "2026-12-01" });
+  add("N", "note", { updatedAt: "2026-12-01T12:00:00.000Z" });
+  await openApp("Journal");
+  const sub = async (name: RegExp) => (await leaf("Entries").findByRole("button", { name })).querySelector(".at-sub")?.textContent;
+  expect(`Edited ${await sub(/^S /)}`).toBe(await sub(/^N /));
+});
+
+test("HOME-01 Continue opens what you edited last, in the text only by keyboard, and the folder comes last", async () => {
+  add("S", "session", { sessionDate: "2026-12-01" });
+  add("Idea", "theory", { updatedAt: "2026-12-10T10:00:00.000Z" });
+  add("Gone", "note", { updatedAt: "2026-12-11T10:00:00.000Z", deleted: true });
+  await openApp();
+  const row = await within(await screen.findByRole("list", { name: "Continue" })).findByRole("button", { name: /^Idea/ });
+  const later = (el: HTMLElement) => row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(later(screen.getByText("C:/G"))).toBeTruthy();
+  expect(later(screen.getByRole("button", { name: "Close Campaign" }))).toBeTruthy();
+  fireEvent.click(row, { detail: 1 });
+  await screen.findByDisplayValue("Idea");
+  await act(async () => new Promise((done) => setTimeout(done, 50)));
+  expect(document.activeElement?.className).not.toContain("cm-content");
+  await tab("Home");
+  fireEvent.click(await within(await screen.findByRole("list", { name: "Continue" })).findByRole("button"));
+  await inText();
+});
+
+test("HOME-01 ENTRY-13 an empty campaign says how to start and how to link", async () => {
+  await openApp();
+  const help = /Press Ctrl\+N .*Type \[\[ .*person or a place/;
+  expect(await screen.findByText(help)).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "Continue" })).toBeNull();
+  await tab("Journal");
+  expect(await screen.findByText(help)).toBeTruthy();
+  cleanup();
+  add("Note", "note");
+  await openApp();
+  expect(await screen.findByText("No sessions yet. New Session starts one.")).toBeTruthy();
+});
+
+test("ENTRY-03 a long title wraps, never holds a line break, and Enter goes on to the text", async () => {
+  add("A", "note");
+  await openEntry("A");
+  const title = screen.getByLabelText<HTMLTextAreaElement>("Title");
+  expect(title.tagName).toBe("TEXTAREA");
+  expect(screen.getByRole("heading", { level: 2, name: /A/ }).contains(title)).toBe(true);
+  fireEvent.change(title, { target: { value: "What the ledger says\r\nabout the ships\n" } });
+  expect(title.value).toBe("What the ledger says about the ships ");
+  title.focus();
+  expect(fireEvent.keyDown(title, { key: "Enter" })).toBe(false);
+  await inText();
+});
+
+test("ENTRY-13 a row clicked the moment the list appears stays open", async () => {
+  add("Old", "note", { updatedAt: "2026-11-01T10:00:00.000Z" });
+  add("Latest", "note", { updatedAt: "2026-12-05T10:00:00.000Z" });
+  const watch = new MutationObserver(() => {
+    const row = [...document.querySelectorAll<HTMLElement>('[aria-label="Entries"] .at-row')].find((r) => r.textContent?.startsWith("Old"));
+    if (!row) return;
+    watch.disconnect();
+    row.click();
+  });
+  await openApp();
+  watch.observe(document.body, { childList: true, subtree: true });
+  await tab("Journal");
+  expect(await screen.findByDisplayValue("Old")).toBeTruthy();
+  await act(async () => new Promise((done) => setTimeout(done, 50)));
+  expect(screen.queryByDisplayValue("Latest")).toBeNull();
 });

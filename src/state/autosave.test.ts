@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api/entries";
-import { EntryBuffer, flushAll, onCloseFailed, SAVE_DELAY, saveThenClose } from "./autosave";
+import { EntryBuffer, flushAll, onCloseFailed, onSaving, SAVE_DELAY, saveThenClose, stayed } from "./autosave";
 
 vi.mock("../api/entries", () => ({ saveEntry: vi.fn(), closeWindow: vi.fn(), closeHeard: vi.fn(), closeRefused: vi.fn() }));
 
 const save = vi.mocked(api.saveEntry);
 const close = vi.mocked(api.closeWindow);
-const hooks = { onStatus: vi.fn(), onConflict: vi.fn(), onStale: vi.fn(), onBlocked: vi.fn(), onSaved: vi.fn() };
+const hooks = { onConflict: vi.fn(), onStale: vi.fn(), onBlocked: vi.fn(), onSaved: vi.fn() };
 let buffer: EntryBuffer;
+const status = vi.fn();
+let deaf: () => void;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -19,11 +21,13 @@ beforeEach(() => {
   }));
   vi.mocked(api.closeHeard).mockResolvedValue(null);
   vi.mocked(api.closeRefused).mockResolvedValue(null);
+  deaf = onSaving(status);
   buffer = new EntryBuffer("e1", hooks);
   buffer.loaded(3);
 });
 
 afterEach(() => {
+  deaf();
   buffer.close();
   vi.useRealTimers();
 });
@@ -42,9 +46,9 @@ test("ENTRY-09 saves once after typing pauses", async () => {
 
 test("ENTRY-10 reports saving, then saved", async () => {
   buffer.edit({ title: "A" });
-  expect(hooks.onStatus).toHaveBeenLastCalledWith("Saving…");
+  expect(status).toHaveBeenLastCalledWith({ text: "Saving…", failed: false });
   await flushAll();
-  expect(hooks.onStatus).toHaveBeenLastCalledWith("Saved");
+  expect(status).toHaveBeenLastCalledWith({ text: "Saved", failed: false });
 });
 
 test("a flush with nothing to save never makes the entry look busy", () => {
@@ -70,7 +74,7 @@ test("a failed save keeps the text, says so, and the next flush retries with new
   save.mockRejectedValueOnce({ message: "The disk is full." });
   buffer.edit({ text: "old", title: "T" });
   await expect(flushAll()).rejects.toBeTruthy();
-  expect(hooks.onStatus).toHaveBeenLastCalledWith("Not saved. The disk is full.");
+  expect(status).toHaveBeenLastCalledWith({ text: "Not saved. The disk is full.", failed: true });
   expect(buffer.dirty).toBe(true);
   buffer.edit({ text: "new" });
   await flushAll();
@@ -152,7 +156,7 @@ test("ENT-10 a blocked name is given up, so the text can still be saved", async 
   buffer.edit({ text: "a" });
   await expect(flushAll()).rejects.toBeTruthy();
   expect(hooks.onBlocked).toHaveBeenCalledOnce();
-  expect(hooks.onStatus).toHaveBeenLastCalledWith("Not saved. Ledger is locked.");
+  expect(status).toHaveBeenLastCalledWith({ text: "Not saved. Ledger is locked.", failed: true });
   await flushAll();
   expect(save).toHaveBeenLastCalledWith("e1", { text: "a" }, 3);
 });
@@ -193,4 +197,37 @@ test("POP-03 text typed while the other windows close is saved before the main o
   await saveThenClose(async () => buffer.edit({ text: "and another" }));
   expect(close).toHaveBeenCalledOnce();
   expect(api.closeRefused).toHaveBeenCalledOnce();
+});
+
+test("ENT-10 a blocked name alone leaves nothing unsaved behind", async () => {
+  save.mockRejectedValueOnce({ code: "RENAME_BLOCKED", message: "Ledger is locked." });
+  buffer.hold({ title: "Queen" });
+  await expect(flushAll()).rejects.toBeTruthy();
+  expect(status).toHaveBeenLastCalledWith({ text: "", failed: false });
+});
+
+test("ENTRY-10 with several entries open, one that can't save is shown first", async () => {
+  const other = new EntryBuffer("e2", hooks);
+  save.mockImplementation(async (id) => {
+    if (id === "e1") throw { message: "The disk is full." };
+    return { revision: 9, changed: true, conflictCopy: null };
+  });
+  buffer.edit({ text: "a" });
+  other.edit({ text: "b" });
+  await expect(flushAll()).rejects.toBeTruthy();
+  await other.flush();
+  expect(status).toHaveBeenLastCalledWith({ text: "Not saved. The disk is full.", failed: true });
+  stayed();
+  expect(status).toHaveBeenLastCalledWith({
+    text: "Not saved, so this page stays open. The disk is full.",
+    failed: true,
+  });
+  save.mockResolvedValue({ revision: 10, changed: true, conflictCopy: null });
+  await flushAll();
+  expect(status).toHaveBeenLastCalledWith({ text: "Saved", failed: false });
+  buffer.edit({ text: "c" });
+  save.mockRejectedValueOnce({ message: "Gone." });
+  await expect(flushAll()).rejects.toBeTruthy();
+  expect(status).toHaveBeenLastCalledWith({ text: "Not saved. Gone.", failed: true });
+  other.close();
 });

@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
+import type { EntryFull } from "./api/bindings/EntryFull";
 import type { SearchHit } from "./api/bindings/SearchHit";
-import { onEntryChanged } from "./api/entries";
+import { getEntry, onEntryChanged } from "./api/entries";
 import { searchEntries } from "./api/search";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
@@ -13,10 +14,12 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     recent: [],
     defaultFolder: null,
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
   })),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -221,4 +224,48 @@ test("SRCH-01 results follow entries that change while you look at them", async 
   const calls = vi.mocked(onEntryChanged).mock.calls;
   act(() => calls[calls.length - 1][0]({ id: "id-Elara", revision: 2 }));
   await waitFor(() => expect(results()).toHaveLength(1));
+});
+
+const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) };
+Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => rect;
+
+test("SRCH-04 a result opens at the word you searched for, with the word marked", async () => {
+  for (const detail of [0, 1]) {
+    const { entry } = hit("Harbour");
+    vi.mocked(getEntry).mockResolvedValueOnce({
+      entry,
+      reflection: { mood: null, standout: "", nextTime: "", notes: "" },
+      entity: null,
+      text: "At dusk we met a dragon.",
+      revision: 1,
+    } as EntryFull);
+    await openSearch();
+    await type("drag");
+    await waitFor(() => expect(results()).toHaveLength(2));
+    fireEvent.click(results()[0], { detail });
+    await waitFor(() => expect(document.querySelector(".cm-content .at-mark")?.textContent).toBe("drag"));
+    expect(screen.getByLabelText<HTMLInputElement>("Find in this entry").value).toBe("drag");
+    expect(document.activeElement?.className.includes("cm-content")).toBe(detail === 0);
+    cleanup();
+  }
+});
+
+test("SRCH-02 the number of results is announced, and 50 says there may be more", async () => {
+  await openSearch();
+  const said = () => within(screen.getByRole("main")).getByRole("status");
+  const status = said();
+  expect(status.textContent).toBe("");
+  await type("drag");
+  await waitFor(() => expect(status.textContent).toBe("2 results."));
+  ask.mockResolvedValue(Array.from({ length: 50 }, (_, n) => hit(`Harbour ${n}`)));
+  await type("harb");
+  await waitFor(() => expect(status.textContent).toBe("Only the first 50 results are shown. Another word narrows them down."));
+  ask.mockResolvedValue([hit("Harbour")]);
+  await type("harbour");
+  await waitFor(() => expect(status.textContent).toBe("1 result."));
+  ask.mockResolvedValue([]);
+  await type("x");
+  await waitFor(() => expect(status.textContent).toBe("Nothing found."));
+  expect(said()).toBe(status);
 });

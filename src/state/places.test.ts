@@ -12,6 +12,8 @@ test("NAV-05 a form or the same place twice leaves no step behind", () => {
   expect(back(trail).now.creating).toBe(false);
   const made = visit(trail, at({ page: "Journal", entryId: "new" }));
   expect(back(made).now.entryId).toBe("a");
+  const typing = visit(made, at({ page: "Journal", entryId: "new", focus: ALONE }));
+  expect(typing.now.fresh).toBe(false);
   const cancelled = visit(trail, entry);
   expect(back(cancelled).now.page).toBe("Home");
 });
@@ -45,4 +47,13 @@ test("FOCUS-04 FOCUS-05 each side holds one entry and no entry is open twice", (
   expect(put(both, "d", "left").focus).toEqual({ left: "d", right: "c" });
   expect(put(both, null, "left").focus).toEqual({ left: null, right: "c" });
   expect(visit(START, { ...both, entryId: "c" }).now.focus).toEqual({ left: "b", right: null });
+});
+
+test("NAV-05 a page's filters stay while you move inside it, but not its place in the entry you left", () => {
+  const kept = { query: "tom", scroll: { list: 600, page: 300 }, region: 2, writing: true };
+  const first = { now: at({ page: "Journal", entryId: "a", kept }), past: [] };
+  const second = visit(first, { ...first.now, entryId: "b" });
+  expect(second.now.kept).toEqual({ query: "tom", scroll: { list: 600, page: 0, facts: 0 } });
+  expect(back(second).now.kept).toEqual(kept);
+  expect(visit(first, { ...first.now, focus: ALONE }).now.kept).toEqual(kept);
 });

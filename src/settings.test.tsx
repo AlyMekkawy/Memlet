@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
-import { listEntries } from "./api/entries";
+import { createEntry, listEntries } from "./api/entries";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -14,6 +14,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
   appVersion: vi.fn(async () => "0.1.0"),
+  setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
@@ -23,6 +24,7 @@ vi.mock("./api/images", () => ({
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
+  createEntry: vi.fn(() => new Promise(() => undefined)),
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
   onShowEntry: vi.fn(() => () => undefined),
@@ -44,6 +46,7 @@ beforeEach(() => {
     recent: [],
     defaultFolder: "C:/Games",
     reflections: true,
+    zoom: 100,
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
@@ -85,7 +88,7 @@ test("CAMP-14 SESS-08 EDIT-06 the folder, reflections and appearance can be chan
   await waitFor(() => expect(settings).toMatchObject({ defaultFolder: "C:/New", reflections: false, editor: { size: 20 } }));
 });
 
-test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold button does", async () => {
+test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N makes a note", async () => {
   await openSettings();
   for (const [code, mods, page] of [
     ["KeyJ", {}, "Journal"],
@@ -99,11 +102,7 @@ test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N does what the gold but
     await onPage(page);
   }
   press("KeyN");
-  expect(await screen.findByRole("heading", { name: "New Entity" })).toBeTruthy();
-  press("Digit1");
-  await onPage("Home");
-  press("KeyN");
-  expect(await screen.findByRole("button", { name: "Create Entry" })).toBeTruthy();
+  await waitFor(() => expect(createEntry).toHaveBeenCalledWith("note", "New Note"));
   press("KeyK");
   expect(await screen.findByRole("searchbox")).toBeTruthy();
 });
@@ -164,4 +163,55 @@ test("THEME-05 Paige shows at once on an empty page, but never while its list is
     arrive([]);
     await waitFor(() => expect(document.querySelector(".at-paige"), page).toBeTruthy());
   }
+});
+
+test("NAV-01 Import and Recovery open from Settings, and the tab that leads back is marked", async () => {
+  await openSettings();
+  const tabs = within(screen.getByRole("navigation", { name: "Pages" }));
+  expect(tabs.getAllByRole("button").map((tab) => tab.textContent)).toEqual([
+    "Home", "Journal", "Entities", "Map", "Sessions", "Settings",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Import" }));
+  await screen.findByRole("heading", { name: "Import" });
+  await onPage("Settings");
+  fireEvent.click(tabs.getByRole("button", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Recovery" }));
+  await screen.findByRole("heading", { name: "Recovery" });
+});
+
+test("SET-04 the interface size is picked in Settings or with Ctrl and plus, minus and 0", async () => {
+  await openSettings();
+  expect(m.setZoom).toHaveBeenLastCalledWith(100);
+  fireEvent.change(screen.getByLabelText("Interface size"), { target: { value: "125" } });
+  await waitFor(() => expect(settings.zoom).toBe(125));
+  expect(m.setZoom).toHaveBeenLastCalledWith(125);
+  const zoomed = async (key: string, zoom: number) => {
+    expect(fireEvent.keyDown(document.body, { key, ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(m.setZoom).toHaveBeenLastCalledWith(zoom));
+  };
+  await zoomed("+", 150);
+  await zoomed("=", 150);
+  await zoomed("-", 125);
+  await zoomed("0", 100);
+  await zoomed("-", 90);
+  await zoomed("-", 90);
+  expect(settings.zoom).toBe(90);
+  const field = screen.getByLabelText<HTMLInputElement>("Journal");
+  press("Digit0", { key: "0" }, field);
+  expect(screen.getByRole("alert").textContent).toMatch(/^Ctrl\+0 already has a use/);
+  expect(settings.zoom).toBe(90);
+});
+
+test("SET-04 the size is used before a campaign is open, and a size that isn't in the list is ignored", async () => {
+  settings.zoom = 110;
+  render(<App />);
+  await waitFor(() => expect(m.setZoom).toHaveBeenCalledExactlyOnceWith(110));
+  fireEvent.keyDown(document.body, { key: "+", ctrlKey: true });
+  await waitFor(() => expect(m.setZoom).toHaveBeenLastCalledWith(125));
+  cleanup();
+  m.setZoom.mockClear();
+  settings.zoom = 0;
+  render(<App />);
+  await screen.findByText("Default folder: C:/Games");
+  expect(m.setZoom).not.toHaveBeenCalled();
 });
