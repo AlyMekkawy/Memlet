@@ -90,6 +90,7 @@ export default function App() {
   });
 
   async function opened(info: CampaignInfo) {
+    void import("./editor/Editor");
     let problem = "";
     const read = await getSettings().catch((e) => {
       problem = messageOf(e);
