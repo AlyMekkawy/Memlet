@@ -60,8 +60,9 @@ button{cursor:pointer}
 .at-row[aria-current=true]::before{content:"";position:absolute;left:5px;top:0;width:10px;height:26px;background:var(--oxblood);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
 
 /* Entity cards: only on the Entities page */
-.app-list.at-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--space-4);margin-top:var(--space-4)}
-.at-card{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);padding:var(--space-3) var(--space-4);border:1px solid var(--rule);border-radius:0;background:transparent;text-align:left;overflow-wrap:anywhere}
+.app-list.at-cards{columns:210px;column-gap:var(--space-4);margin-top:var(--space-4)}
+.at-cards li{break-inside:avoid;padding-bottom:var(--space-4)}
+.at-card{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);padding:var(--space-3) var(--space-4);border:1px solid var(--rule);border-radius:0;background:transparent;text-align:left;overflow-wrap:anywhere}
 .at-card:hover{border-color:var(--ink-soft);background:var(--row-selected)}
 .at-card .at-title{font:700 20px/1.2 var(--font-display)}
 .at-card .at-sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:400 13px/1.45 var(--font-ui);color:var(--ink-soft)}
