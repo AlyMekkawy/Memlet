@@ -122,6 +122,22 @@ fn move_to(from: &Path, to: &Path) -> Result<(), AppError> {
     })
 }
 
+fn decoded(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let [first, after @ ..] = rest {
+        let code = match rest {
+            [b'%', high, low, ..] => char::from(*high)
+                .to_digit(16)
+                .zip(char::from(*low).to_digit(16)),
+            _ => None,
+        };
+        bytes.push(code.map_or(*first, |(high, low)| (high * 16 + low) as u8));
+        rest = if code.is_some() { &after[2..] } else { after };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 fn stray_title(stem: &str, text: &str) -> String {
     if uuid::Uuid::parse_str(stem).is_err() && !stem.trim().is_empty() {
         return stem.trim().into();
@@ -477,14 +493,8 @@ impl Session {
         for (hash, mut pictures) in groups {
             for picture in &mut pictures {
                 let name = picture.file.file_name().unwrap_or_default();
-                let name = name.to_string_lossy();
-                picture.needed |=
-                    [name.replace(' ', "%20"), name.into_owned()]
-                        .iter()
-                        .any(|name| {
-                            let name = index::plain(name).to_lowercase();
-                            texts.as_ref().is_none_or(|texts| texts.contains(&name))
-                        });
+                let name = index::plain(&name.to_string_lossy()).to_lowercase();
+                picture.needed |= texts.as_ref().is_none_or(|texts| texts.contains(&name));
             }
             let best = (0..pictures.len()).min_by_key(|n| {
                 let p = &pictures[*n];
@@ -510,7 +520,8 @@ impl Session {
         for file in files {
             texts.push(String::from_utf8_lossy(&fs::read(file)?).into_owned());
         }
-        Ok(index::plain(&texts.join("\n")).to_lowercase())
+        let text = texts.join("\n");
+        Ok(index::plain(&format!("{text}\n{}", decoded(&text))).to_lowercase())
     }
 
     pub fn repair(&mut self, kind: Repair, ids: &[String]) -> Result<Outcome, AppError> {

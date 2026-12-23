@@ -848,6 +848,31 @@ fn recv_03_port_06_each_owner_keeps_its_copy_and_a_merge_tells_the_pages() {
 }
 
 #[test]
+fn recv_03_a_picture_named_with_percent_codes_is_never_deleted() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    asset(&session, "m1", "assets/maps/m1.png", Some(b"world"));
+    map(&session, "World", "m1", None);
+    let named = ["Café.png", "Old (1).png", "50% #2.png", "a%20b.png"];
+    for name in named.iter().chain(&["spare.png"]) {
+        fs::write(campaign.path().join("assets/maps").join(name), "world").unwrap();
+    }
+    note(
+        &mut session,
+        "Diary",
+        "![](Caf%c3%A9.png) ![](Old%20%281%29.png) ![](50%25%20%232.png) ![[a%20b.png]] 100% %é %",
+    );
+    let found = session.scan().unwrap().duplicates.remove(0);
+    assert_eq!(found.spare, 1);
+    assert_eq!(fix(&mut session, Repair::Images, &[&found.id]).done, 1);
+    let maps = campaign.path().join("assets/maps");
+    for name in named {
+        assert!(maps.join(name).exists(), "{name}");
+    }
+    assert!(!maps.join("spare.png").exists());
+}
+
+#[test]
 fn recv_03_images_outside_the_assets_folder_are_never_deleted() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();
