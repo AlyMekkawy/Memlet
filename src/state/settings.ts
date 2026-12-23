@@ -15,6 +15,21 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
 };
 
+export const onto = (saved: Settings, { shortcuts, collapsedGroups, editor, ...rest }: SettingsPatch): SettingsPatch => ({
+  ...rest,
+  ...(shortcuts && { shortcuts: { ...saved.shortcuts, ...shortcuts } }),
+  ...(collapsedGroups && { collapsedGroups: [...new Set([...saved.collapsedGroups, ...collapsedGroups])] }),
+  ...(editor && {
+    editor: {
+      text: editor.text ?? saved.editor.text,
+      background: editor.background ?? saved.editor.background,
+      accent: editor.accent ?? saved.editor.accent,
+      font: editor.font ?? saved.editor.font,
+      size: editor.size ?? saved.editor.size,
+    },
+  }),
+});
+
 function zoomFor(key: string, now: number) {
   if (key === "0") return 100;
   if (key === "-") return Math.max(...ZOOMS.filter((zoom) => zoom < now), ZOOMS[0]);
