@@ -43,6 +43,34 @@ fn file_02_a_failed_write_leaves_the_old_text() {
 }
 
 #[test]
+fn sys_02_the_old_text_stays_until_the_new_file_is_written_and_in_place() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let campaign = Campaign::copy();
+    let entries = campaign.path().join("entries");
+    let target = entries.join("held.md");
+    let temp = entries.join("held.md.tmp");
+    fs::write(&target, "old text").unwrap();
+
+    fs::create_dir(&temp).unwrap();
+    assert!(write_atomic(&target, "new text").is_err());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "old text");
+    fs::remove_dir(&temp).unwrap();
+
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&target)
+        .unwrap();
+    assert!(write_atomic(&target, "new text").is_err());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "old text");
+    assert!(!temp.exists());
+    drop(held);
+
+    write_atomic(&target, "new text").unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "new text");
+}
+
+#[test]
 fn file_03_an_empty_file_reads_as_empty_text() {
     let campaign = Campaign::copy();
     let target = campaign.path().join("entries").join("empty.md");
