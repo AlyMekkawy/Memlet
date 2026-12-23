@@ -280,6 +280,7 @@ fn sys_01_pages_may_only_load_from_the_app_itself() {
 fn sys_04_sys_06_the_installer_is_named_memlet_and_needs_no_administrator() {
     let config = config();
     assert_eq!(config.product_name.as_deref(), Some("Memlet"));
+    assert_eq!(config.main_binary_name.as_deref(), Some("Memlet"));
     assert_eq!(config.bundle.publisher.as_deref(), Some("Memlet"));
     assert_eq!(config.app.windows[0].title, "Memlet");
     let windows = config.bundle.windows;

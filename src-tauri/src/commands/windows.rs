@@ -57,7 +57,12 @@ pub fn popout_open(app: AppHandle, state: State<AppState>, id: String) -> Result
             .additional_browser_args(browser_args(app.config()))
             .build()
             .map(|_| ())
-            .map_err(|e| failed("The entry could not be opened in its own window.", e))
+            .map_err(|e| {
+                failed(
+                    "The entry couldn't be opened in its own window. Try again, or restart Memlet.",
+                    e,
+                )
+            })
     })
 }
 
@@ -131,7 +136,7 @@ pub fn close_ack(app: AppHandle, window: Window) -> Result<(), AppError> {
     }
     window
         .destroy()
-        .map_err(|e| failed("The window could not be closed.", e))
+        .map_err(|e| failed("The window couldn't be closed. Try closing it again.", e))
 }
 
 pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {
