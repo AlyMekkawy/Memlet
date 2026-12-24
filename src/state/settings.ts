@@ -5,9 +5,11 @@ import { setZoom } from "../api/campaign";
 
 export const ZOOMS = [90, 100, 110, 125, 150];
 export const INKBLOT = "inkblot";
+export const STUB = "stub";
 export const THEMES = [
   ["book", "Living Book"],
   [INKBLOT, "Inkblot"],
+  [STUB, "Stub"],
 ] as const;
 
 export const DEFAULT_SETTINGS: Settings = {

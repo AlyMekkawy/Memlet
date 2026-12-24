@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useReducer } from "react";
 import type { EditorAppearance } from "../api/bindings/EditorAppearance";
-import { INKBLOT } from "../state/settings";
+import { DEFAULT_SETTINGS } from "../state/settings";
 import Action from "./Action";
 
 const FONTS = {
@@ -69,7 +69,7 @@ export default function Appearance({ editor, theme, onChange }: Props) {
         >
           {Object.entries(FONTS).map(([id, name]) => (
             <option key={id} value={id}>
-              {id === "alegreya" && theme === INKBLOT ? "Theme default" : name}
+              {id === "alegreya" && theme !== DEFAULT_SETTINGS.theme ? "Theme default" : name}
             </option>
           ))}
         </select>

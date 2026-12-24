@@ -186,7 +186,7 @@ test("NAV-01 Import and Recovery open from Settings, and the tab that leads back
 test("SET-01 the theme is picked in Settings, applies at once and also when another window changes it", async () => {
   await openSettings();
   const theme = screen.getByLabelText<HTMLSelectElement>("Theme");
-  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot"]);
+  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot", "Stub"]);
   expect(document.documentElement.dataset.theme).toBe("book");
   fireEvent.change(theme, { target: { value: "inkblot" } });
   expect(document.documentElement.dataset.theme).toBe("inkblot");
@@ -201,6 +201,14 @@ test("EDIT-06 the first font keeps its name in the book, and is the theme's own 
   expect(fonts()).toEqual(["Alegreya", "Atkinson Hyperlegible", "Georgia", "Consolas"]);
   fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "inkblot" } });
   expect(fonts()).toEqual(["Theme default", "Atkinson Hyperlegible", "Georgia", "Consolas"]);
+});
+
+test("SET-01 EDIT-06 Stub is picked like the others, is saved, and brings its own font", async () => {
+  await openSettings();
+  fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "stub" } });
+  expect(document.documentElement.dataset.theme).toBe("stub");
+  await waitFor(() => expect(settings.theme).toBe("stub"));
+  expect(screen.getByLabelText<HTMLSelectElement>("Font").options[0].textContent).toBe("Theme default");
 });
 
 test("EDIT-06 unset colours show the ones of the theme that was just picked", async () => {
