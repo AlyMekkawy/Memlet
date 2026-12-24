@@ -6,6 +6,7 @@ import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
 import { deleteEntry } from "./api/entries";
+import { linked } from "./editor/references";
 import { preview } from "./state/entries";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
@@ -189,6 +190,23 @@ test("ENT-08 Inkblot's entity page shows the portrait or a letter, other entitie
   expect((await screen.findByRole("img", { name: "Picture of Bram" })).getAttribute("src")).toBe("image:p1");
   fireEvent.click(await button("New Entity"));
   await screen.findByRole("heading", { name: "New Entity" });
+});
+
+test("REF-01 In This Note follows the text and opens the entity", async () => {
+  await start();
+  await page("Journal");
+  const panel = within(await screen.findByRole("complementary", { name: "In This Note" }));
+  await panel.findByRole("button", { name: /Ana/ });
+  panel.getByText("One name linked.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Text" }), { target: { value: "[[ana]] and [[Bram]] and [[Bram]] and [[Nobody]]" } });
+  await panel.findByText("2 names linked.");
+  fireEvent.click(panel.getByRole("button", { name: /Bram/ }));
+  await screen.findByRole("textbox", { name: "Name" });
+});
+
+test("REF-01 linked names are found once, in order, without unknown or deleted ones", () => {
+  const known = [entity(1, "Ana"), entity(2, "Bram"), { ...entity(3, "Cole"), deleted: true }];
+  expect(linked("[[Bram]] ![[Ana]] [[ana]] [[BRAM]] [[Cole]] [[x]]", known).map((e) => e.name)).toEqual(["Bram", "Ana"]);
 });
 
 test("HOME-01 the preview is the first two lines with words, without Markdown", () => {

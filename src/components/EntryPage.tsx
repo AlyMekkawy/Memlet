@@ -17,12 +17,14 @@ import type { Target } from "../editor/references";
 import type { Landing } from "../state/places";
 import EntityFacts from "./EntityFacts";
 import InkBand from "./InkBand";
+import InkNote from "./InkNote";
 import { MoodFace, MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
 import Status from "./Status";
 
 let Editor: typeof import("../editor/Editor").default | undefined;
 
+const PAUSE = 300;
 const STATUSES = ["open", "supported", "disproved", "uncertain"];
 const NOTES = [
   ["standout", "What stood out"],
@@ -63,6 +65,8 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   const creating = useRef(false);
   const footer = useRef<HTMLDivElement>(null);
   const ink = use(Ink) && (layout === "page" || layout === "book");
+  const [paused, setPaused] = useState("");
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressed = useRef(false);
   const named = useRef("");
 
@@ -79,6 +83,8 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
         named.current = firstLine(full.text);
         setNotice("");
         setLoaded(full);
+        clearTimeout(typing.current);
+        setPaused(full.text);
         if (!entry.holding) {
           goodTitle.current = full.entry.title;
           setTitle(full.entry.title);
@@ -114,6 +120,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     });
     return () => {
       alive = false;
+      clearTimeout(typing.current);
       stop();
       entry.close();
     };
@@ -154,6 +161,8 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   function write(text: string) {
     const auto = fresh && title === named.current;
     named.current = firstLine(text);
+    clearTimeout(typing.current);
+    if (ink && !entity) typing.current = setTimeout(() => setPaused(text), PAUSE);
     if (auto) setTitle(named.current);
     edit(auto ? { text, title: named.current } : { text });
   }
@@ -478,7 +487,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     );
   }
   if (ink) {
-    return (
+    const note = (
       <article className="at-entry" onBlur={flush}>
         {heading}
         <div className="app-actions">
@@ -508,6 +517,12 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
         {portraits}
         {foot}
       </article>
+    );
+    return (
+      <div className="ink-open">
+        {note}
+        <InkNote text={paused} known={known} onOpen={onOpenEntity} />
+      </div>
     );
   }
   const article = (
