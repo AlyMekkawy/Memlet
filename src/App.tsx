@@ -18,6 +18,7 @@ import {
 } from "./api/entries";
 import { Ink } from "./components/Action";
 import Drip from "./components/Drip";
+import Paige from "./components/Paige";
 import { Saving } from "./components/Status";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
@@ -52,7 +53,7 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS, isInk, onto, useTheme, useZoom } from "./state/settings";
+import { DEFAULT_SETTINGS, isInk, isStub, onto, useTheme, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
@@ -78,6 +79,7 @@ export default function App() {
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
   const ink = ready && isInk(settings);
+  const stub = ready && isStub(settings);
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
   useZoom(ready ? settings : null, change);
@@ -250,6 +252,8 @@ export default function App() {
       ...(place.page !== "Search" && { search: NO_WORDS }),
     });
   };
+  const markOf = (page: Place["page"]) =>
+    page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined;
   const focusMode = () => void go({ focus: panes.current }, true);
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
@@ -260,6 +264,15 @@ export default function App() {
   return (
     <Ink value={ink}>
       <div className="app">
+        {stub && !focused && (
+          <nav className="stub-rail" aria-label="Pages">
+            {([...TABS, "Search", "Settings"] as const).map((page) => (
+              <button key={page} type="button" aria-current={markOf(page)} title={shortcuts[page] ?? undefined} onClick={() => openPage(page)}>
+                {page}
+              </button>
+            ))}
+          </nav>
+        )}
         {(!focused || message || stuck) && (<header className="at-cover">
           {ready && !focused && (
             <button
@@ -275,8 +288,8 @@ export default function App() {
               </svg>
             </button>
           )}
-          <h1 className="app-title">{ink ? campaign.name : "Memlet"}</h1>
-          {ready && <span className="app-campaign">{ink ? place.page : <>{campaign.name} · {place.page}</>}</span>}
+          <h1 className="app-title">{ink || stub ? campaign.name : "Memlet"}</h1>
+          {ready && <span className="app-campaign">{ink || stub ? place.page : <>{campaign.name} · {place.page}</>}</span>}
           {ready && !focused && <Saving />}
           {message && (
             <>
@@ -313,7 +326,7 @@ export default function App() {
               Close Without Saving
             </button>
           )}
-          {ready && !focused && place.page !== "Search" && (
+          {ready && !focused && !stub && place.page !== "Search" && (
             <button
               type="button"
               className="at-field app-search"
@@ -333,8 +346,13 @@ export default function App() {
               New Note
             </button>
           )}
+          {stub && !focused && (
+            <span className="stub-mascot">
+              <Paige />
+            </span>
+          )}
         </header>)}
-        {!focused && !banded && <Drip />}
+        {!focused && !banded && !stub && <Drip />}
         <div className={focused ? "app-book app-focused" : "app-book"}>
           <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
             {!ready ? (
@@ -424,7 +442,7 @@ export default function App() {
                   )}
                   <button
                     type="button"
-                    aria-current={page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined}
+                    aria-current={markOf(page)}
                     title={shortcuts[page] ?? undefined}
                     onClick={() => openPage(page)}
                   >
@@ -434,7 +452,7 @@ export default function App() {
               ))}
             </nav>
           )}
-          {ready && !focused && !ink && (
+          {ready && !focused && !ink && !stub && (
             <nav className="app-tabs" aria-label="Pages">
               {TABS.map((page) => (
                 <button

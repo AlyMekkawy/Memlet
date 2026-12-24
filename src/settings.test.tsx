@@ -248,6 +248,33 @@ test("NAV-01 NAV-07 Inkblot's dock goes to every page, marks it and makes a note
   await waitFor(() => expect(createEntry).toHaveBeenCalledWith("note", "New Note"));
 });
 
+test("NAV-01 NAV-07 Stub's rail goes to every page and marks it, and the header names the campaign", async () => {
+  settings = { ...settings, theme: "stub", shortcuts: { Map: "Ctrl+G" } };
+  await openSettings();
+  const rail = within(screen.getByRole("navigation", { name: "Pages" }));
+  const pages = ["Home", "Journal", "Entities", "Map", "Sessions", "Search", "Settings"];
+  expect(rail.getAllByRole("button").map((button) => button.textContent)).toEqual(pages);
+  const header = within(screen.getByRole("banner"));
+  for (const page of pages) {
+    fireEvent.click(rail.getByRole("button", { name: page }));
+    await waitFor(() => expect(rail.getByRole("button", { name: page, current: "page" })).toBeTruthy());
+    expect(document.querySelectorAll('nav [aria-current="page"]').length).toBe(1);
+    expect(header.getByRole("heading", { name: "Strahd" })).toBeTruthy();
+    expect(header.getByText(page)).toBeTruthy();
+    expect(header.queryByRole("button", { name: "Search" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
+  }
+  expect(rail.getByRole("button", { name: "Map" }).title).toBe("Ctrl+G");
+  expect(document.querySelector("header .at-paige")).toBeTruthy();
+  expect(document.querySelector(".app-tabs, .app-dock, .app-drip")).toBeNull();
+  for (const tool of ["Import", "Recovery"]) {
+    fireEvent.click(await screen.findByRole("button", { name: tool }));
+    await screen.findByRole("heading", { name: tool });
+    expect(rail.getByRole("button", { name: "Settings", current: "page" })).toBeTruthy();
+    fireEvent.click(rail.getByRole("button", { name: "Settings" }));
+  }
+});
+
 test("SET-01 every icon Inkblot redraws is still an icon of the app", () => {
   const code = Object.values(import.meta.glob<string>(["./**/*.tsx", "./**/*.ts", "!./**/*.test.*"], { query: "?raw", import: "default", eager: true })).join();
   const redrawn = [...inkblot.matchAll(/\[d\$?="([^"]+)"\]/g)].map(([, path]) => path);

@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;
+export const isStub = (settings: Settings | null) => settings?.theme === STUB;
 
 export function useTheme(settings: Settings | null) {
   const theme = settings?.theme;
