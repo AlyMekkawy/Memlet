@@ -119,7 +119,7 @@
   [d$="M4.7 9.5c.8 3.3 5.8 3.3 6.6 0z"]{d:path("M2.7 6.8 3 1.6 5.9 4q2.1-.5 4.2 0L13 1.6l.3 5.2c2.2 3.4.2 7.4-5.3 7.4S.5 10.2 2.7 6.8zM5.4 7.2v.9M10.6 7.2v.9M5.2 9.7q1.4 1 2.8 0 1.4 1 2.8 0c-.3 3.4-5.3 3.4-5.6 0z")}
 
   .app{background:var(--parchment)}
-  .at-cover{gap:var(--space-4);padding:var(--space-5) var(--space-8) var(--space-2)}
+  .at-cover{position:relative;z-index:1;gap:var(--space-4);padding:var(--space-5) var(--space-8) var(--space-2)}
   .app-title{overflow:hidden;max-width:45%;font-size:26px;text-overflow:ellipsis;white-space:nowrap}
   .at-cover .app-campaign{color:var(--cover-ink);font-size:15px}
   .at-cover .app-saving{color:var(--cover-ink);font-size:14px;font-style:italic;text-align:right}
