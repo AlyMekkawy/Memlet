@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use crate::commands::campaign::SettingsPatch;
@@ -24,6 +25,8 @@ const EDGE: i64 = 16;
 
 const ZOOMS: [u16; 5] = [90, 100, 110, 125, 150];
 
+const THEMES: [&str; 2] = ["book", "inkblot"];
+
 const EDITOR_FONTS: [&str; 4] = ["alegreya", "atkinson", "georgia", "consolas"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -37,6 +40,7 @@ pub struct Settings {
     pub collapsed_groups: Vec<String>,
     pub editor: EditorAppearance,
     pub shortcuts: Shortcuts,
+    pub theme: String,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -51,9 +55,22 @@ impl Default for Settings {
             collapsed_groups: Vec::new(),
             editor: EditorAppearance::default(),
             shortcuts: Shortcuts::new(),
+            theme: THEMES[0].into(),
             window: None,
         }
     }
+}
+
+fn parse(bytes: &[u8]) -> serde_json::Result<Settings> {
+    let mut saved: Value = serde_json::from_slice(bytes)?;
+    if let Some(all) = saved.as_object_mut()
+        && all
+            .get("theme")
+            .is_some_and(|t| !THEMES.iter().any(|k| t == k))
+    {
+        all.remove("theme");
+    }
+    serde_json::from_value(saved)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,7 +226,7 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
             result => result.map_err(failed(file))?,
         };
-        match serde_json::from_slice(&bytes) {
+        match parse(&bytes) {
             Ok(settings) => Ok(settings),
             Err(_) => {
                 let kept = damaged(file);
@@ -241,6 +258,16 @@ impl Settings {
                 "That interface size can't be used.",
             ));
         }
+        if patch
+            .theme
+            .as_ref()
+            .is_some_and(|theme| !THEMES.contains(&theme.as_str()))
+        {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That theme can't be used.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -258,6 +285,9 @@ impl Settings {
         }
         if let Some(shortcuts) = patch.shortcuts {
             self.shortcuts = shortcuts;
+        }
+        if let Some(theme) = patch.theme {
+            self.theme = theme;
         }
         Ok(())
     }

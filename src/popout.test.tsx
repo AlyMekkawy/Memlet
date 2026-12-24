@@ -22,6 +22,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
+    theme: "book",
   })),
   updateSettings: vi.fn(async () => ({})),
   closeCampaign: vi.fn(async () => null),
@@ -270,6 +271,14 @@ test("ENT-10 POP-03 a window says why a new name wasn't saved", async () => {
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Queen" } });
   await act(() => flushAll().catch(() => undefined));
   expect(screen.getByRole("alert").textContent).toContain("Ledger");
+});
+
+test("POP-04 a pop-out uses the chosen theme", async () => {
+  const chosen = { ...((await campaignApi.getSettings()) as Settings), theme: "inkblot" };
+  vi.mocked(campaignApi.getSettings).mockResolvedValueOnce(chosen);
+  render(<PopOut id="n1" />);
+  await editor("torn");
+  expect(document.documentElement.dataset.theme).toBe("inkblot");
 });
 
 const press = (target: Element, code: string, mods: object = {}) => fireEvent.keyDown(target, { code, ctrlKey: true, ...mods });

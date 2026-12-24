@@ -49,7 +49,7 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS, onto, useZoom } from "./state/settings";
+import { DEFAULT_SETTINGS, onto, useTheme, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
@@ -77,6 +77,7 @@ export default function App() {
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
   useZoom(ready ? settings : null, change);
+  useTheme(ready ? settings : null);
   useEffect(() => onReconcileFinished((result) => setFileNotice(result.error?.message ?? "")), []);
   useEffect(() => onSettingsChanged(learn), []);
   useEffect(() => onShowEntry((entry) => openSummary(entry)), []);

@@ -4,7 +4,7 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { appVersion, messageOf, pickFolder } from "../api/campaign";
 import Appearance from "../components/Appearance";
 import ShortcutKeys from "../components/ShortcutKeys";
-import { ZOOMS } from "../state/settings";
+import { THEMES, ZOOMS } from "../state/settings";
 
 type Props = {
   settings: Saved;
@@ -72,6 +72,20 @@ export default function Settings({ settings, onSettings, onOpenPage }: Props) {
           {ZOOMS.map((zoom) => (
             <option key={zoom} value={zoom}>
               {zoom}%
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="at-check-label app-actions">
+        Theme
+        <select
+          className="at-select"
+          value={settings.theme}
+          onChange={(e) => onSettings({ theme: e.currentTarget.value })}
+        >
+          {THEMES.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
             </option>
           ))}
         </select>

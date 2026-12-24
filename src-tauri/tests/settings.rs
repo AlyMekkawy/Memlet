@@ -329,6 +329,34 @@ fn set_04_the_interface_size_survives_a_restart_and_other_sizes_are_refused() {
 }
 
 #[test]
+fn set_01_the_theme_survives_a_restart_and_an_unknown_one_becomes_the_book() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    let patch = |theme: &str| SettingsPatch {
+        theme: Some(theme.into()),
+        ..Default::default()
+    };
+    for old in [
+        "{}",
+        r#"{"theme": "ember-vault"}"#,
+        r#"{"theme": 7}"#,
+        r#"{"theme": null}"#,
+    ] {
+        fs::write(&file, old).unwrap();
+        assert_eq!(Settings::load(&file).unwrap().theme, "book", "{old}");
+    }
+    let mut settings = Settings::default();
+    for theme in ["inkblot", "book"] {
+        settings.apply(patch(theme)).unwrap();
+        settings.save(&file).unwrap();
+        assert_eq!(Settings::load(&file).unwrap().theme, theme);
+    }
+    assert!(settings.apply(patch("ember-vault")).is_err());
+    assert_eq!(settings.theme, "book");
+}
+
+#[test]
 fn set_04_every_window_may_change_its_size() {
     for file in [
         include_str!("../capabilities/default.json"),

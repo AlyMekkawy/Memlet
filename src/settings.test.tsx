@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
@@ -52,6 +52,7 @@ beforeEach(() => {
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
+    theme: "book",
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -179,6 +180,18 @@ test("NAV-01 Import and Recovery open from Settings, and the tab that leads back
   fireEvent.click(tabs.getByRole("button", { name: "Settings" }));
   fireEvent.click(await screen.findByRole("button", { name: "Recovery" }));
   await screen.findByRole("heading", { name: "Recovery" });
+});
+
+test("SET-01 the theme is picked in Settings, applies at once and also when another window changes it", async () => {
+  await openSettings();
+  const theme = screen.getByLabelText<HTMLSelectElement>("Theme");
+  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot"]);
+  expect(document.documentElement.dataset.theme).toBe("book");
+  fireEvent.change(theme, { target: { value: "inkblot" } });
+  expect(document.documentElement.dataset.theme).toBe("inkblot");
+  await waitFor(() => expect(settings.theme).toBe("inkblot"));
+  act(() => m.onSettingsChanged.mock.lastCall?.[0]({ ...settings, theme: "book" }));
+  expect(document.documentElement.dataset.theme).toBe("book");
 });
 
 test("SET-04 the interface size is picked in Settings or with Ctrl and plus, minus and 0", async () => {

@@ -1,9 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { setZoom } from "../api/campaign";
 
 export const ZOOMS = [90, 100, 110, 125, 150];
+export const INKBLOT = "inkblot";
+export const THEMES = [
+  ["book", "Living Book"],
+  [INKBLOT, "Inkblot"],
+] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   recent: [],
@@ -13,7 +18,15 @@ export const DEFAULT_SETTINGS: Settings = {
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
+  theme: "book",
 };
+
+export function useTheme(settings: Settings | null) {
+  const theme = settings?.theme;
+  useLayoutEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+  }, [theme]);
+}
 
 export const onto = (saved: Settings, { shortcuts, collapsedGroups, editor, ...rest }: SettingsPatch): SettingsPatch => ({
   ...rest,

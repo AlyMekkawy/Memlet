@@ -254,6 +254,7 @@ pub struct SettingsPatch {
     pub collapsed_groups: Option<Vec<String>>,
     pub editor: Option<EditorAppearance>,
     pub shortcuts: Option<Shortcuts>,
+    pub theme: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

@@ -14,7 +14,7 @@ import type { RecentCampaign } from "../api/bindings/RecentCampaign";
 import type { Settings } from "../api/bindings/Settings";
 
 import Paige from "../components/Paige";
-import { useZoom } from "../state/settings";
+import { useTheme, useZoom } from "../state/settings";
 
 type Props = { onOpened: (campaign: CampaignInfo) => Promise<void> };
 
@@ -49,6 +49,8 @@ export default function Welcome({ onOpened }: Props) {
   }
 
   useZoom(settings, (patch) => void run(async () => setSettings(await updateSettings(patch))));
+
+  useTheme(settings);
 
   const newCampaign = () =>
     run(async () => {

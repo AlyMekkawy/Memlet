@@ -8,7 +8,7 @@ import { onCloseFailed, onRenameRefused } from "../state/autosave";
 import { useEntities } from "../state/entities";
 import { useEntries } from "../state/entries";
 import { PAGES } from "../state/places";
-import { DEFAULT_SETTINGS, useZoom } from "../state/settings";
+import { DEFAULT_SETTINGS, useTheme, useZoom } from "../state/settings";
 import { comboOf, NEW, shortcutsOf } from "../state/shortcuts";
 
 export default function PopOut({ id }: { id: string }) {
@@ -26,6 +26,7 @@ export default function PopOut({ id }: { id: string }) {
     setSettings((now) => now && { ...now, ...patch });
     run(updateSettings(patch));
   });
+  useTheme(settings);
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!settings || (e.target instanceof Element && e.target.closest("[data-keys]"))) return;
