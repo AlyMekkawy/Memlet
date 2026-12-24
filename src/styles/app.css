@@ -1,6 +1,7 @@
 html,body,#root{height:100%}
 .app{height:100%;display:flex;flex-direction:column;background:var(--leather)}
 .app-book:not(:has(.app-tabs)){padding-right:var(--space-4)}
+.app-drip{display:none}
 .app-title{margin:0;font:700 20px/1.2 var(--font-display);color:var(--cover-ink)}
 .app-book{flex:1;min-height:0;display:flex;padding:0 0 var(--space-4) var(--space-4)}
 .app-page{flex:1;min-width:0;border-radius:var(--radius-page)}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { CampaignInfo } from "./api/bindings/CampaignInfo";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
@@ -49,10 +49,13 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS, onto, useTheme, useZoom } from "./state/settings";
+import { DEFAULT_SETTINGS, INKBLOT, onto, useTheme, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
+
+const DRIP =
+  "M0 0H1280V128C1210 120 1190 190 1150 190S1110 140 1040 140C960 140 940 160 880 160S820 150 800 170S775 222 745 222S715 152 660 142C540 122 200 150 0 150Z";
 
 export default function App() {
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
@@ -74,6 +77,7 @@ export default function App() {
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
+  const ink = ready && settings.theme === INKBLOT;
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
   useZoom(ready ? settings : null, change);
@@ -268,12 +272,8 @@ export default function App() {
             </svg>
           </button>
         )}
-        <h1 className="app-title">Memlet</h1>
-        {ready && (
-          <span className="app-campaign">
-            {campaign.name} · {place.page}
-          </span>
-        )}
+        <h1 className="app-title">{ink ? campaign.name : "Memlet"}</h1>
+        {ready && <span className="app-campaign">{ink ? place.page : <>{campaign.name} · {place.page}</>}</span>}
         {ready && !focused && <Saving />}
         {message && (
           <>
@@ -325,12 +325,17 @@ export default function App() {
             {shortcuts.Search && <span className="app-campaign">{shortcuts.Search}</span>}
           </button>
         )}
-        {ready && !focused && (
+        {ready && !focused && !ink && (
           <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
             New Note
           </button>
         )}
       </header>)}
+      {!focused && (
+        <svg className="app-drip" viewBox="0 116 1280 108" preserveAspectRatio="none" aria-hidden="true">
+          <path d={DRIP} />
+        </svg>
+      )}
       <div className={focused ? "app-book app-focused" : "app-book"}>
         <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
           {!ready ? (
@@ -397,7 +402,30 @@ export default function App() {
             <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
           )}
         </main>
-        {ready && !focused && (
+        {ink && !focused && (
+          <nav className="app-dock" aria-label="Pages">
+            {([...TABS, "Settings"] as const).map((page) => (
+              <Fragment key={page}>
+                {page === "Map" && (
+                  <button type="button" className="app-dock-new" aria-label={BLANK} title={NEW} onClick={() => void startNew()}>
+                    <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                      <path d="M8 2v12M2 8h12" />
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-current={page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined}
+                  title={shortcuts[page] ?? undefined}
+                  onClick={() => openPage(page)}
+                >
+                  {page}
+                </button>
+              </Fragment>
+            ))}
+          </nav>
+        )}
+        {ready && !focused && !ink && (
           <nav className="app-tabs" aria-label="Pages">
             {TABS.map((page) => (
               <button

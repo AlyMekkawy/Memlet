@@ -6,6 +6,7 @@ import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
 import { createEntry, listEntries } from "./api/entries";
 import { onto } from "./state/settings";
+import inkblot from "./styles/inkblot.css?raw";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -212,6 +213,48 @@ test("EDIT-06 unset colours show the ones of the theme that was just picked", as
   fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "inkblot" } });
   expect(text.value).toBe(grey(2));
   sheet.remove();
+});
+
+test("NAV-01 NAV-07 Inkblot's dock goes to every page, marks it and makes a note, and the header names the campaign", async () => {
+  settings = { ...settings, theme: "inkblot", shortcuts: { Map: "Ctrl+G" } };
+  await openSettings();
+  const dock = within(screen.getByRole("navigation", { name: "Pages" }));
+  expect(dock.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+    "Home", "Journal", "Entities", "New Note", "Map", "Sessions", "Settings",
+  ]);
+  for (const page of ["Home", "Journal", "Entities", "Map", "Sessions", "Settings"]) {
+    fireEvent.click(dock.getByRole("button", { name: page }));
+    await waitFor(() => expect(dock.getByRole("button", { name: page, current: "page" })).toBeTruthy());
+    expect(document.querySelectorAll('nav [aria-current="page"]').length).toBe(1);
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("heading", { name: "Strahd" })).toBeTruthy();
+    expect(header.getByText(page)).toBeTruthy();
+  }
+  expect(dock.getByRole("button", { name: "Map" }).title).toBe("Ctrl+G");
+  expect(dock.getByRole("button", { name: "New Note" }).title).toBe("Ctrl+N");
+  expect(screen.getAllByRole("button", { name: "New Note" }).length).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Import" }));
+  await screen.findByRole("heading", { name: "Import" });
+  expect(dock.getByRole("button", { name: "Settings", current: "page" })).toBeTruthy();
+  fireEvent.click(dock.getByRole("button", { name: "New Note" }));
+  await waitFor(() => expect(createEntry).toHaveBeenCalledWith("note", "New Note"));
+});
+
+test("SET-01 every icon Inkblot redraws is still an icon of the app", () => {
+  const code = Object.values(import.meta.glob<string>(["./**/*.tsx", "./**/*.ts", "!./**/*.test.*"], { query: "?raw", import: "default", eager: true })).join();
+  const redrawn = [...inkblot.matchAll(/\[d\$?="([^"]+)"\]/g)].map(([, path]) => path);
+  expect(redrawn.length).toBeGreaterThan(10);
+  expect(redrawn.filter((path) => !code.includes(path))).toEqual([]);
+});
+
+test("SET-01 the book keeps its tabs, its name and its New Note button", async () => {
+  await openSettings();
+  const header = within(screen.getByRole("banner"));
+  expect(header.getByRole("heading", { name: "Memlet" })).toBeTruthy();
+  expect(header.getByText("Strahd · Settings")).toBeTruthy();
+  expect(header.getByRole("button", { name: "New Note" })).toBeTruthy();
+  expect(document.querySelector(".app-tabs")).toBeTruthy();
+  expect(document.querySelector(".app-dock")).toBeNull();
 });
 
 test("SET-04 the interface size is picked in Settings or with Ctrl and plus, minus and 0", async () => {
