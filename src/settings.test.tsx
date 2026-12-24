@@ -194,6 +194,26 @@ test("SET-01 the theme is picked in Settings, applies at once and also when anot
   expect(document.documentElement.dataset.theme).toBe("book");
 });
 
+test("EDIT-06 the first font keeps its name in the book, and is the theme's own font in Inkblot", async () => {
+  await openSettings();
+  const fonts = () => [...screen.getByLabelText<HTMLSelectElement>("Font").options].map((option) => option.textContent);
+  expect(fonts()).toEqual(["Alegreya", "Atkinson Hyperlegible", "Georgia", "Consolas"]);
+  fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "inkblot" } });
+  expect(fonts()).toEqual(["Theme default", "Atkinson Hyperlegible", "Georgia", "Consolas"]);
+});
+
+test("EDIT-06 unset colours show the ones of the theme that was just picked", async () => {
+  const grey = (n: number) => `#${String(n).repeat(6)}`;
+  const sheet = document.head.appendChild(document.createElement("style"));
+  sheet.textContent = `:root{--ink:${grey(1)}} :root[data-theme="inkblot"]{--ink:${grey(2)}}`;
+  await openSettings();
+  const text = screen.getByLabelText<HTMLInputElement>("Text");
+  expect(text.value).toBe(grey(1));
+  fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "inkblot" } });
+  expect(text.value).toBe(grey(2));
+  sheet.remove();
+});
+
 test("SET-04 the interface size is picked in Settings or with Ctrl and plus, minus and 0", async () => {
   await openSettings();
   expect(m.setZoom).toHaveBeenLastCalledWith(100);

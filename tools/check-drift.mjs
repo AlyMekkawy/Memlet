@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TOKEN_FILE = 'src/styles/tokens.css';
+const COLOUR_FILES = ['src/styles/tokens.css', 'src/styles/inkblot.css'];
 const WEB = /\.(tsx?|css)$/;
 
 const RULES = [
@@ -20,7 +20,7 @@ export function codeViolations(files) {
     text.split('\n').forEach((line, i) => {
       for (const { rule, re, web: webOnly } of RULES) {
         if (webOnly && !web) continue;
-        if (rule === 'colour literal' && path.replaceAll('\\', '/').endsWith(TOKEN_FILE)) continue;
+        if (rule === 'colour literal' && COLOUR_FILES.some(file => path.replaceAll('\\', '/').endsWith(file))) continue;
         if (re.test(line)) found.push({ path, line: i + 1, rule });
       }
     });

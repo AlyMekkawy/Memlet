@@ -1,5 +1,6 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect, useReducer } from "react";
 import type { EditorAppearance } from "../api/bindings/EditorAppearance";
+import { INKBLOT } from "../state/settings";
 
 const FONTS = {
   alegreya: "Alegreya",
@@ -36,10 +37,14 @@ const token = (name: string) => getComputedStyle(document.documentElement).getPr
 
 type Props = {
   editor: EditorAppearance;
+  theme: string;
   onChange: (editor: EditorAppearance) => void;
 };
 
-export default function Appearance({ editor, onChange }: Props) {
+export default function Appearance({ editor, theme, onChange }: Props) {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(redraw, [theme]);
+
   return (
     <fieldset className="at-appearance">
       <legend className="at-group-label">Editor appearance, for every entry</legend>
@@ -63,7 +68,7 @@ export default function Appearance({ editor, onChange }: Props) {
         >
           {Object.entries(FONTS).map(([id, name]) => (
             <option key={id} value={id}>
-              {name}
+              {id === "alegreya" && theme === INKBLOT ? "Theme default" : name}
             </option>
           ))}
         </select>
