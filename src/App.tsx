@@ -16,10 +16,13 @@ import {
   onShowPage,
   saveEntry,
 } from "./api/entries";
+import { Ink } from "./components/Action";
+import Drip from "./components/Drip";
 import { Saving } from "./components/Status";
 import Entities from "./pages/Entities";
 import Focus from "./pages/Focus";
 import Home from "./pages/Home";
+import InkHome from "./pages/InkHome";
 import Import, { type Listed } from "./pages/Import";
 import Journal from "./pages/Journal";
 import Recovery from "./pages/Recovery";
@@ -49,13 +52,10 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS, INKBLOT, onto, useTheme, useZoom } from "./state/settings";
+import { DEFAULT_SETTINGS, isInk, onto, useTheme, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const MapPage = lazy(() => import("./pages/Map"));
-
-const DRIP =
-  "M0 0H1280V128C1210 120 1190 190 1150 190S1110 140 1040 140C960 140 940 160 880 160S820 150 800 170S775 222 745 222S715 152 660 142C540 122 200 150 0 150Z";
 
 export default function App() {
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
@@ -77,7 +77,7 @@ export default function App() {
 
   const place = trail.now;
   const ready = campaign !== null && settings !== null;
-  const ink = ready && settings.theme === INKBLOT;
+  const ink = ready && isInk(settings);
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
   useZoom(ready ? settings : null, change);
@@ -253,204 +253,214 @@ export default function App() {
   const focusMode = () => void go({ focus: panes.current }, true);
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
-  const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || (place.entityId !== null && !place.creating));
+  const entityOpen = place.page === "Entities" && place.entityId !== null && !place.creating;
+  const banded = ink && (place.page === "Home" || place.page === "Journal" || entityOpen);
+  const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || entityOpen);
 
   return (
-    <div className="app">
-      {(!focused || message || stuck) && (<header className="at-cover">
-        {ready && !focused && (
-          <button
-            type="button"
-            className="at-iconbtn"
-            aria-label="Back"
-            title="Back (Alt+Left)"
-            disabled={trail.past.length === 0}
-            onClick={goBack}
-          >
-            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
-              <path d="M10 3 5 8l5 5" />
-            </svg>
-          </button>
-        )}
-        <h1 className="app-title">{ink ? campaign.name : "Memlet"}</h1>
-        {ready && <span className="app-campaign">{ink ? place.page : <>{campaign.name} · {place.page}</>}</span>}
-        {ready && !focused && <Saving />}
-        {message && (
-          <>
-            <span className="app-campaign app-status" role="alert">
-              {message}
-            </span>
-            {fileNotice && ready && place.page !== "Recovery" && (
-              <button type="button" className="at-btn" onClick={() => openPage("Recovery")}>
-                Open Recovery
-              </button>
-            )}
+    <Ink value={ink}>
+      <div className="app">
+        {(!focused || message || stuck) && (<header className="at-cover">
+          {ready && !focused && (
             <button
               type="button"
               className="at-iconbtn"
-              aria-label="Dismiss"
-              onClick={() => {
-                setNotice("");
-                setFileNotice("");
-                setStuck(false);
-              }}
+              aria-label="Back"
+              title="Back (Alt+Left)"
+              disabled={trail.past.length === 0}
+              onClick={goBack}
             >
               <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
-                <path d="M3 3l10 10M13 3 3 13" />
+                <path d="M10 3 5 8l5 5" />
               </svg>
             </button>
-          </>
-        )}
-        {stuck && (
-          <button
-            type="button"
-            className="at-btn"
-            onClick={() => void closeAnyway()}
-          >
-            Close Without Saving
-          </button>
-        )}
-        {ready && !focused && place.page !== "Search" && (
-          <button
-            type="button"
-            className="at-field app-search"
-            aria-label="Search"
-            title={shortcuts.Search ?? undefined}
-            onClick={() => openPage("Search")}
-          >
-            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
-              <path d="M10.5 10.5 14 14M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0-9z" />
-            </svg>
-            Search…
-            {shortcuts.Search && <span className="app-campaign">{shortcuts.Search}</span>}
-          </button>
-        )}
-        {ready && !focused && !ink && (
-          <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
-            New Note
-          </button>
-        )}
-      </header>)}
-      {!focused && (
-        <svg className="app-drip" viewBox="0 116 1280 108" preserveAspectRatio="none" aria-hidden="true">
-          <path d={DRIP} />
-        </svg>
-      )}
-      <div className={focused ? "app-book app-focused" : "app-book"}>
-        <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
-          {!ready ? (
-            <Welcome onOpened={opened} />
-          ) : focused ? (
-            <Focus
-              id={focused}
-              panes={place.focus ?? ALONE}
-              onPut={(id, side) => void move((now) => visit(now, put(now.now, id, side)))}
-              settings={settings}
-              onOpenEntity={openEntity}
-              onOpenEntry={openSummary}
-              onLeave={() => void go({ focus: null }, true)}
-              landing={landing}
-              fresh={place.fresh}
-            />
-          ) : place.page === "Home" ? (
-            <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
-          ) : place.page === "Journal" ? (
-            <Journal
-              kept={place.kept}
-              keep={keep}
-              entryId={place.entryId}
-              fresh={place.fresh}
-              settings={settings}
-              onSettings={change}
-              landing={landing}
-              onShow={(entryId) => setTrail((now) => (now.now.entryId ? now : { ...now, now: { ...now.now, entryId } }))}
-              onOpenEntity={openEntity}
-              onOpenEntry={openSummary}
-              onFocusMode={focusMode}
-            />
-          ) : place.page === "Entities" ? (
-            <Entities
-              kept={place.kept}
-              keep={keep}
-              entryId={place.entityId}
-              creating={place.creating}
-              settings={settings}
-              landing={landing}
-              onCreate={() => void go({ page: "Entities", creating: true })}
-              onOpen={openEntity}
-              onOpenEntry={openSummary}
-              onFocusMode={focusMode}
-            />
-          ) : place.page === "Map" ? (
-            <Suspense fallback={null}>
-              <MapPage kept={place.kept} keep={keep} mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
-            </Suspense>
-          ) : place.page === "Search" ? (
-            <SearchPage
-              key={asked}
-              search={place.search}
-              onSearch={(search) => setTrail((now) => ({ ...now, now: { ...now.now, search } }))}
-              onOpen={openSummary}
-            />
-          ) : place.page === "Import" ? (
-            <Import files={listed} onFiles={setListed} />
-          ) : place.page === "Recovery" ? (
-            <Recovery onOpen={openSummary} />
-          ) : place.page === "Settings" ? (
-            <SettingsPage settings={settings} onSettings={change} onOpenPage={openPage} />
-          ) : (
-            <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
           )}
-        </main>
-        {ink && !focused && (
-          <nav className="app-dock" aria-label="Pages">
-            {([...TABS, "Settings"] as const).map((page) => (
-              <Fragment key={page}>
-                {page === "Map" && (
-                  <button type="button" className="app-dock-new" aria-label={BLANK} title={NEW} onClick={() => void startNew()}>
-                    <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
-                      <path d="M8 2v12M2 8h12" />
-                    </svg>
+          <h1 className="app-title">{ink ? campaign.name : "Memlet"}</h1>
+          {ready && <span className="app-campaign">{ink ? place.page : <>{campaign.name} · {place.page}</>}</span>}
+          {ready && !focused && <Saving />}
+          {message && (
+            <>
+              <span className="app-campaign app-status" role="alert">
+                {message}
+              </span>
+              {fileNotice && ready && place.page !== "Recovery" && (
+                <button type="button" className="at-btn" onClick={() => openPage("Recovery")}>
+                  Open Recovery
+                </button>
+              )}
+              <button
+                type="button"
+                className="at-iconbtn"
+                aria-label="Dismiss"
+                onClick={() => {
+                  setNotice("");
+                  setFileNotice("");
+                  setStuck(false);
+                }}
+              >
+                <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                  <path d="M3 3l10 10M13 3 3 13" />
+                </svg>
+              </button>
+            </>
+          )}
+          {stuck && (
+            <button
+              type="button"
+              className="at-btn"
+              onClick={() => void closeAnyway()}
+            >
+              Close Without Saving
+            </button>
+          )}
+          {ready && !focused && place.page !== "Search" && (
+            <button
+              type="button"
+              className="at-field app-search"
+              aria-label="Search"
+              title={shortcuts.Search ?? undefined}
+              onClick={() => openPage("Search")}
+            >
+              <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                <path d="M10.5 10.5 14 14M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0-9z" />
+              </svg>
+              Search…
+              {shortcuts.Search && <span className="app-campaign">{shortcuts.Search}</span>}
+            </button>
+          )}
+          {ready && !focused && !ink && (
+            <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
+              New Note
+            </button>
+          )}
+        </header>)}
+        {!focused && !banded && <Drip />}
+        <div className={focused ? "app-book app-focused" : "app-book"}>
+          <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
+            {!ready ? (
+              <Welcome onOpened={opened} />
+            ) : focused ? (
+              <Focus
+                id={focused}
+                panes={place.focus ?? ALONE}
+                onPut={(id, side) => void move((now) => visit(now, put(now.now, id, side)))}
+                settings={settings}
+                onOpenEntity={openEntity}
+                onOpenEntry={openSummary}
+                onLeave={() => void go({ focus: null }, true)}
+                landing={landing}
+                fresh={place.fresh}
+              />
+            ) : place.page === "Home" && ink ? (
+              <InkHome
+                campaign={campaign}
+                settings={settings}
+                onNew={() => void startSession()}
+                onOpen={openSummary}
+                onClosed={() => setCampaign(null)}
+                onPage={openPage}
+                onList={(type) => void go({ page: "Journal", kept: { type, listed: true, undecided: type === "theory" } })}
+              />
+            ) : place.page === "Home" ? (
+              <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
+            ) : place.page === "Journal" ? (
+              <Journal
+                kept={place.kept}
+                keep={keep}
+                entryId={place.entryId}
+                fresh={place.fresh}
+                settings={settings}
+                onSettings={change}
+                landing={landing}
+                onShow={(entryId) => setTrail((now) => (now.now.entryId ? now : { ...now, now: { ...now.now, entryId } }))}
+                onOpenEntity={openEntity}
+                onOpenEntry={openSummary}
+                onFocusMode={focusMode}
+              />
+            ) : place.page === "Entities" ? (
+              <Entities
+                kept={place.kept}
+                keep={keep}
+                entryId={place.entityId}
+                creating={place.creating}
+                settings={settings}
+                landing={landing}
+                onCreate={() => void go({ page: "Entities", creating: true })}
+                onOpen={openEntity}
+                onOpenEntry={openSummary}
+                onFocusMode={focusMode}
+              />
+            ) : place.page === "Map" ? (
+              <Suspense fallback={null}>
+                <MapPage kept={place.kept} keep={keep} mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
+              </Suspense>
+            ) : place.page === "Search" ? (
+              <SearchPage
+                key={asked}
+                search={place.search}
+                onSearch={(search) => setTrail((now) => ({ ...now, now: { ...now.now, search } }))}
+                onOpen={openSummary}
+              />
+            ) : place.page === "Import" ? (
+              <Import files={listed} onFiles={setListed} />
+            ) : place.page === "Recovery" ? (
+              <Recovery onOpen={openSummary} />
+            ) : place.page === "Settings" ? (
+              <SettingsPage settings={settings} onSettings={change} onOpenPage={openPage} />
+            ) : (
+              <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
+            )}
+          </main>
+          {ink && !focused && (
+            <nav className="app-dock" aria-label="Pages">
+              {([...TABS, "Settings"] as const).map((page) => (
+                <Fragment key={page}>
+                  {page === "Map" && (
+                    <button type="button" className="app-dock-new" aria-label={BLANK} title={NEW} onClick={() => void startNew()}>
+                      <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                        <path d="M8 2v12M2 8h12" />
+                      </svg>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-current={page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined}
+                    title={shortcuts[page] ?? undefined}
+                    onClick={() => openPage(page)}
+                  >
+                    {page}
                   </button>
-                )}
+                </Fragment>
+              ))}
+            </nav>
+          )}
+          {ready && !focused && !ink && (
+            <nav className="app-tabs" aria-label="Pages">
+              {TABS.map((page) => (
                 <button
+                  key={page}
                   type="button"
-                  aria-current={page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined}
+                  className="at-tab-main"
+                  aria-current={page === place.page ? "page" : undefined}
                   title={shortcuts[page] ?? undefined}
                   onClick={() => openPage(page)}
                 >
                   {page}
                 </button>
-              </Fragment>
-            ))}
-          </nav>
-        )}
-        {ready && !focused && !ink && (
-          <nav className="app-tabs" aria-label="Pages">
-            {TABS.map((page) => (
+              ))}
               <button
-                key={page}
                 type="button"
-                className="at-tab-main"
-                aria-current={page === place.page ? "page" : undefined}
-                title={shortcuts[page] ?? undefined}
-                onClick={() => openPage(page)}
+                className="at-tab-tool"
+                aria-current={TOOLS.some((page) => page === place.page) ? "page" : undefined}
+                title={shortcuts.Settings ?? undefined}
+                onClick={() => openPage("Settings")}
               >
-                {page}
+                Settings
               </button>
-            ))}
-            <button
-              type="button"
-              className="at-tab-tool"
-              aria-current={TOOLS.some((page) => page === place.page) ? "page" : undefined}
-              title={shortcuts.Settings ?? undefined}
-              onClick={() => openPage("Settings")}
-            >
-              Settings
-            </button>
-          </nav>
-        )}
+            </nav>
+          )}
+        </div>
       </div>
-    </div>
+    </Ink>
   );
 }

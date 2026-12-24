@@ -1,6 +1,7 @@
 import { type DragEvent, memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
+import Action from "../components/Action";
 import EntryPage from "../components/EntryPage";
 import EntryRow, { sameRow } from "../components/EntryRow";
 import { Saving } from "../components/Status";
@@ -32,15 +33,14 @@ const Row = memo(function Row({ entry, current, reflections, onOpen, onDrag, onP
       {!current && (
         <span className="app-focus-sides">
           {SIDES.map((side) => (
-            <button
+            <Action
+              icon={side === "left" ? "back" : "next"}
               key={side}
-              type="button"
-              className="at-textlink"
               aria-label={`Open ${entry.title} on the ${side}`}
               onClick={() => onPut(entry.id, side)}
             >
               {side === "left" ? "Left" : "Right"}
-            </button>
+            </Action>
           ))}
         </span>
       )}
@@ -117,9 +117,9 @@ export default function Focus({ id, panes, onPut, settings, landing, fresh, onOp
   return (
     <div className="app-focus" ref={root} onDragEnd={() => drop(null)}>
       <div className="app-actions app-focus-bar">
-        <button type="button" className="at-textlink" aria-expanded={listing} onClick={() => setListing(!listing)}>
+        <Action icon="list" aria-expanded={listing} onClick={() => setListing(!listing)}>
           Entries
-        </button>
+        </Action>
         <Saving />
         <button
           type="button"
@@ -178,13 +178,12 @@ export default function Focus({ id, panes, onPut, settings, landing, fresh, onOp
             >
               {side && (
                 <div className="app-focus-head" draggable onDragStart={(e) => drag(e, key)}>
-                  <button
-                    type="button"
-                    className="at-textlink"
+                  <Action
+                    icon={side === "left" ? "next" : "back"}
                     onClick={() => onPut(key, side === "left" ? "right" : "left")}
                   >
                     {side === "left" ? "Move Right" : "Move Left"}
-                  </button>
+                  </Action>
                   <button type="button" className="at-iconbtn" aria-label="Close Pane" onClick={() => onPut(null, side)}>
                     <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
                       <path d="M3 3l10 10M13 3 3 13" />

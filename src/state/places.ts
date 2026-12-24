@@ -25,6 +25,8 @@ export type Kept = {
   region?: number | null;
   scroll?: Record<string, number>;
   writing?: boolean;
+  listed?: boolean;
+  undecided?: boolean;
 };
 export type Keeping = { kept: Kept; keep: RefObject<Kept> };
 
@@ -68,14 +70,14 @@ export function put(p: Place, id: string | null, side: Side): Place {
   return { ...p, focus: { ...p.focus, [side]: id } };
 }
 
-function inside({ query, type, deleted, all, month, mood, scroll }: Kept): Kept {
-  const kept = { query, type, deleted, all, month, mood, scroll: { ...scroll, page: 0, facts: 0 } };
+function inside({ query, type, deleted, all, month, mood, listed, undecided, scroll }: Kept): Kept {
+  const kept = { query, type, deleted, all, month, mood, listed, undecided, scroll: { ...scroll, page: 0, facts: 0 } };
   return Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
 }
 
 export function visit({ now, past }: Trail, wanted: Place): Trail {
   const next = settle(wanted);
-  if (!same(now, next)) next.kept = now.page === next.page ? inside(next.kept) : {};
+  if (!same(now, next) && next.kept === now.kept) next.kept = now.page === next.page ? inside(next.kept) : {};
   if (same(now, next)) return { now: { ...next, fresh: next.fresh || now.fresh }, past };
   if (!now.creating) return { now: next, past: [...past, now].slice(-MAX_PAST) };
   const last = past[past.length - 1];

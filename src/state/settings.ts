@@ -21,6 +21,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "book",
 };
 
+export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;
+
 export function useTheme(settings: Settings | null) {
   const theme = settings?.theme;
   useLayoutEffect(() => {

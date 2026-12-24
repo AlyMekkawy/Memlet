@@ -1,4 +1,5 @@
 import { useSaving } from "../state/autosave";
+import Action from "./Action";
 
 export default function Status({ text, onDismiss }: { text: string; onDismiss?: () => void }) {
   return (
@@ -7,9 +8,9 @@ export default function Status({ text, onDismiss }: { text: string; onDismiss?: 
       {onDismiss && (
         <>
           {" "}
-          <button type="button" className="at-textlink" onClick={onDismiss}>
+          <Action icon="close" onClick={onDismiss}>
             Dismiss
-          </button>
+          </Action>
         </>
       )}
     </p>

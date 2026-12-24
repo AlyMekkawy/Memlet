@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { messageOf } from "../api/campaign";
 import { createEntity } from "../api/entities";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
+import Action from "./Action";
 
 type Known = Pick<Entities, "entities" | "types">;
 type Props = Known & { onCreated: (id: string) => void; onCancel: () => void };
@@ -97,12 +98,12 @@ export function EntityForm({ entities, types, start = "", action, onSubmit, onCa
       <p className="at-meta">Typing [[{key || "lookup key"}]] in any entry links to this entity.</p>
       {taken && <p className="at-meta app-status">{taken}</p>}
       <div className="app-actions">
-        <button type="submit" className="at-textlink">
+        <Action icon="save" worded type="submit">
           {action}
-        </button>
-        <button type="button" className="at-textlink" onClick={onCancel}>
+        </Action>
+        <Action icon="close" worded onClick={onCancel}>
           Cancel
-        </button>
+        </Action>
       </div>
       {status && (
         <p className="at-meta app-status" role="alert">

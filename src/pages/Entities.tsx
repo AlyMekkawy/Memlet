@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import { imageUrl } from "../api/images";
+import Action from "../components/Action";
 import EntityTypes from "../components/EntityTypes";
 import EntryPage from "../components/EntryPage";
 import NewEntity from "../components/NewEntity";
@@ -50,6 +51,7 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
         onOpenEntity={onOpen}
         onOpenEntry={onOpenEntry}
         onBack={() => onOpen(null, false)}
+        onCreate={onCreate}
       />
     );
   }
@@ -94,12 +96,12 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
             </option>
           ))}
         </select>
-        <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+        <Action icon="edit" aria-expanded={editing} onClick={() => setEditing(!editing)}>
           Edit Types
-        </button>
-        <button type="button" className="at-textlink" onClick={onCreate}>
+        </Action>
+        <Action icon="add" onClick={onCreate}>
           New Entity
-        </button>
+        </Action>
       </div>
       {editing && <EntityTypes types={types} />}
       {error && (

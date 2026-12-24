@@ -4,6 +4,7 @@ import type { ImportItem } from "../api/bindings/ImportItem";
 import type { PageKind } from "../api/bindings/PageKind";
 import { messageOf } from "../api/campaign";
 import { pickMarkdown, previewImport, runImport } from "../api/import";
+import Action from "../components/Action";
 import { EntityForm } from "../components/NewEntity";
 import Paige from "../components/Paige";
 import { useEntities } from "../state/entities";
@@ -82,22 +83,22 @@ export default function Import({ files, onFiles: setFiles }: Props) {
         <i />
       </div>
       <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={() => void choose()}>
+        <Action icon="folder" worded onClick={() => void choose()}>
           Choose Files…
-        </button>
+        </Action>
         {readable.length > 0 && (
           <>
             <label className="at-check-label">
               All files as
               <Kinds value={shared} onChange={(kind) => change("", kind)} />
             </label>
-            <button
-              type="button"
-              className="at-textlink"
+            <Action
+              icon="import"
+              worded
               onClick={() => void bring(readable.map(({ path, kind }) => ({ path, kind })))}
             >
               Import All
-            </button>
+            </Action>
           </>
         )}
       </div>
@@ -132,22 +133,20 @@ export default function Import({ files, onFiles: setFiles }: Props) {
                     Import as
                     <Kinds value={f.kind} onChange={(kind) => change(f.path, kind)} />
                   </label>
-                  <button
-                    type="button"
-                    className="at-textlink"
+                  <Action
+                    icon="import"
                     onClick={() => (f.kind === "entity" ? setAsking(f.path) : void bring([{ path: f.path, kind: f.kind }]))}
                   >
                     Import
-                  </button>
+                  </Action>
                 </>
               )}
-              <button
-                type="button"
-                className="at-textlink"
+              <Action
+                icon="close"
                 onClick={() => setFiles((now) => now.filter((other) => other.path !== f.path))}
               >
                 Remove
-              </button>
+              </Action>
             </div>
             {asking === f.path && (
               <div className="at-confirm">

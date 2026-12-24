@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Settings as Saved } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { appVersion, messageOf, pickFolder } from "../api/campaign";
+import Action from "../components/Action";
 import Appearance from "../components/Appearance";
 import ShortcutKeys from "../components/ShortcutKeys";
 import { THEMES, ZOOMS } from "../state/settings";
@@ -44,21 +45,21 @@ export default function Settings({ settings, onSettings, onOpenPage }: Props) {
       <h3 className="at-sechead">Campaigns</h3>
       <div className="app-actions">
         <span className="at-meta">Default folder: {settings.defaultFolder ?? "none"}</span>
-        <button type="button" className="at-textlink" onClick={() => void chooseFolder()}>
+        <Action icon="folder" onClick={() => void chooseFolder()}>
           Set Default Folder…
-        </button>
+        </Action>
       </div>
       <h3 className="at-sechead">This Campaign</h3>
       <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={() => onOpenPage("Import")}>
+        <Action icon="import" worded onClick={() => onOpenPage("Import")}>
           Import
-        </button>
+        </Action>
         <span className="at-meta">Bring in Markdown files as entries or entities.</span>
       </div>
       <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={() => onOpenPage("Recovery")}>
+        <Action icon="paw" worded onClick={() => onOpenPage("Recovery")}>
           Recovery
-        </button>
+        </Action>
         <span className="at-meta">Look for missing or damaged files and repair them.</span>
       </div>
       <h3 className="at-sechead">Interface</h3>

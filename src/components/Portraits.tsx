@@ -13,6 +13,7 @@ import {
   setPrimaryPortrait,
 } from "../api/images";
 import { useReloading } from "../state/entries";
+import Action from "./Action";
 import Status from "./Status";
 
 const NONE: Portrait[] = [];
@@ -86,45 +87,45 @@ export default function Portraits({ entryId, name, locked }: Props) {
           {current && removing ? (
             <>
               <span className="at-meta">Remove this picture? Its file stays in the campaign folder.</span>
-              <button
-                type="button"
-                className="at-textlink"
+              <Action
+                icon="delete"
+                worded
                 onClick={() => {
                   setRemoving(false);
                   void run(() => removePortrait(current.id));
                 }}
               >
                 Remove
-              </button>
-              <button type="button" className="at-textlink" onClick={() => setRemoving(false)}>
+              </Action>
+              <Action icon="close" worded onClick={() => setRemoving(false)}>
                 Keep
-              </button>
+              </Action>
             </>
           ) : (
             <>
               {current && !current.primary && (
-                <button type="button" className="at-textlink" onClick={() => void run(() => setPrimaryPortrait(current.id))}>
+                <Action icon="star" onClick={() => void run(() => setPrimaryPortrait(current.id))}>
                   Make Main Picture
-                </button>
+                </Action>
               )}
               {current && at > 0 && (
-                <button type="button" className="at-textlink" onClick={() => void run(() => movePortrait(current.id, false))}>
+                <Action icon="back" onClick={() => void run(() => movePortrait(current.id, false))}>
                   Move Earlier
-                </button>
+                </Action>
               )}
               {current && at < owned.length - 1 && (
-                <button type="button" className="at-textlink" onClick={() => void run(() => movePortrait(current.id, true))}>
+                <Action icon="next" onClick={() => void run(() => movePortrait(current.id, true))}>
                   Move Later
-                </button>
+                </Action>
               )}
               {current && (
-                <button type="button" className="at-textlink" onClick={() => setRemoving(true)}>
+                <Action icon="delete" onClick={() => setRemoving(true)}>
                   Remove…
-                </button>
+                </Action>
               )}
-              <button type="button" className="at-textlink" onClick={() => void add()}>
+              <Action icon="picture" onClick={() => void add()}>
                 Add Pictures…
-              </button>
+              </Action>
             </>
           )}
         </div>

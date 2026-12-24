@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useReducer } from "react";
 import type { EditorAppearance } from "../api/bindings/EditorAppearance";
 import { INKBLOT } from "../state/settings";
+import Action from "./Action";
 
 const FONTS = {
   alegreya: "Alegreya",
@@ -87,9 +88,9 @@ export default function Appearance({ editor, theme, onChange }: Props) {
           ))}
         </select>
       </label>
-      <button type="button" className="at-textlink" onClick={() => onChange(NONE)}>
+      <Action icon="reset" onClick={() => onChange(NONE)}>
         Reset Appearance
-      </button>
+      </Action>
     </fieldset>
   );
 }

@@ -11,7 +11,7 @@ import { arrows, byPlayDate, FIRST_STEP, useEntries } from "../state/entries";
 
 const MAX_SESSIONS = 6;
 
-type Props = {
+export type HomeProps = {
   campaign: CampaignInfo;
   settings: Settings;
   onNew: () => void;
@@ -19,16 +19,8 @@ type Props = {
   onClosed: () => void;
 };
 
-export default function Home({ campaign, settings, onNew, onOpen, onClosed }: Props) {
-  const { entries, ready, error } = useEntries();
+export function useCampaign(campaign: CampaignInfo, onClosed: () => void) {
   const [status, setStatus] = useState(campaign.recentsError?.message ?? "");
-  const sessions = entries
-    .filter((e) => e.type === "session" && !e.deleted)
-    .sort(byPlayDate)
-    .slice(0, MAX_SESSIONS);
-
-  const last = entries.find((e) => !e.deleted);
-  const empty = ready && sessions.length === 0;
 
   async function run(action: () => Promise<unknown>) {
     setStatus("");
@@ -45,6 +37,20 @@ export default function Home({ campaign, settings, onNew, onOpen, onClosed }: Pr
     await closeCampaign();
     onClosed();
   }
+
+  return { status, reveal: () => void run(revealCampaignFolder), close: () => void run(closeAll) };
+}
+
+export default function Home({ campaign, settings, onNew, onOpen, onClosed }: HomeProps) {
+  const { entries, ready, error } = useEntries();
+  const { status, reveal, close } = useCampaign(campaign, onClosed);
+  const sessions = entries
+    .filter((e) => e.type === "session" && !e.deleted)
+    .sort(byPlayDate)
+    .slice(0, MAX_SESSIONS);
+
+  const last = entries.find((e) => !e.deleted);
+  const empty = ready && sessions.length === 0;
 
   return (
     <section className="app-home" onKeyDown={arrows}>
@@ -84,10 +90,10 @@ export default function Home({ campaign, settings, onNew, onOpen, onClosed }: Pr
       {empty && !error && <p className="at-meta app-status">{last ? "No sessions yet. New Session starts one." : FIRST_STEP}</p>}
       <div className="app-actions app-foot">
         <span className="at-meta">{campaign.path}</span>
-        <button type="button" className="at-textlink" onClick={() => void run(revealCampaignFolder)}>
+        <button type="button" className="at-textlink" onClick={reveal}>
           Open Campaign Folder
         </button>
-        <button type="button" className="at-textlink" onClick={() => void run(closeAll)}>
+        <button type="button" className="at-textlink" onClick={close}>
           Close Campaign
         </button>
       </div>
