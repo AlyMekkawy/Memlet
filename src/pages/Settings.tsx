@@ -149,7 +149,7 @@ export default function Settings({ campaign, settings, onSettings, onOpenPage }:
       <p className="at-meta">
         AI runs on this computer. Memlet shows the size of a download and asks before it starts.
       </p>
-      {settings.ai && <AiSettings />}
+      {settings.ai && <AiSettings settings={settings} onSettings={onSettings} />}
       <h3 className="at-sechead">Shortcuts</h3>
       <ShortcutKeys saved={settings.shortcuts} onChange={(shortcuts) => onSettings({ shortcuts })} />
       {version && <p className="at-meta">Memlet {version}</p>}

@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::Campaign;
+use memlet_lib::commands::campaign::SettingsPatch;
 use memlet_lib::settings::{NormalPlace, Settings, WindowPlace};
 
 #[test]
@@ -386,4 +387,26 @@ fn set_04_every_window_may_change_its_size() {
     ] {
         assert!(file.contains("\"core:webview:allow-set-webview-zoom\""));
     }
+}
+
+#[test]
+fn trn_18_trn_19_only_known_engines_and_backends_can_be_chosen() {
+    let mut settings = Settings::default();
+    assert_eq!(
+        (settings.engine.as_str(), settings.backend.as_str()),
+        ("builtin", "auto")
+    );
+    let choose = |engine: &str, backend: &str| SettingsPatch {
+        engine: Some(engine.into()),
+        backend: Some(backend.into()),
+        ..Default::default()
+    };
+    assert!(settings.apply(choose("names", "metal")).is_err());
+    assert!(settings.apply(choose("other", "cpu")).is_err());
+    assert_eq!(settings, Settings::default());
+    settings.apply(choose("names", "cpu")).unwrap();
+    assert_eq!(
+        (settings.engine.as_str(), settings.backend.as_str()),
+        ("names", "cpu")
+    );
 }

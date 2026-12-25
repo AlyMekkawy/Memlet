@@ -293,6 +293,8 @@ pub struct SettingsPatch {
     pub theme: Option<String>,
     pub ai: Option<bool>,
     pub recordings: Option<Recordings>,
+    pub engine: Option<String>,
+    pub backend: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

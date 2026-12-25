@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::ai::engine::{BACKENDS, ENGINES};
 use crate::commands::campaign::SettingsPatch;
 use crate::error::{AppError, ErrorCode};
 use crate::files::{failed, write_atomic};
@@ -44,6 +45,8 @@ pub struct Settings {
     pub theme: String,
     pub ai: bool,
     pub recordings: Recordings,
+    pub engine: String,
+    pub backend: String,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -61,6 +64,8 @@ impl Default for Settings {
             theme: THEMES[0].into(),
             ai: false,
             recordings: Recordings::new(),
+            engine: ENGINES[0].into(),
+            backend: BACKENDS[0].into(),
             window: None,
         }
     }
@@ -273,6 +278,17 @@ impl Settings {
                 "That theme can't be used.",
             ));
         }
+        let unknown = |chosen: &Option<String>, known: &[&str]| {
+            chosen
+                .as_ref()
+                .is_some_and(|c| !known.contains(&c.as_str()))
+        };
+        if unknown(&patch.engine, &ENGINES) || unknown(&patch.backend, &BACKENDS) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That speech engine or graphics backend can't be used.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -296,6 +312,12 @@ impl Settings {
         }
         if let Some(ai) = patch.ai {
             self.ai = ai;
+        }
+        if let Some(engine) = patch.engine {
+            self.engine = engine;
+        }
+        if let Some(backend) = patch.backend {
+            self.backend = backend;
         }
         if let Some(recordings) = patch.recordings {
             self.recordings.extend(recordings);

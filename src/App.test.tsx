@@ -47,6 +47,8 @@ const settings = {
   theme: "book",
   ai: false,
   recordings: {},
+  engine: "builtin",
+  backend: "auto",
 };
 
 beforeEach(() => {

@@ -161,6 +161,8 @@ beforeEach(() => {
     theme: "book",
     ai: false,
     recordings: {},
+    engine: "builtin",
+    backend: "auto",
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));

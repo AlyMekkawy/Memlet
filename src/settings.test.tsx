@@ -69,6 +69,8 @@ beforeEach(() => {
     theme: "book",
     ai: false,
     recordings: {},
+    engine: "builtin",
+    backend: "auto",
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -161,6 +163,40 @@ test("TRN-21 a running download shows how far it is and can be stopped, and a fa
   const other = screen.getByRole("listitem", { name: "Voice model" });
   expect(within(other).getByRole("alert").textContent).toBe("The download was interrupted.");
   expect(within(other).getByRole<HTMLButtonElement>("button", { name: "Download (78 MB)" }).disabled).toBe(true);
+});
+
+test("TRN-18 TRN-20 without an NVIDIA card Best names is greyed out and says why", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("names")));
+  await openSettings();
+  const engine = await screen.findByLabelText<HTMLSelectElement>("Speech engine");
+  expect(engine.value).toBe("builtin");
+  expect(within(engine).getByRole<HTMLOptionElement>("option", { name: "Best names" }).disabled).toBe(true);
+  expect(screen.getByText("Best names can't be used on this computer because it has no detected NVIDIA card.")).toBeTruthy();
+  expect(screen.queryByRole("listitem", { name: "Best names engine" })).toBeNull();
+  const backend = screen.getByLabelText<HTMLSelectElement>("Graphics backend");
+  expect(within(backend).getByRole<HTMLOptionElement>("option", { name: "CUDA" }).disabled).toBe(true);
+  fireEvent.change(backend, { target: { value: "cpu" } });
+  await waitFor(() => expect(settings.backend).toBe("cpu"));
+});
+
+test("TRN-19 TRN-20 with an NVIDIA card the missing files are offered with their size, and Best names opens up once they are there", async () => {
+  settings.ai = true;
+  settings.backend = "cuda";
+  const missing = [part("cuda", { size: 735_571_214 }), part("names", { size: 3_084_000_000 })];
+  vi.mocked(ai.listParts).mockResolvedValue(parts(true, part("whisper", { ready: true }), ...missing));
+  await openSettings();
+  expect(await screen.findByText(/CUDA files must be downloaded before/)).toBeTruthy();
+  expect(screen.getByText(/Best names needs its own engine first/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Download (736 MB)" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Download (3.1 GB)" })).toBeTruthy();
+  cleanup();
+
+  vi.mocked(ai.listParts).mockResolvedValue(parts(true, part("whisper", { ready: true }), part("cuda", { ready: true }), part("names", { ready: true })));
+  await openSettings();
+  fireEvent.change(await screen.findByLabelText("Speech engine"), { target: { value: "names" } });
+  await waitFor(() => expect(settings.engine).toBe("names"));
+  expect(screen.getByLabelText<HTMLSelectElement>("Graphics backend").disabled).toBe(true);
 });
 
 test("TRN-09 while AI is off nothing asks for models", async () => {

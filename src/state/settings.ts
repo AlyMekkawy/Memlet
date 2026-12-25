@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "book",
   ai: false,
   recordings: {},
+  engine: "builtin",
+  backend: "auto",
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;

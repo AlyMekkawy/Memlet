@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 pub mod audio;
+pub mod engine;
 pub mod helper;
 pub mod parts;
 

@@ -1,12 +1,23 @@
 import { useState } from "react";
 import type { Part } from "../api/bindings/Part";
+import type { Settings } from "../api/bindings/Settings";
+import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { downloadParts, revealModels, stopDownload } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { doneOf, PARTS, sizeOf, useParts } from "../state/ai";
 import Action from "./Action";
 import Status from "./Status";
 
-export default function AiSettings() {
+const BACKENDS = [
+  ["auto", "Auto"],
+  ["vulkan", "Vulkan"],
+  ["cuda", "CUDA"],
+  ["cpu", "CPU"],
+] as const;
+
+type Props = { settings: Settings; onSettings: (patch: SettingsPatch) => void };
+
+export default function AiSettings({ settings, onSettings }: Props) {
   const { value: found, error } = useParts();
   const [problem, setProblem] = useState("");
   const busy = found?.parts.some((part) => part.getting) ?? false;
@@ -19,6 +30,22 @@ export default function AiSettings() {
       setProblem(messageOf(e));
     }
   }
+
+  const ready = (kind: Part["kind"]) => found?.parts.some((part) => part.kind === kind && part.ready) ?? false;
+  const why = !found
+    ? ""
+    : !found.nvidia
+      ? "Best names can't be used on this computer because it has no detected NVIDIA card."
+      : !ready("names")
+        ? "Best names needs its own engine first. Download it below."
+        : "";
+  const cuda = !found?.nvidia
+    ? ""
+    : ready("cuda")
+      ? "Auto uses CUDA, because its files are here."
+      : settings.backend === "cuda"
+        ? "The CUDA files must be downloaded before a recording can be transcribed. Download them below."
+        : "Auto uses Vulkan. CUDA can be faster on some NVIDIA cards, and its files can be downloaded below.";
 
   const row = (part: Part) => {
     const [name, about] = PARTS[part.kind];
@@ -51,6 +78,36 @@ export default function AiSettings() {
       {(problem || error) && <Status text={problem || error} />}
       {found && (
         <>
+          <div className="app-actions">
+            <label className="at-check-label">
+              Speech engine
+              <select className="at-select" value={settings.engine} onChange={(e) => onSettings({ engine: e.currentTarget.value })}>
+                <option value="builtin">Built-in</option>
+                <option value="names" disabled={why !== ""}>
+                  Best names
+                </option>
+              </select>
+            </label>
+            {why && <span className="at-meta">{why}</span>}
+          </div>
+          <div className="app-actions">
+            <label className="at-check-label">
+              Graphics backend
+              <select
+                className="at-select"
+                value={settings.backend}
+                disabled={settings.engine === "names"}
+                onChange={(e) => onSettings({ backend: e.currentTarget.value })}
+              >
+                {BACKENDS.map(([id, name]) => (
+                  <option key={id} value={id} disabled={id === "cuda" && !found.nvidia}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {cuda && settings.engine !== "names" && <span className="at-meta">{cuda}</span>}
+          </div>
           <ul className="app-list at-files">{found.parts.filter(({ kind }) => found.nvidia || (kind !== "cuda" && kind !== "names")).map(row)}</ul>
           <div className="app-actions">
             <span className="at-meta">Models are kept in {found.folder}</span>
