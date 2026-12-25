@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
+import Action from "../components/Action";
 import EntryRow from "../components/EntryRow";
 import { MoodFace, MoodPicker } from "../components/Mood";
 import Paige from "../components/Paige";
@@ -37,9 +38,9 @@ export default function Sessions({ kept, keep, settings, onNew, onOpen }: Props)
           <i />
         </div>
         <div className="app-actions">
-          <button type="button" className="at-textlink" onClick={onNew}>
+          <Action icon="session" onClick={onNew}>
             New Session
-          </button>
+          </Action>
         </div>
         {settings.reflections && <MoodPicker label="Only show" value={mood} onChange={setMood} />}
         {error && (

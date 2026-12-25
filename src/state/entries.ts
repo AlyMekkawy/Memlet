@@ -53,16 +53,22 @@ export const byPlayDate = (a: EntrySummary, b: EntrySummary) =>
 export const BLANK = "New Note";
 const MAX_TITLE = 80;
 
-export function firstLine(text: string) {
-  const line = text.split("\n").find((row) => row.replace(/[\s#>*+-]/g, "")) ?? "";
-  const plain = line.replace(/^(?:[\s#>*+-]+|\[[ xX]\])+/, "").replace(/\*\*|__|==|~~|\[\[|\]\]|`/g, "");
-  return plain.slice(0, MAX_TITLE).trim() || BLANK;
-}
+const filled = (row: string) => row.replace(/[\s#>*+-]/g, "") !== "";
+const plain = (row: string) =>
+  row.replace(/^(?:[\s#>*+-]+|\[[ xX]\])+/, "").replace(/\*\*|__|==|~~|\[\[|\]\]|`/g, "");
+
+export const firstLine = (text: string) =>
+  plain(text.split("\n").find(filled) ?? "").slice(0, MAX_TITLE).trim() || BLANK;
+
+const PREVIEW = 400;
+export const preview = (text: string) =>
+  text.slice(0, PREVIEW).split("\n").filter(filled).slice(0, 2).map(plain).join("\n");
 
 const STOPS = 'input[type="search"], .at-sechead[aria-expanded], .at-more, .at-row, .at-card';
 
 export function arrows(e: KeyboardEvent<HTMLElement>) {
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  const sideways = e.currentTarget.matches(".ink-strip") && { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key] ?? sideways;
   const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(STOPS)];
   const from = stops.indexOf(e.target as HTMLElement);
   if (!step || from < 0) return;

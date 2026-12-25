@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { SLEEPY } from "./components/Paige";
@@ -44,6 +44,7 @@ const settings = {
   collapsedGroups: [],
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
+  theme: "book",
 };
 
 beforeEach(() => {
@@ -186,6 +187,12 @@ test("CAMP-10 a campaign still opens when the settings can't be read, and says s
   fireEvent.click(recent);
   expect(await screen.findByRole("navigation", { name: "Pages" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toBe("Settings are locked.");
+});
+
+test("SET-01 the Welcome page uses the chosen theme", async () => {
+  m.getSettings.mockResolvedValue({ ...settings, theme: "inkblot" });
+  render(<App />);
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe("inkblot"));
 });
 
 const paige = () => /paige-(\w+)\.svg/.exec(document.querySelector<HTMLImageElement>(".at-paige")?.src ?? "")?.[1];

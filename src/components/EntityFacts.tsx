@@ -6,6 +6,7 @@ import { keyUsers, listMentions, renameKey } from "../api/entities";
 import { onEntryChanged } from "../api/entries";
 import { type Entities, nameTaken } from "../state/entities";
 import { useReloading } from "../state/entries";
+import Action from "./Action";
 import EntryRow from "./EntryRow";
 
 const NONE: EntrySummary[] = [];
@@ -19,19 +20,56 @@ type Props = {
   onOpen: (entry: EntrySummary, write: boolean) => void;
   onBack?: () => void;
   children?: ReactNode;
+  banded?: boolean;
 };
 
-export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack, children }: Props) {
+export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack, children, banded }: Props) {
   const read = useCallback(() => listMentions(entity.entryId), [entity.entryId]);
   const { types } = known;
   const { value: mentions, error } = useReloading(read, NONE, onEntryChanged);
 
+  const looks = (
+    <label className="at-group-label at-noteline">
+      Visual description
+      <textarea
+        className="at-field at-lines"
+        name="description"
+        rows={2}
+        disabled={entity.deleted}
+        value={entity.description}
+        onChange={(e) => onEdit({ description: e.currentTarget.value })}
+      />
+    </label>
+  );
+  const mentioned = (
+    <>
+      <h2 className="at-sechead">
+        Mentioned In <span className="at-count">{mentions.length}</span>
+      </h2>
+      <ul className="app-list">
+        {mentions.map((entry) => (
+          <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={onOpen} />
+        ))}
+      </ul>
+      {mentions.length === 0 && !error && (
+        <p className="at-meta app-status">
+          {entity.deleted ? "Links to a deleted entity are unknown." : `No entry links here yet. Type [[${entity.key}]] in one.`}
+        </p>
+      )}
+      {error && (
+        <p className="at-meta app-status" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <>
       {onBack && (
-        <button type="button" className="at-textlink" onClick={onBack}>
+        <Action icon="list" onClick={onBack}>
           All Entities
-        </button>
+        </Action>
       )}
       <div className="app-actions">
         <select
@@ -50,34 +88,16 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
         </select>
       </div>
       {children}
-      <label className="at-group-label at-noteline">
-        Visual description
-        <textarea
-          className="at-field at-lines"
-          name="description"
-          rows={2}
-          disabled={entity.deleted}
-          value={entity.description}
-          onChange={(e) => onEdit({ description: e.currentTarget.value })}
-        />
-      </label>
-      <h2 className="at-sechead">
-        Mentioned In <span className="at-count">{mentions.length}</span>
-      </h2>
-      <ul className="app-list">
-        {mentions.map((entry) => (
-          <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={onOpen} />
-        ))}
-      </ul>
-      {mentions.length === 0 && !error && (
-        <p className="at-meta app-status">
-          {entity.deleted ? "Links to a deleted entity are unknown." : `No entry links here yet. Type [[${entity.key}]] in one.`}
-        </p>
-      )}
-      {error && (
-        <p className="at-meta app-status" role="alert">
-          {error}
-        </p>
+      {banded ? (
+        <>
+          <section className="ink-card ink-dark">{mentioned}</section>
+          {looks}
+        </>
+      ) : (
+        <>
+          {looks}
+          {mentioned}
+        </>
       )}
       <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />
     </>
@@ -136,9 +156,9 @@ function LookupKey({ entity, known, onSave }: Pick<Props, "entity" | "known" | "
       {taken && <p className="at-meta app-status">{taken}</p>}
       {changed && !users && (
         <div className="app-actions">
-          <button type="submit" className="at-textlink">
+          <Action icon="key" worded type="submit">
             Change Key…
-          </button>
+          </Action>
         </div>
       )}
       {users && (
@@ -156,19 +176,19 @@ function LookupKey({ entity, known, onSave }: Pick<Props, "entity" | "known" | "
             ))}
           </ul>
           <div className="app-actions">
-            <button type="button" className="at-textlink" autoFocus onClick={() => void change()}>
+            <Action icon="key" worded autoFocus onClick={() => void change()}>
               Change Key
-            </button>
-            <button
-              type="button"
-              className="at-textlink"
+            </Action>
+            <Action
+              icon="close"
+              worded
               onClick={() => {
                 setUsers(null);
                 setKey(entity.key);
               }}
             >
               Cancel
-            </button>
+            </Action>
           </div>
         </fieldset>
       )}

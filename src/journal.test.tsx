@@ -155,6 +155,7 @@ beforeEach(() => {
       size: null,
     },
     shortcuts: {},
+    theme: "book",
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));

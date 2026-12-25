@@ -25,6 +25,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
     collapsedGroups: [],
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
+    theme: "book",
   })),
   updateSettings: vi.fn(async () => ({})),
   setZoom: vi.fn(async () => undefined),

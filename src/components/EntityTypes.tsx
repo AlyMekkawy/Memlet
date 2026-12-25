@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EntityType } from "../api/bindings/EntityType";
 import { messageOf } from "../api/campaign";
 import { deleteEntityType, saveEntityType } from "../api/entities";
+import Action from "./Action";
 
 export default function EntityTypes({ types }: { types: EntityType[] }) {
   const [added, setAdded] = useState("");
@@ -45,14 +46,13 @@ export default function EntityTypes({ types }: { types: EntityType[] }) {
                 });
               }}
             />
-            <button
-              type="button"
-              className="at-textlink"
+            <Action
+              icon="delete"
               aria-label={`Delete ${t.name}`}
               onClick={() => void run(() => deleteEntityType(t.key))}
             >
               Delete
-            </button>
+            </Action>
           </div>
         ))}
       <form
@@ -70,9 +70,9 @@ export default function EntityTypes({ types }: { types: EntityType[] }) {
           value={added}
           onChange={(e) => setAdded(e.currentTarget.value)}
         />
-        <button type="submit" className="at-textlink">
+        <Action icon="add" type="submit">
           Add Type
-        </button>
+        </Action>
       </form>
       {status && (
         <p className="at-meta app-status" role="alert">

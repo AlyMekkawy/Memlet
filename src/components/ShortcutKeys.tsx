@@ -9,6 +9,7 @@ import {
   type Shortcuts,
   shortcutsOf,
 } from "../state/shortcuts";
+import Action from "./Action";
 
 type Props = { saved: Partial<Shortcuts>; onChange: (shortcuts: Partial<Shortcuts>) => void };
 
@@ -55,28 +56,26 @@ export default function ShortcutKeys({ saved, onChange }: Props) {
               />
             </label>
             {now[page] !== null && (
-              <button
-                type="button"
-                className="at-textlink"
+              <Action
+                icon="close"
                 aria-label={`Clear the ${page} shortcut`}
                 onClick={() => set(page, null)}
               >
                 Clear
-              </button>
+              </Action>
             )}
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        className="at-textlink"
+      <Action
+        icon="reset"
         onClick={() => {
           setProblem("");
           onChange({});
         }}
       >
         Reset Shortcuts
-      </button>
+      </Action>
     </>
   );
 }

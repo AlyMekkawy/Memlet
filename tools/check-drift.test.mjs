@@ -10,6 +10,13 @@ test('flags colour literals outside the token file', () => {
   assert.deepEqual(codeViolations([{ path: 'src/styles/tokens.css', text: ':root{--ink:#2a2018}' }]), []);
 });
 
+test("allows colour literals in a theme's own stylesheet, but no other rule is loosened", () => {
+  const css = ':root[data-theme="inkblot"]{--ink:#1d1a30}';
+  assert.deepEqual(codeViolations([{ path: 'src\\styles\\inkblot.css', text: css }]), []);
+  assert.deepEqual(rules(codeViolations([{ path: 'src/styles/app.css', text: css }])), ['colour literal']);
+  assert.deepEqual(rules(codeViolations([{ path: 'src/styles/inkblot.css', text: '/* TODO */' }])), ['TODO']);
+});
+
 test('flags any, console.log, setInterval and TODO', () => {
   const found = rules(codeViolations([{ path: 'src/a.ts', text: 'let x: any;\nconsole.log(x);\nsetInterval(f, 1);\n// TODO later' }]));
   assert.deepEqual(found.sort(), ['TODO', 'any', 'console.log', 'setInterval']);

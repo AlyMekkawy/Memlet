@@ -25,6 +25,7 @@ import {
   renameMap,
   setOverlay,
 } from "../api/images";
+import Action from "../components/Action";
 import Paige from "../components/Paige";
 import { reasons } from "../components/Portraits";
 import Status from "../components/Status";
@@ -78,9 +79,9 @@ export default function MapPage({ kept, keep, mapId, onShow, onOpenEntity }: Pro
     });
 
   const adding = (
-    <button type="button" className="at-textlink" onClick={() => void add()}>
+    <Action icon="picture" onClick={() => void add()}>
       Import Maps…
-    </button>
+    </Action>
   );
   return (
     <section className="app-map">
@@ -222,9 +223,9 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
     <>
       <div className="app-actions">
         {children}
-        <button type="button" className="at-textlink" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+        <Action icon="edit" aria-expanded={editing} onClick={() => setEditing(!editing)}>
           Edit Map
-        </button>
+        </Action>
         {!editing ? null : name !== null ? (
           <form
             className="at-check-label"
@@ -243,41 +244,41 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
               value={name}
               onChange={(e) => setName(e.currentTarget.value)}
             />
-            <button type="submit" className="at-textlink">
+            <Action icon="save" type="submit">
               Save Name
-            </button>
-            <button type="button" className="at-textlink" onClick={() => setName(null)}>
+            </Action>
+            <Action icon="close" onClick={() => setName(null)}>
               Cancel
-            </button>
+            </Action>
           </form>
         ) : removing ? (
           <>
             <span className="at-meta">Remove this map? Its files stay in the campaign folder.</span>
-            <button
-              type="button"
-              className="at-textlink"
+            <Action
+              icon="delete"
+              worded
               onClick={() => {
                 setRemoving(false);
                 void run(async () => void (await removeMap(map.id)));
               }}
             >
               Remove
-            </button>
-            <button type="button" className="at-textlink" onClick={() => setRemoving(false)}>
+            </Action>
+            <Action icon="close" worded onClick={() => setRemoving(false)}>
               Keep
-            </button>
+            </Action>
           </>
         ) : (
           <>
-            <button type="button" className="at-textlink" onClick={() => setName(map.name)}>
+            <Action icon="name" onClick={() => setName(map.name)}>
               Rename
-            </button>
-            <button type="button" className="at-textlink" onClick={() => void replace()}>
+            </Action>
+            <Action icon="import" onClick={() => void replace()}>
               {map.overlay ? "Replace SVG…" : "Add SVG…"}
-            </button>
-            <button type="button" className="at-textlink" onClick={() => setRemoving(true)}>
+            </Action>
+            <Action icon="delete" onClick={() => setRemoving(true)}>
               Remove Map…
-            </button>
+            </Action>
           </>
         )}
       </div>
@@ -375,9 +376,9 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
               ))}
             </select>
             {target && (
-              <button type="button" className="at-textlink" onClick={() => onOpenEntity(target.entryId)}>
+              <Action icon="next" worded onClick={() => onOpenEntity(target.entryId)}>
                 Open {target.name}
-              </button>
+              </Action>
             )}
             {region.entity && !target && known.ready && (
               <span className="at-meta app-status">No entity has the key “{region.entity}”.</span>
@@ -403,9 +404,9 @@ function OneMap({ kept, keep, map, onOpenEntity, children }: OneProps) {
             <path d="M8 3v10M3 8h10" />
           </svg>
         </button>
-        <button type="button" className="at-textlink" onClick={() => setView(START)}>
+        <Action icon="reset" onClick={() => setView(START)}>
           Reset View
-        </button>
+        </Action>
       </div>
     </>
   );

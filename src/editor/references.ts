@@ -57,6 +57,12 @@ export function matcher(entities: EntitySummary[]) {
   };
 }
 
+export function linked(text: string, entities: EntitySummary[]) {
+  const match = matcher(entities);
+  const found = findLinks(text).map(({ from, to }) => match(text.slice(from, to)).entity);
+  return [...new Set(found)].filter((entity) => entity !== undefined);
+}
+
 export const setEntities = StateEffect.define<EntitySummary[] | null>();
 
 const know = (entities: EntitySummary[] | null): Known => entities && { entities, match: matcher(entities) };

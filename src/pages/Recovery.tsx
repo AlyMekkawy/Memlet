@@ -7,6 +7,7 @@ import type { LostLink } from "../api/bindings/LostLink";
 import type { Repair } from "../api/bindings/Repair";
 import { messageOf } from "../api/campaign";
 import { rebuildIndexes, repair, scanCampaign } from "../api/recovery";
+import Action from "../components/Action";
 import Paige from "../components/Paige";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -113,12 +114,12 @@ export default function Recovery({ onOpen }: { onOpen: (entry: EntrySummary) => 
         <i />
       </div>
       <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={() => void run()}>
+        <Action icon="scan" onClick={() => void run()}>
           Scan Again
-        </button>
-        <button type="button" className="at-textlink" onClick={() => void rebuild()}>
+        </Action>
+        <Action icon="reset" onClick={() => void rebuild()}>
           Rebuild Search and Links
-        </button>
+        </Action>
         <span className="at-meta app-status" role="status">
           {scanning && !status ? "Scanning…" : status}
         </span>
@@ -263,9 +264,9 @@ function Offer({ action, warning, go, open, onAsk, onGo }: OfferProps) {
   if (!open) {
     return (
       <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={() => onAsk(true)}>
+        <Action icon="paw" worded onClick={() => onAsk(true)}>
           {action}…
-        </button>
+        </Action>
       </div>
     );
   }
@@ -273,12 +274,12 @@ function Offer({ action, warning, go, open, onAsk, onGo }: OfferProps) {
     <fieldset className="at-confirm" aria-label={action}>
       <p className="at-meta">{warning}</p>
       <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={onGo}>
+        <Action icon="save" worded onClick={onGo}>
           {go}
-        </button>
-        <button type="button" className="at-textlink" autoFocus onClick={() => onAsk(false)}>
+        </Action>
+        <Action icon="close" worded autoFocus onClick={() => onAsk(false)}>
           Cancel
-        </button>
+        </Action>
       </div>
     </fieldset>
   );

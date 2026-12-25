@@ -13,8 +13,9 @@ import type { CampaignInfo } from "../api/bindings/CampaignInfo";
 import type { RecentCampaign } from "../api/bindings/RecentCampaign";
 import type { Settings } from "../api/bindings/Settings";
 
+import Action, { Ink } from "../components/Action";
 import Paige from "../components/Paige";
-import { useZoom } from "../state/settings";
+import { isInk, useTheme, useZoom } from "../state/settings";
 
 type Props = { onOpened: (campaign: CampaignInfo) => Promise<void> };
 
@@ -50,6 +51,8 @@ export default function Welcome({ onOpened }: Props) {
 
   useZoom(settings, (patch) => void run(async () => setSettings(await updateSettings(patch))));
 
+  useTheme(settings);
+
   const newCampaign = () =>
     run(async () => {
       const picked = await pickFolder(defaultPath);
@@ -73,79 +76,81 @@ export default function Welcome({ onOpened }: Props) {
     });
 
   return (
-    <section className="app-welcome">
-      <Paige mood={status ? "worried" : pleased ? "happy" : "idle"} />
-      <h2 className="app-page-title">Campaigns</h2>
-      <div className="at-orn">
-        <i />
-      </div>
-      <div className="app-actions">
-        <button type="button" className="at-textlink" onClick={newCampaign}>
-          New Campaign…
-        </button>
-        <button type="button" className="at-textlink" onClick={openOther}>
-          Open Campaign…
-        </button>
-        <button type="button" className="at-textlink" onClick={chooseDefault}>
-          Set Default Folder…
-        </button>
-      </div>
-      {settings?.defaultFolder && <p className="at-meta">Default folder: {settings.defaultFolder}</p>}
-      {parent !== null && (
-        <form
-          className="app-actions"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create();
-          }}
-        >
-          <label className="at-meta" htmlFor="campaign-name">
-            Campaign name, in {parent}
-          </label>
-          <input
-            id="campaign-name"
-            className="at-field"
-            name="campaignName"
-            autoComplete="off"
-            autoFocus
-            placeholder="Name your campaign…"
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-          />
-          <button type="submit" className="at-textlink">
-            Create
-          </button>
-        </form>
-      )}
-      {status && (
-        <p className="at-meta app-status" role="status">
-          {status}
-        </p>
-      )}
-      {recent.length > 0 && (
-        <>
-          <h3 className="at-sechead">
-            Recent<span className="at-count">{recent.length}</span>
-          </h3>
-          <ul className="app-list">
-            {recent.map((r) => (
-              <li key={r.path}>
-                <button
-                  type="button"
-                  className="at-row"
-                  onClick={() => run(async () => await onOpened(await openCampaign(r.path)))}
-                >
-                  <span className="at-title">{r.name}</span>
-                  <span className="at-sub">
-                    {r.missing ? "Folder not found · " : ""}
-                    {r.path}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+    <Ink value={isInk(settings)}>
+      <section className="app-welcome">
+        <Paige mood={status ? "worried" : pleased ? "happy" : "idle"} />
+        <h2 className="app-page-title">Campaigns</h2>
+        <div className="at-orn">
+          <i />
+        </div>
+        <div className="app-actions">
+          <Action icon="add" worded onClick={newCampaign}>
+            New Campaign…
+          </Action>
+          <Action icon="folder" worded onClick={openOther}>
+            Open Campaign…
+          </Action>
+          <Action icon="star" worded onClick={chooseDefault}>
+            Set Default Folder…
+          </Action>
+        </div>
+        {settings?.defaultFolder && <p className="at-meta">Default folder: {settings.defaultFolder}</p>}
+        {parent !== null && (
+          <form
+            className="app-actions"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create();
+            }}
+          >
+            <label className="at-meta" htmlFor="campaign-name">
+              Campaign name, in {parent}
+            </label>
+            <input
+              id="campaign-name"
+              className="at-field"
+              name="campaignName"
+              autoComplete="off"
+              autoFocus
+              placeholder="Name your campaign…"
+              value={name}
+              onChange={(e) => setName(e.currentTarget.value)}
+            />
+            <Action icon="save" worded type="submit">
+              Create
+            </Action>
+          </form>
+        )}
+        {status && (
+          <p className="at-meta app-status" role="status">
+            {status}
+          </p>
+        )}
+        {recent.length > 0 && (
+          <>
+            <h3 className="at-sechead">
+              Recent<span className="at-count">{recent.length}</span>
+            </h3>
+            <ul className="app-list">
+              {recent.map((r) => (
+                <li key={r.path}>
+                  <button
+                    type="button"
+                    className="at-row"
+                    onClick={() => run(async () => await onOpened(await openCampaign(r.path)))}
+                  >
+                    <span className="at-title">{r.name}</span>
+                    <span className="at-sub">
+                      {r.missing ? "Folder not found · " : ""}
+                      {r.path}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </Ink>
   );
 }
