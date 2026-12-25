@@ -6,6 +6,7 @@ pub mod engine;
 pub mod helper;
 pub mod parts;
 pub mod speakers;
+pub mod transcript;
 
 use parts::Downloads;
 

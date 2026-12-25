@@ -135,6 +135,10 @@ impl Session {
         entities::list(&self.db)
     }
 
+    pub fn names(&self) -> Result<Vec<String>, AppError> {
+        entities::names(&self.db)
+    }
+
     pub fn mentions(&self, entry: &str) -> Result<Vec<EntrySummary>, AppError> {
         entries::mentions(&self.db, entry)
     }

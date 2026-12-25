@@ -60,6 +60,16 @@ pub fn list(db: &Connection) -> Result<Vec<EntitySummary>, AppError> {
     Ok(rows)
 }
 
+pub fn names(db: &Connection) -> Result<Vec<String>, AppError> {
+    let mut query = db.prepare(
+        "SELECT display_name FROM entities e WHERE deleted = 0 ORDER BY
+        (SELECT count(*) FROM entry_references r WHERE r.target_entity_id = e.id) DESC,
+        lower(display_name)",
+    )?;
+    let rows = query.query_map([], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub fn of_entry(db: &Connection, entry: &str) -> Result<Option<EntitySummary>, AppError> {
     Ok(db
         .query_row(&format!("{SUMMARY} WHERE entry_id = ?1"), [entry], summary)
