@@ -7,6 +7,7 @@ import { listEntities } from "./api/entities";
 import { createEntry, listEntries } from "./api/entries";
 import { onto } from "./state/settings";
 import inkblot from "./styles/inkblot.css?raw";
+import stub from "./styles/stub.css?raw";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -186,7 +187,7 @@ test("NAV-01 Import and Recovery open from Settings, and the tab that leads back
 test("SET-01 the theme is picked in Settings, applies at once and also when another window changes it", async () => {
   await openSettings();
   const theme = screen.getByLabelText<HTMLSelectElement>("Theme");
-  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot"]);
+  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot", "Stub"]);
   expect(document.documentElement.dataset.theme).toBe("book");
   fireEvent.change(theme, { target: { value: "inkblot" } });
   expect(document.documentElement.dataset.theme).toBe("inkblot");
@@ -201,6 +202,14 @@ test("EDIT-06 the first font keeps its name in the book, and is the theme's own 
   expect(fonts()).toEqual(["Alegreya", "Atkinson Hyperlegible", "Georgia", "Consolas"]);
   fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "inkblot" } });
   expect(fonts()).toEqual(["Theme default", "Atkinson Hyperlegible", "Georgia", "Consolas"]);
+});
+
+test("SET-01 EDIT-06 Stub is picked like the others, is saved, and brings its own font", async () => {
+  await openSettings();
+  fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "stub" } });
+  expect(document.documentElement.dataset.theme).toBe("stub");
+  await waitFor(() => expect(settings.theme).toBe("stub"));
+  expect(screen.getByLabelText<HTMLSelectElement>("Font").options[0].textContent).toBe("Theme default");
 });
 
 test("EDIT-06 unset colours show the ones of the theme that was just picked", async () => {
@@ -240,11 +249,55 @@ test("NAV-01 NAV-07 Inkblot's dock goes to every page, marks it and makes a note
   await waitFor(() => expect(createEntry).toHaveBeenCalledWith("note", "New Note"));
 });
 
+test("NAV-01 NAV-07 Stub's rail goes to every page and marks it, and the header names the campaign", async () => {
+  settings = { ...settings, theme: "stub", shortcuts: { Map: "Ctrl+G" } };
+  await openSettings();
+  const rail = within(screen.getByRole("navigation", { name: "Pages" }));
+  const pages = ["Home", "Journal", "Entities", "Map", "Sessions", "Search", "Settings"];
+  expect(rail.getAllByRole("button").map((button) => button.textContent)).toEqual(pages);
+  const header = within(screen.getByRole("banner"));
+  for (const page of pages) {
+    fireEvent.click(rail.getByRole("button", { name: page }));
+    await waitFor(() => expect(rail.getByRole("button", { name: page, current: "page" })).toBeTruthy());
+    expect(document.querySelectorAll('nav [aria-current="page"]').length).toBe(1);
+    expect(header.getByRole("heading", { name: "Strahd" })).toBeTruthy();
+    expect(header.getByText(page)).toBeTruthy();
+    expect(header.queryByRole("button", { name: "Search" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New Note" })).toBeTruthy();
+  }
+  expect(rail.getByRole("button", { name: "Map" }).title).toBe("Ctrl+G");
+  expect(document.querySelector("header .at-paige")).toBeTruthy();
+  expect(document.querySelector(".app-tabs, .app-dock, .app-drip")).toBeNull();
+  for (const tool of ["Import", "Recovery"]) {
+    fireEvent.click(await screen.findByRole("button", { name: tool }));
+    await screen.findByRole("heading", { name: tool });
+    expect(rail.getByRole("button", { name: "Settings", current: "page" })).toBeTruthy();
+    fireEvent.click(rail.getByRole("button", { name: "Settings" }));
+  }
+});
+
 test("SET-01 every icon Inkblot redraws is still an icon of the app", () => {
   const code = Object.values(import.meta.glob<string>(["./**/*.tsx", "./**/*.ts", "!./**/*.test.*"], { query: "?raw", import: "default", eager: true })).join();
   const redrawn = [...inkblot.matchAll(/\[d\$?="([^"]+)"\]/g)].map(([, path]) => path);
   expect(redrawn.length).toBeGreaterThan(10);
   expect(redrawn.filter((path) => !code.includes(path))).toEqual([]);
+});
+
+test("SET-01 THEME-05 Stub redraws icons the app still has, and has a ghost for every mood", () => {
+  const code = Object.values(import.meta.glob<string>(["./**/*.tsx", "!./**/*.test.*"], { query: "?raw", import: "default", eager: true })).join();
+  const redrawn = [...stub.matchAll(/\[d\$?="([^"]+)"\]/g)].map(([, path]) => path);
+  expect(redrawn.length).toBeGreaterThan(10);
+  expect(redrawn.filter((path) => !code.includes(path))).toEqual([]);
+  const ghosts = Object.keys(import.meta.glob("./mascots/Stub/*.svg")).map((file) => /ghost-(\w+)/.exec(file)?.[1]);
+  expect(ghosts).toEqual(["asleep", "happy", "idle", "searching", "worried"]);
+  for (const mood of ghosts) expect(stub).toContain(`ghost-${mood}.svg`);
+});
+
+test("NAV-01 every page in Stub's rail has its own icon", async () => {
+  settings = { ...settings, theme: "stub" };
+  await openSettings();
+  const paths = [...document.querySelectorAll(".stub-rail path")].map((path) => path.getAttribute("d"));
+  expect(new Set(paths).size).toBe(7);
 });
 
 test("SET-01 the book keeps its tabs, its name and its New Note button", async () => {

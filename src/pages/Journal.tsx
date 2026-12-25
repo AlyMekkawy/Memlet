@@ -8,9 +8,11 @@ import Drip from "../components/Drip";
 import EntryPage from "../components/EntryPage";
 import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
+import StubPage from "../components/StubPage";
 import { useEntities } from "../state/entities";
 import { arrows, byPlayDate, FIRST_STEP, useEntries } from "../state/entries";
 import { type Keeping, type Landing, useKeep } from "../state/places";
+import { isStub } from "../state/settings";
 
 const GROUPS: [EntryType, string][] = [
   ["session", "Sessions"],
@@ -167,30 +169,39 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
       </label>
     </section>
   );
+  const note = entryId ? (
+    <EntryPage
+      key={entryId}
+      id={entryId}
+      settings={settings}
+      known={known}
+      layout="page"
+      landing={landing}
+      fresh={fresh}
+      onFocusMode={onFocusMode}
+      onOpenEntity={onOpenEntity}
+      onOpenEntry={onOpenEntry}
+    />
+  ) : (
+    ready &&
+    !last && (
+      <>
+        <Paige mood={error ? "worried" : "idle"} />
+        {!error && <p className="at-meta app-status">{FIRST_STEP}</p>}
+      </>
+    )
+  );
+  if (isStub(settings)) {
+    return (
+      <>
+        {list}
+        {entryId ? note : <StubPage>{note}</StubPage>}
+      </>
+    );
+  }
   const page = (
     <section className="app-leaf at-leaf-right" aria-label="Entry" data-scroll="page" tabIndex={-1}>
-      {entryId ? (
-        <EntryPage
-          key={entryId}
-          id={entryId}
-          settings={settings}
-          known={known}
-          layout="page"
-          landing={landing}
-          fresh={fresh}
-          onFocusMode={onFocusMode}
-          onOpenEntity={onOpenEntity}
-          onOpenEntry={onOpenEntry}
-        />
-      ) : (
-        ready &&
-        !last && (
-          <>
-            <Paige mood={error ? "worried" : "idle"} />
-            {!error && <p className="at-meta app-status">{FIRST_STEP}</p>}
-          </>
-        )
-      )}
+      {note}
     </section>
   );
   if (!ink) {

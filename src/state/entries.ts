@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { messageOf } from "../api/campaign";
-import { listEntries, onEntryChanged } from "../api/entries";
+import { getEntry, listEntries, onEntryChanged } from "../api/entries";
 
 export function useReloading<T>(read: () => Promise<T>, start: T, watch: (run: () => void) => () => void) {
   const [value, setValue] = useState(start);
@@ -43,6 +43,24 @@ const NONE: EntrySummary[] = [];
 export function useEntries() {
   const { value, error } = useReloading(listEntries, NONE, onEntryChanged);
   return { entries: value, ready: value !== NONE || error !== "", error };
+}
+
+export function useText(entry: EntrySummary | undefined) {
+  const [text, setText] = useState("");
+  const id = entry?.id;
+  const edited = entry?.updatedAt;
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    getEntry(id).then(
+      (full) => alive && setText(full.text),
+      () => alive && setText(""),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, edited]);
+  return text;
 }
 
 const compare = (a: string | number, b: string | number) => (a < b ? 1 : a > b ? -1 : 0);
