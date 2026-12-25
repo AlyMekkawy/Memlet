@@ -85,6 +85,7 @@ export default function App() {
   const unread = useRef(false);
   const blank = useRef<string | null>(null);
   const keep = useRef<Kept>({});
+  const picked = useRef<string | null>(null);
   const panes = useRef<Panes>(ALONE);
 
   const place = trail.now;
@@ -266,12 +267,18 @@ export default function App() {
   const markOf = (page: Place["page"]) =>
     page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined;
   const newEntity = () => void go({ page: "Entities", creating: true });
-  const focusMode = () => void go({ focus: panes.current }, true);
+  const focusMode = () => {
+    picked.current = null;
+    void go({ focus: panes.current }, true);
+  };
+  const leaveFocus = () => {
+    if (picked.current !== null && picked.current === place.entityId && place.page === "Entities") goBack();
+    else void go({ focus: null }, true);
+  };
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const entityOpen = place.page === "Entities" && place.entityId !== null && !place.creating;
   const banded = ink && (place.page === "Home" || place.page === "Journal" || entityOpen);
-  const barred = stub && (place.page === "Home" || place.page === "Journal" || (place.page === "Entities" && !place.creating && !entityOpen));
   const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || entityOpen);
 
   return (
@@ -302,6 +309,7 @@ export default function App() {
               <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
                 <path d="M10 3 5 8l5 5" />
               </svg>
+              {stub && <span className="stub-back">Back</span>}
             </button>
           )}
           <h1 className="app-title">{ink || stub ? campaign.name : "Memlet"}</h1>
@@ -357,7 +365,7 @@ export default function App() {
               {shortcuts.Search && <span className="app-campaign">{shortcuts.Search}</span>}
             </button>
           )}
-          {ready && !focused && !ink && !barred && (
+          {ready && !focused && !ink && (
             <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
               New Note
             </button>
@@ -381,7 +389,7 @@ export default function App() {
                 settings={settings}
                 onOpenEntity={openEntity}
                 onOpenEntry={openSummary}
-                onLeave={() => void go({ focus: null }, true)}
+                onLeave={leaveFocus}
                 landing={landing}
                 fresh={place.fresh}
               />
@@ -402,7 +410,6 @@ export default function App() {
                 onNew={() => void startSession()}
                 onOpen={openSummary}
                 onClosed={() => setCampaign(null)}
-                onNote={() => void startNew()}
                 onEntity={newEntity}
                 onPage={openPage}
               />
@@ -421,7 +428,6 @@ export default function App() {
                 onOpenEntity={openEntity}
                 onOpenEntry={openSummary}
                 onFocusMode={focusMode}
-                onNew={() => void startNew()}
               />
             ) : place.page === "Entities" ? (
               <Entities
@@ -435,8 +441,10 @@ export default function App() {
                 onOpen={openEntity}
                 onOpenEntry={openSummary}
                 onFocusMode={focusMode}
-                onFocusOn={(entityId) => void go({ page: "Entities", entityId, focus: panes.current }, true)}
-                onNew={() => void startNew()}
+                onFocusOn={(entityId) => {
+                  picked.current = entityId;
+                  void go({ page: "Entities", entityId, focus: panes.current }, true);
+                }}
               />
             ) : place.page === "Map" ? (
               <Suspense fallback={null}>

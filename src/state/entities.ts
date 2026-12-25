@@ -24,6 +24,13 @@ export function useEntities(): Entities {
   return { ...value, ready: value !== EMPTY, error };
 }
 
+export function initials(name: string) {
+  const letters = name.split(/\s+/).flatMap((word) => /[\p{L}\p{N}]/u.exec(word)?.[0] ?? []);
+  const [first = [...name.trim()][0] ?? ""] = letters;
+  const last = letters.length > 1 && first.toLowerCase() !== first.toUpperCase() ? letters[letters.length - 1] : "";
+  return (first + last).toUpperCase();
+}
+
 export function suggestKey(name: string, entities: EntitySummary[]) {
   const base = name
     .replace(/[[\]\r\n]/g, "")

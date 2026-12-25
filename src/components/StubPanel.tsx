@@ -4,6 +4,7 @@ import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { listMentions } from "../api/entities";
 import { onEntryChanged } from "../api/entries";
 import { imageUrl } from "../api/images";
+import { initials } from "../state/entities";
 import { arrows, useReloading } from "../state/entries";
 import EntryRow from "./EntryRow";
 import Paige from "./Paige";
@@ -29,7 +30,7 @@ function Picked({ entity, type, picture, reflections, onOpen, onFocus, onOpenEnt
     <>
       <div className="stub-who">
         <span className="ink-circle" data-kind={entity.typeKey}>
-          {picture ? <img src={imageUrl(picture)} alt={`Picture of ${entity.name}`} draggable={false} /> : <span aria-hidden="true">{type}</span>}
+          {picture ? <img src={imageUrl(picture)} alt={`Picture of ${entity.name}`} draggable={false} /> : <span aria-hidden="true">{initials(entity.name)}</span>}
         </span>
         <div>
           <h2>{entity.name}</h2>

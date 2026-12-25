@@ -8,6 +8,7 @@ import Paige from "../components/Paige";
 import { monthName, monthOf, monthWeeks, shiftMonth, thisMonth } from "../state/dates";
 import { arrows, byPlayDate, useEntries } from "../state/entries";
 import { type Keeping, useKeep } from "../state/places";
+import { isStub } from "../state/settings";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -102,7 +103,7 @@ export default function Sessions({ kept, keep, settings, onNew, onOpen }: Props)
                       shown
                         .filter((e) => e.sessionDate === day)
                         .map((e) => (
-                          <button key={e.id} type="button" className="at-textlink" onClick={(click) => onOpen(e, click.detail === 0)}>
+                          <button key={e.id} type="button" className="at-textlink" title={isStub(settings) ? e.title : undefined} onClick={(click) => onOpen(e, click.detail === 0)}>
                             {settings.reflections && <MoodFace mood={e.mood} />}
                             {e.title}
                           </button>

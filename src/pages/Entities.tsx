@@ -10,10 +10,9 @@ import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
 import StubPanel from "../components/StubPanel";
 import { arrows } from "../state/entries";
-import { useEntities } from "../state/entities";
+import { initials, useEntities } from "../state/entities";
 import { type Keeping, type Landing, useKeep } from "../state/places";
 import { isStub } from "../state/settings";
-import { NEW } from "../state/shortcuts";
 
 const PANEL = 1100;
 
@@ -27,10 +26,9 @@ type Props = Keeping & {
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
   onFocusOn?: (id: string) => void;
-  onNew?: () => void;
 };
 
-export default function Entities({ kept, keep, entryId, creating, settings, landing, onCreate, onOpen, onOpenEntry, onFocusMode, onFocusOn, onNew }: Props) {
+export default function Entities({ kept, keep, entryId, creating, settings, landing, onCreate, onOpen, onOpenEntry, onFocusMode, onFocusOn }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
@@ -147,11 +145,15 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
               className="at-card"
               data-row={e.entryId}
               aria-pressed={e.entryId === chosen}
-              onClick={(click) => (window.innerWidth < PANEL ? onOpen(e.entryId, click.detail === 0) : setChosen(e.entryId))}
+              onClick={(click) => {
+                setChosen(e.entryId);
+                if (window.innerWidth < PANEL) onOpen(e.entryId, click.detail === 0);
+              }}
               onDoubleClick={() => onOpen(e.entryId, false)}
               onKeyDown={(key) => {
                 if (key.key !== "Enter") return;
                 key.preventDefault();
+                setChosen(e.entryId);
                 onOpen(e.entryId, true);
               }}
             >
@@ -159,7 +161,7 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
                 {pictures.has(e.entryId) ? (
                   <img src={imageUrl(pictures.get(e.entryId) as string)} alt="" loading="lazy" draggable={false} />
                 ) : (
-                  typeName(e.typeKey)
+                  initials(e.name)
                 )}
               </span>
               <span className="at-title">{e.name}</span>{" "}
@@ -190,9 +192,6 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
       {empty && !error && <p className="at-meta app-status">No entities here.</p>}
       {stub && (
         <div className="stub-bar">
-          <button type="button" className="at-btn" title={NEW} onClick={onNew}>
-            New Note
-          </button>
           <button type="button" className="at-textlink" onClick={onCreate}>
             New Entity
           </button>

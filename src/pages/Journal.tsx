@@ -33,10 +33,9 @@ type Props = Keeping & {
   onOpenEntity: (id: string, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
-  onNew: () => void;
 };
 
-export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onShow, onOpenEntity, onOpenEntry, onFocusMode, onNew }: Props) {
+export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onShow, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
   const { entries, ready, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState(kept.query ?? "");
@@ -182,7 +181,6 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
       onFocusMode={onFocusMode}
       onOpenEntity={onOpenEntity}
       onOpenEntry={onOpenEntry}
-      onNew={onNew}
     />
   ) : (
     ready &&
@@ -197,7 +195,7 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
     return (
       <>
         {list}
-        {entryId ? note : <StubPage onNew={onNew}>{note}</StubPage>}
+        {entryId ? note : <StubPage>{note}</StubPage>}
       </>
     );
   }

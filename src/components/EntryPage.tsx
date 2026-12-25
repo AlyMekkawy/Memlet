@@ -43,13 +43,12 @@ type Props = {
   onBack?: () => void;
   onFocusMode?: () => void;
   onCreate?: () => void;
-  onNew?: () => void;
   layout: "page" | "book" | "stack" | "focus";
   landing?: Landing;
   fresh?: boolean;
 };
 
-export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, onCreate, onNew, layout, landing, fresh }: Props) {
+export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, onCreate, layout, landing, fresh }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -69,6 +68,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   const footer = useRef<HTMLDivElement>(null);
   const ink = use(Ink) && (layout === "page" || layout === "book");
   const stub = isStub(settings) && layout === "page";
+  const stubEntity = isStub(settings) && layout === "book";
   const [paused, setPaused] = useState("");
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressed = useRef(false);
@@ -166,7 +166,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   );
   if (!loaded || !reflection) {
     const failed = notice && <Status text={notice} />;
-    return stub ? <StubPage onNew={onNew}>{failed}</StubPage> : failed || null;
+    return stub ? <StubPage>{failed}</StubPage> : failed || null;
   }
   const { entry } = loaded;
   const { entity } = loaded;
@@ -554,7 +554,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       <div className="app-actions">
         {kind}
         {deleted}
-        {!stub && tools}
+        {!stub && !stubEntity && tools}
       </div>
       {heading}
       <div className="at-orn">
@@ -589,7 +589,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       </div>
     );
     return (
-      <StubPage onNew={onNew} side={side} buttons={buttons}>
+      <StubPage side={side} buttons={buttons}>
         {article}
       </StubPage>
     );
@@ -623,9 +623,15 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       <section className="app-leaf at-leaf-left" aria-label="Entity" data-scroll="facts" onBlur={flush}>
         {facts}
       </section>
-      <section className="app-leaf at-leaf-right" aria-label="Entity text" data-scroll="page" tabIndex={-1}>
-        {article}
-      </section>
+      {stubEntity ? (
+        <StubPage label="Entity text" buttons={buttons}>
+          {article}
+        </StubPage>
+      ) : (
+        <section className="app-leaf at-leaf-right" aria-label="Entity text" data-scroll="page" tabIndex={-1}>
+          {article}
+        </section>
+      )}
     </>
   );
 }
