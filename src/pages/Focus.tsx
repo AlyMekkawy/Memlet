@@ -7,7 +7,7 @@ import EntryRow, { sameRow } from "../components/EntryRow";
 import { Saving } from "../components/Status";
 import { useEntities } from "../state/entities";
 import { arrows, useEntries } from "../state/entries";
-import type { Landing, Panes, Side } from "../state/places";
+import { type Landing, type Panes, SHOWN, type Side } from "../state/places";
 
 const SIDES: Side[] = ["left", "right"];
 
@@ -69,7 +69,7 @@ export default function Focus({ id, panes, onPut, settings, landing, fresh, onOp
   const [over, setOver] = useState<Side | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
-  const textOf = (part: ParentNode | null | undefined) => part?.querySelector<HTMLElement>(".cm-content");
+  const textOf = (part: ParentNode | null | undefined) => part?.querySelector<HTMLElement>(`${SHOWN} .cm-content`);
 
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {

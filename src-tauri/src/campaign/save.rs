@@ -398,7 +398,7 @@ impl Session {
         })
     }
 
-    fn write_entry(
+    pub(super) fn write_entry(
         &mut self,
         id: &str,
         text: &str,

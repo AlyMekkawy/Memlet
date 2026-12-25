@@ -2,6 +2,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use super::campaign::{AppState, EntryChanged};
 use crate::campaign::save::{EntryFull, EntryPatch, EntrySaved};
+use crate::campaign::versions::{Version, VersionText};
 use crate::error::AppError;
 use crate::store::entries::{EntrySummary, EntryType};
 
@@ -44,6 +45,35 @@ pub fn entry_save(
     base_revision: u64,
 ) -> Result<EntrySaved, AppError> {
     let saved = state.changing(&app, |s| s.save_entry(&id, patch, base_revision))?;
+    if saved.changed {
+        changed(&app, id, saved.revision);
+    }
+    Ok(saved)
+}
+
+#[tauri::command(async)]
+pub fn version_list(state: State<AppState>, id: String) -> Result<Vec<Version>, AppError> {
+    state.with_session(|s| s.list_versions(&id))
+}
+
+#[tauri::command(async)]
+pub fn version_get(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> Result<VersionText, AppError> {
+    state.changing(&app, |s| s.get_version(&id))
+}
+
+#[tauri::command(async)]
+pub fn version_save(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    text: String,
+    base_revision: u64,
+) -> Result<EntrySaved, AppError> {
+    let saved = state.with_session(|s| s.save_version(&id, &text, base_revision))?;
     if saved.changed {
         changed(&app, id, saved.revision);
     }

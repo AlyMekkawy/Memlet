@@ -15,8 +15,9 @@ import { isStub, isThreads } from "../state/settings";
 import { NEW } from "../state/shortcuts";
 import Action, { Ink } from "./Action";
 import { appearanceStyle } from "./Appearance";
+import type { Shown } from "../editor/Editor";
 import type { Target } from "../editor/references";
-import type { Landing } from "../state/places";
+import { type Landing, SHOWN } from "../state/places";
 import Bar from "./Bar";
 import EntityFacts from "./EntityFacts";
 import InkBand from "./InkBand";
@@ -27,6 +28,7 @@ import Status from "./Status";
 import StubPage from "./StubPage";
 import ThreadsNote from "./ThreadsNote";
 import { TiedTo } from "./Ties";
+import Versions from "./Versions";
 
 let Editor: typeof import("../editor/Editor").default | undefined;
 
@@ -334,7 +336,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            e.currentTarget.closest("article")?.querySelector<HTMLElement>(".cm-content")?.focus();
+            e.currentTarget.closest("article")?.querySelector<HTMLElement>(`${SHOWN} .cm-content`)?.focus();
           }}
         />
       </h2>
@@ -404,19 +406,21 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       {known.error && <Status text={known.error} />}
     </>
   );
+  const editing = (shown: Shown, onChange: (text: string) => void, landing?: Landing) =>
+    Editor && (
+      <Editor
+        loaded={shown}
+        landing={landing}
+        onChange={onChange}
+        entities={known.ready ? known.entities : null}
+        onFollow={(target, write) => void follow(target, write)}
+        typeOf={(key) => known.types.find((t) => t.key === key)?.name ?? key}
+      />
+    );
   const writing = (
-    <div className="at-writing" style={appearanceStyle(settings.editor)}>
-      {Editor && (
-        <Editor
-          loaded={loaded}
-          landing={landing}
-          onChange={write}
-          entities={known.ready ? known.entities : null}
-          onFollow={(target, write) => void follow(target, write)}
-          typeOf={(key) => known.types.find((t) => t.key === key)?.name ?? key}
-        />
-      )}
-    </div>
+    <Versions key={entry.id} id={entry.id} style={appearanceStyle(settings.editor)} edit={editing}>
+      {editing(loaded, write, landing)}
+    </Versions>
   );
   const moods = <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />;
   const reflecting = (

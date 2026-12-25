@@ -58,6 +58,7 @@ vi.mock("./api/entries", () => ({
   onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => data.entities),
   listEntityTypes: vi.fn(async () => [{ key: "npc", name: "Character" }]),

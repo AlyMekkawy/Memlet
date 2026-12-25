@@ -36,6 +36,7 @@ vi.mock("./api/entries", () => ({
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),
   listEntityTypes: vi.fn(async () => []),

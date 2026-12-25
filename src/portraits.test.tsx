@@ -14,7 +14,9 @@ vi.mock("./editor/Editor", () => ({ default: () => null }));
 vi.mock("./api/entries", () => ({
   getEntry: vi.fn(),
   onEntryChanged: vi.fn(() => () => undefined),
+  onReconcileFinished: vi.fn(() => () => undefined),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
   listEntityTypes: vi.fn(async () => []),

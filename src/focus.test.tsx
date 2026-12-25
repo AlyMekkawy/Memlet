@@ -51,6 +51,7 @@ vi.mock("./api/entries", () => ({
   poppedOut: vi.fn(() => null),
   onCloseRequested: vi.fn(() => () => undefined),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
   listEntityTypes: vi.fn(async () => []),
@@ -111,8 +112,13 @@ beforeEach(() => {
     changed.add(run);
     return () => void changed.delete(run);
   });
+  reconciled = () => undefined;
   m.onReconcileFinished.mockImplementation((run) => {
-    reconciled = run;
+    const others = reconciled;
+    reconciled = (result) => {
+      others(result);
+      run(result);
+    };
     return () => undefined;
   });
   vi.mocked(entitiesApi.listEntities).mockImplementation(async () =>

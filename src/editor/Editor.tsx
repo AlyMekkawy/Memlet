@@ -1,12 +1,12 @@
 import { EditorView } from "@codemirror/view";
 import { useEffect, useRef } from "react";
-import type { EntryFull } from "../api/bindings/EntryFull";
 import { jumpTo, openFind } from "./find";
 import { editorState, textOf } from "./markdown";
-import { cursors, ENTRIES, type Landing } from "../state/places";
+import { cursors, ENTRIES, type Landing, SHOWN } from "../state/places";
 import { type Links, setEntities } from "./references";
 
-type Props = { loaded: EntryFull; landing?: Landing; onChange: (text: string) => void } & Links;
+export type Shown = { entry: { id: string }; text: string; revision: number };
+type Props = { loaded: Shown; landing?: Landing; onChange: (text: string) => void } & Links;
 
 export default function Editor({ loaded, landing, onChange, entities, onFollow, typeOf }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -61,7 +61,8 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow, 
     const press = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "f" || !e.ctrlKey || e.altKey || e.shiftKey || !view.current) return;
       const pane = document.activeElement?.closest("[data-entry]") ?? document;
-      const editors = pane.querySelector(ENTRIES)?.querySelector(".at-editor") ?? pane.querySelector(".at-editor");
+      const text = `${SHOWN} .at-editor`;
+      const editors = pane.querySelector(ENTRIES)?.querySelector(text) ?? pane.querySelector(text);
       if (!editors || editors !== host.current) return;
       e.preventDefault();
       openFind(view.current);

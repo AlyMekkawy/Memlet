@@ -56,4 +56,11 @@ export function localDay(timestamp: string) {
   return Number.isNaN(at.getTime()) ? String(at) : DAY.format(utc(at.getFullYear(), at.getMonth(), at.getDate()));
 }
 
+const MOMENT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+export function localTime(timestamp: string) {
+  const at = new Date(timestamp);
+  return Number.isNaN(at.getTime()) ? timestamp : MOMENT.format(at);
+}
+
 export const playDay = (date: string) => localDay(`${date}T00:00`);

@@ -59,6 +59,7 @@ vi.mock("./api/entries", () => ({
   closePopouts: vi.fn(async () => null),
 }));
 vi.mock("./api/search", () => ({ searchEntries: vi.fn(async () => []) }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => data.entities),
   listEntityTypes: vi.fn(async () => [{ key: "place", name: "Place" }]),

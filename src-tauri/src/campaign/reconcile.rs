@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
+use super::versions::is_version;
 use super::{Session, timestamp};
 use crate::error::AppError;
 use crate::store::entries::touch_outside;
@@ -135,7 +136,7 @@ fn text_file(name: &str) -> Option<&str> {
     let (stem, kind) = name.split_at_checked(name.len().checked_sub(3)?)?;
     let copy = stem
         .split_once(".conflict-")
-        .is_some_and(|(id, _)| uuid::Uuid::parse_str(id).is_ok());
+        .is_some_and(|(id, _)| uuid::Uuid::parse_str(id).is_ok() || is_version(id));
     (kind.eq_ignore_ascii_case(".md") && !copy).then_some(stem)
 }
 
@@ -161,7 +162,12 @@ impl Session {
             };
             let own = stem.to_lowercase();
             let id = if listed.contains(&own) { &own } else { stem };
-            on_disk.insert(id.to_string());
+            let version = is_version(id);
+            if !version {
+                on_disk.insert(id.to_string());
+            } else if !self.files.has_read(id) {
+                continue;
+            }
             let (modified, size) = (meta.modified()?, meta.len());
             let old = self.files.stamps.get(id);
             let mut stamp = Stamp {
@@ -189,7 +195,9 @@ impl Session {
                         continue;
                     };
                     stamp.hash = Some(hash(&bytes));
-                    if old.is_none_or(|old| old.hash != stamp.hash) && listed.contains(id) {
+                    if old.is_none_or(|old| old.hash != stamp.hash)
+                        && (version || listed.contains(id))
+                    {
                         touched.push((id.to_string(), bytes));
                     }
                 }
@@ -199,7 +207,7 @@ impl Session {
         if !touched.is_empty() {
             let tx = self.db.transaction()?;
             let rows = search_rows(&tx)?;
-            for (id, bytes) in &touched {
+            for (id, bytes) in touched.iter().filter(|(id, _)| listed.contains(id)) {
                 if let Ok(text) = std::str::from_utf8(bytes) {
                     let reworded = reindex_row(&tx, id, text, rows.get(id).copied())?;
                     if (reworded || self.files.has_read(id))

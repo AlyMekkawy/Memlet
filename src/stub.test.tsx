@@ -60,6 +60,7 @@ vi.mock("./api/entries", () => ({
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => data.entities),
   listEntityTypes: vi.fn(async () => [{ key: "character", name: "Character" }, { key: "place", name: "Place" }]),

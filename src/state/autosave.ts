@@ -76,6 +76,7 @@ export class EntryBuffer {
   constructor(
     private readonly id: string,
     private readonly hooks: Hooks,
+    private readonly write?: typeof saveEntry,
   ) {
     open.add(this);
   }
@@ -145,7 +146,7 @@ export class EntryBuffer {
       this.patch = {};
       try {
         const base = this.revision;
-        const result = await saveEntry(this.id, sending, this.textRevision);
+        const result = await (this.write ?? saveEntry)(this.id, sending, this.textRevision);
         this.revision = result.revision;
         if (sending.text !== undefined) this.textRevision = result.revision;
         saved = true;

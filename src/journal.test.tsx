@@ -10,6 +10,7 @@ import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import * as campaignApi from "./api/campaign";
 import * as api from "./api/entries";
+import * as versionsApi from "./api/versions";
 import EntryPage from "./components/EntryPage";
 import { flushAll, saveThenClose } from "./state/autosave";
 import { localDay, today } from "./state/dates";
@@ -56,6 +57,7 @@ vi.mock("./api/entries", () => ({
   closeRefused: vi.fn(async () => null),
 }));
 
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn(), saveVersion: vi.fn() }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),
   listEntityTypes: vi.fn(async () => []),
@@ -64,6 +66,7 @@ vi.mock("./api/entities", () => ({
 
 const m = vi.mocked(api);
 const c = vi.mocked(campaignApi);
+const v = vi.mocked(versionsApi);
 
 const rect = {
   x: 0,
@@ -1073,4 +1076,125 @@ test("ENTRY-13 a row clicked the moment the list appears stays open", async () =
   expect(await screen.findByDisplayValue("Old")).toBeTruthy();
   await act(async () => new Promise((done) => setTimeout(done, 50)));
   expect(screen.queryByDisplayValue("Latest")).toBeNull();
+});
+
+const NIGHT = "2026-12-24T20:00:00.000Z";
+const NEXT = "2026-12-25T21:30:00.000Z";
+
+function addVersions(texts: Record<string, string>, list: [string, "transcript" | "notes", string][]) {
+  const revisions = new Map<string, number>();
+  const put = (id: string, text: string) => {
+    texts[id] = text;
+    revisions.set(id, (revisions.get(id) ?? 0) + 1);
+    const revision = revisions.get(id) as number;
+    listeners.forEach((run) => run({ id, revision }));
+    return revision;
+  };
+  v.listVersions.mockImplementation(async () => list.map(([id, kind, made]) => ({ id, kind, made })));
+  v.getVersion.mockImplementation(async (id) => ({ text: texts[id], revision: revisions.get(id) ?? 0 }));
+  v.saveVersion.mockImplementation(async (id, text) => ({ revision: put(id, text as string), changed: true, conflictCopy: null }));
+  return put;
+}
+
+const shownText = () => {
+  const content = document.querySelector<HTMLElement>(".at-writing:not([hidden]) .cm-content");
+  return content ? EditorView.findFromDOM(content) : null;
+};
+const showsText = (text: string) => waitFor(() => expect(shownText()?.state.doc.toString()).toBe(text));
+const versionTab = (name: string) => screen.getByRole("tab", { name });
+
+test("VER-01 an entry with no generated content has no tabs", async () => {
+  v.listVersions.mockResolvedValue([]);
+  add("Ruins", "note", {}, "mine");
+  await openEntry("Ruins");
+  await waitFor(() => expect(v.listVersions).toHaveBeenCalledWith("Ruins"));
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(document.querySelectorAll(".at-writing")).toHaveLength(1);
+});
+
+test("VER-01 TRN-05 each version has its own tab and is saved on its own, also while AI is off", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: "**Me:** heard", n1: "draft" }, [["n1", "notes", NIGHT], ["t1", "transcript", NIGHT]]);
+  expect(settings.ai).toBe(false);
+  await openEntry("Ruins");
+  expect((await screen.findAllByRole("tab")).map((each) => each.textContent)).toEqual(["Your Notes", "Raw Transcript", "AI Notes"]);
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  typeText(shownText() as EditorView, "mine, longer");
+
+  fireEvent.click(versionTab("AI Notes"));
+  await showsText("draft");
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+  expect(m.saveEntry).toHaveBeenCalledExactlyOnceWith("Ruins", { text: "mine, longer" }, 0);
+  typeText(shownText() as EditorView, "checked");
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText("**Me:** heard");
+  expect(v.saveVersion).toHaveBeenCalledExactlyOnceWith("n1", "checked", 0);
+  fireEvent.click(versionTab("Your Notes"));
+  await showsText("mine, longer");
+  fireEvent.click(versionTab("AI Notes"));
+  await showsText("checked");
+  expect(m.saveEntry).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("combobox", { name: "Result" })).toBeNull();
+});
+
+test("VER-01 a kind that was never made is dimmed, and older results can be picked", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "old notes", n2: "new notes" }, [["n2", "notes", NEXT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  await screen.findAllByRole("tab");
+  expect(versionTab("Raw Transcript").getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(versionTab("Raw Transcript"));
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(versionTab("AI Notes"));
+  await showsText("new notes");
+  fireEvent.click(versionTab("Raw Transcript"));
+  await act(flushAll);
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+  const pick = screen.getByRole<HTMLSelectElement>("combobox", { name: "Result" });
+  expect(pick.options).toHaveLength(2);
+  fireEvent.change(pick, { target: { value: "n1" } });
+  await showsText("old notes");
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+});
+
+test("VER-01 a version changed outside is shown again, and a conflict names the kept copy", async () => {
+  add("Ruins", "note", {}, "mine");
+  const put = addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  act(() => void put("n1", "changed outside"));
+  await showsText("changed outside");
+  v.saveVersion.mockResolvedValueOnce({ revision: 2, changed: true, conflictCopy: "n1.conflict-x.md" });
+  typeText(shownText() as EditorView, "typed");
+  await act(flushAll);
+  expect(screen.getByText(/kept in the entries folder as n1\.conflict-x\.md/)).toBeTruthy();
+});
+
+test("VER-01 SYS-02 a tab with text that could not be saved stays open", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  v.saveVersion.mockRejectedValueOnce({ message: "The disk is full." });
+  typeText(shownText() as EditorView, "typed");
+  fireEvent.click(versionTab("Your Notes"));
+  await waitFor(() => expect(screen.getByText(/this page stays open\. The disk is full\./)).toBeTruthy());
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+  expect(shownText()?.state.doc.toString()).toBe("typed");
+  await act(flushAll);
+});
+
+test("VER-01 EDIT-05 Ctrl+F searches the version you are looking at", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "a dragon" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("a dragon");
+  fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+  const find = screen.getByLabelText("Find in this entry");
+  expect(find.closest(".at-writing")?.hasAttribute("hidden")).toBe(false);
+  fireEvent.input(find, { target: { value: "dragon" } });
+  expect(screen.getByText("1 of 1")).toBeTruthy();
 });

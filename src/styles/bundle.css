@@ -155,6 +155,7 @@ select.at-stamp{field-sizing:content}
 /* Entry editor */
 .at-entry:only-child{min-height:100%;display:flex;flex-direction:column}
 .at-writing{flex:1;display:flex}
+.at-writing[hidden]{display:none}
 .at-editor{flex:1;min-width:0;max-width:46rem;display:flex;margin:var(--space-3) 0;background:var(--editor-background,transparent)}
 .at-editor .cm-editor{flex:1;min-width:0;color:var(--editor-text,var(--ink));font:400 var(--editor-size,17px)/1.65 var(--editor-font,var(--font-body))}
 .at-editor .cm-editor.cm-focused{outline:none}

@@ -99,6 +99,7 @@ export function useKeep(keep: RefObject<Kept>, now: Kept) {
 const PATIENCE = 2000;
 const ROOM = 90;
 const INPUTS = ["keydown", "pointerdown", "wheel"];
+export const SHOWN = ".at-writing:not([hidden])";
 export const ENTRIES = ".app-focus-main, .at-leaf-right";
 
 export function scrolls(main: HTMLElement | null): Kept {
