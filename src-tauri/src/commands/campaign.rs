@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Window};
 use ts_rs::TS;
 
 use super::windows::popouts_close;
+use crate::ai::{Ai, Places};
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::recordings::{self, Recording};
@@ -57,6 +58,7 @@ impl CloseGate {
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
     pub settings_file: PathBuf,
+    pub ai: Ai,
     closing: Mutex<HashMap<String, CloseGate>>,
     normal: Mutex<NormalPlace>,
     opening: Mutex<()>,
@@ -64,7 +66,13 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(settings_file: PathBuf) -> Self {
+        let ai = Ai::new(Places::in_folder(&settings_file.with_file_name("ai")));
+        AppState::with(settings_file, ai)
+    }
+
+    pub fn with(settings_file: PathBuf, ai: Ai) -> Self {
         AppState {
+            ai,
             session: Mutex::new(None),
             settings_file,
             closing: Mutex::default(),
@@ -357,7 +365,7 @@ pub fn recording_list(state: State<AppState>) -> Result<Vec<Recording>, AppError
     recordings::list(&state.recordings_folder()?)
 }
 
-fn reveal(path: PathBuf, name: &str) -> Result<(), AppError> {
+pub fn reveal(path: PathBuf, name: &str) -> Result<(), AppError> {
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
         detail: Some(e.to_string()),
         ..AppError::new(
@@ -381,6 +389,9 @@ pub fn settings_set(
     let mut settings = Settings::load(&state.settings_file)?;
     settings.apply(patch)?;
     settings.save(&state.settings_file)?;
+    if !settings.ai {
+        state.ai.stop_everything();
+    }
     let _ = window.emit_filter(
         "settings-changed",
         &settings,

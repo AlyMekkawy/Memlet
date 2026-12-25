@@ -30,6 +30,7 @@ input[type=search]::-webkit-search-cancel-button{appearance:none;width:14px;heig
 .at-select{font:700 13px var(--font-ui)}
 .at-cover .at-field{height:var(--size-icon-button);border-bottom-color:var(--gold-line);color:var(--cover-ink);font:400 13px var(--font-ui)}
 .at-cover .at-field::placeholder{font-style:normal;color:var(--cover-muted)}
+.at-progress{width:160px;height:8px;accent-color:var(--oxblood)}
 .at-check{appearance:none;width:14px;height:14px;margin:0;border:1.5px solid var(--ink-soft);border-radius:2px;background:transparent}
 .at-check:checked{background:linear-gradient(45deg,transparent 44%,var(--oxblood) 44% 56%,transparent 56%),linear-gradient(-45deg,transparent 44%,var(--oxblood) 44% 56%,transparent 56%)}
 .at-check-label{display:inline-flex;align-items:center;gap:var(--space-2);font:400 13px var(--font-ui);color:var(--muted)}

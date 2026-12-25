@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
+import * as ai from "./api/ai";
+import type { Part } from "./api/bindings/Part";
 import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
 import { createEntry, listEntries, onReconcileFinished } from "./api/entries";
@@ -21,6 +23,13 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   appVersion: vi.fn(async () => "0.1.0"),
   setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
+}));
+vi.mock("./api/ai", () => ({
+  listParts: vi.fn(),
+  downloadParts: vi.fn(async () => null),
+  stopDownload: vi.fn(async () => null),
+  revealModels: vi.fn(async () => null),
+  onPartsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
@@ -109,6 +118,55 @@ test("TRN-09 AI is off until it is turned on, and can be turned off again", asyn
   fireEvent.click(ai);
   await waitFor(() => expect(settings.ai).toBe(false));
   expect(ai.checked).toBe(false);
+});
+
+const part = (kind: Part["kind"], more: Partial<Part> = {}): Part => ({
+  kind,
+  size: 1_624_555_275,
+  ready: false,
+  getting: null,
+  problem: null,
+  ...more,
+});
+const parts = (nvidia: boolean, ...list: Part[]) => ({ parts: list, nvidia, folder: "C:/Memlet/ai" });
+
+test("TRN-21 a missing part is downloaded only after its button with the size is pressed", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("speakers", { ready: true }), part("cuda"), part("names")));
+  await openSettings();
+  const row = await screen.findByRole("listitem", { name: "Speech model" });
+  const other = screen.getByRole("listitem", { name: "Voice model" });
+  expect(within(other).getByText("Ready")).toBeTruthy();
+  expect(within(other).queryByRole("button")).toBeNull();
+  expect(screen.getByText("Models are kept in C:/Memlet/ai")).toBeTruthy();
+  expect(ai.downloadParts).not.toHaveBeenCalled();
+  fireEvent.click(within(row).getByRole("button", { name: "Download (1.6 GB)" }));
+  await waitFor(() => expect(ai.downloadParts).toHaveBeenCalledWith(["whisper"]));
+  fireEvent.click(screen.getByRole("button", { name: "Show Models Folder" }));
+  await waitFor(() => expect(ai.revealModels).toHaveBeenCalled());
+});
+
+test("TRN-21 a running download shows how far it is and can be stopped, and a failed one says why", async () => {
+  settings.ai = true;
+  const lost = { code: "IO" as const, message: "The download was interrupted.", detail: null };
+  vi.mocked(ai.listParts).mockResolvedValue(
+    parts(false, part("whisper", { getting: { done: 800_000_000, total: 1_600_000_000 } }), part("speakers", { size: 78_000_000, problem: lost })),
+  );
+  await openSettings();
+  const row = await screen.findByRole("listitem", { name: "Speech model" });
+  expect(within(row).getByText("0.8 of 1.6 GB")).toBeTruthy();
+  expect(within(row).getByRole<HTMLProgressElement>("progressbar").value).toBe(0.5);
+  fireEvent.click(within(row).getByRole("button", { name: "Stop" }));
+  await waitFor(() => expect(ai.stopDownload).toHaveBeenCalled());
+  const other = screen.getByRole("listitem", { name: "Voice model" });
+  expect(within(other).getByRole("alert").textContent).toBe("The download was interrupted.");
+  expect(within(other).getByRole<HTMLButtonElement>("button", { name: "Download (78 MB)" }).disabled).toBe(true);
+});
+
+test("TRN-09 while AI is off nothing asks for models", async () => {
+  await openSettings();
+  expect(screen.queryByText(/Models are kept in/)).toBeNull();
+  expect(ai.listParts).not.toHaveBeenCalled();
 });
 
 test("TRN-02 the recordings folder of this campaign can be chosen and shown, also while AI is off", async () => {

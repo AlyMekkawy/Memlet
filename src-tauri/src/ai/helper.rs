@@ -16,7 +16,7 @@ use windows_sys::Win32::System::JobObjects::{
 
 use crate::error::{AppError, ErrorCode};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY: u32 = 0x0000_4000;
 const PAUSE: Duration = Duration::from_millis(40);
 

@@ -4,6 +4,7 @@ import type { Settings as Saved } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { appVersion, messageOf, pickFolder, revealRecordings } from "../api/campaign";
 import Action from "../components/Action";
+import AiSettings from "../components/AiSettings";
 import Appearance from "../components/Appearance";
 import Recordings from "../components/Recordings";
 import ShortcutKeys from "../components/ShortcutKeys";
@@ -148,6 +149,7 @@ export default function Settings({ campaign, settings, onSettings, onOpenPage }:
       <p className="at-meta">
         AI runs on this computer. Memlet shows the size of a download and asks before it starts.
       </p>
+      {settings.ai && <AiSettings />}
       <h3 className="at-sechead">Shortcuts</h3>
       <ShortcutKeys saved={settings.shortcuts} onChange={(shortcuts) => onSettings({ shortcuts })} />
       {version && <p className="at-meta">Memlet {version}</p>}

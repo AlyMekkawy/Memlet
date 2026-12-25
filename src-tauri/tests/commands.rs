@@ -89,6 +89,25 @@ fn trn_02_each_campaign_remembers_its_own_recordings_folder() {
 }
 
 #[test]
+fn trn_09_nothing_that_needs_a_model_answers_while_ai_is_off() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    assert_eq!(app.with_ai().err().unwrap().code, ErrorCode::Validation);
+    let mut settings = Settings::default();
+    settings
+        .apply(SettingsPatch {
+            ai: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    settings.save(&app.settings_file).unwrap();
+    assert_eq!(
+        app.with_ai().unwrap().places.root,
+        campaign.parent().join("app-data").join("ai")
+    );
+}
+
+#[test]
 fn camp_08_an_upgrade_is_told_once() {
     let campaign = Campaign::copy();
     let app = state(&campaign);
