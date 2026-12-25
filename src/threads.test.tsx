@@ -4,7 +4,7 @@ import App from "./App";
 import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import * as api from "./api/campaign";
-import { createEntry, listEntries, popOut, saveEntry } from "./api/entries";
+import { createEntry, getEntry, listEntries, popOut, saveEntry } from "./api/entries";
 import { linkRegion } from "./api/images";
 import { searchEntries } from "./api/search";
 import { DEFAULT_SETTINGS } from "./state/settings";
@@ -205,6 +205,16 @@ test("ENT-06 REF-02 a click in Loose Threads selects a card, ties it to its neig
   expect(await screen.findByDisplayValue("Key")).toBeTruthy();
   fireEvent.click(await button("Back"));
   await waitFor(async () => expect((await button(/^PlaceKey/)).getAttribute("aria-pressed")).toBe("true"));
+});
+
+test("REF-02 an entry that can't be read is named, and the strings from the others stay", async () => {
+  const read = vi.mocked(getEntry).getMockImplementation() as typeof getEntry;
+  vi.mocked(getEntry).mockImplementation(async (id) => (id === "t2" ? Promise.reject({ code: "IO", message: "The file t2.md is missing." }) : read(id)));
+  await openEntities();
+  fireEvent.click(await button(/^PlaceKey/));
+  await waitFor(() => expect(tags()).toEqual(["Why Key and Mill are tied: 1 entry", "Why Key and Mirel are tied: 1 entry"]));
+  expect(screen.getByText("The file t2.md is missing.")).toBeTruthy();
+  vi.mocked(getEntry).mockImplementation(read);
 });
 
 test("ENT-06 a card in Loose Threads opens with a double-click or Enter, and with one click in a small window", async () => {

@@ -3,6 +3,7 @@ import type { EntitySummary } from "../api/bindings/EntitySummary";
 import type { EntryFull } from "../api/bindings/EntryFull";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Piece } from "../api/bindings/Piece";
+import { messageOf } from "../api/campaign";
 import { listMentions } from "../api/entities";
 import { getEntry } from "../api/entries";
 import { findLinks, linked, matcher } from "../editor/references";
@@ -12,6 +13,7 @@ import { unmarked, useReloading } from "./entries";
 export type Tie = { entity: EntitySummary; pages: EntryFull[] };
 
 const NONE: EntryFull[] = [];
+const START = { pages: NONE, unread: "" };
 
 export const countOf = ({ pages }: Tie) => `${pages.length} ${pages.length === 1 ? "entry" : "entries"}`;
 
@@ -35,13 +37,16 @@ export function tiesOf(self: EntitySummary, pages: EntryFull[], entities: Entity
 export function useTies(self: EntitySummary | undefined, entities: EntitySummary[]) {
   const id = self?.entryId;
   const read = useCallback(async () => {
-    if (!id) return NONE;
+    if (!id) return START;
     const mentions = await listMentions(id);
-    return Promise.all([...new Set([id, ...mentions.map((e) => e.id)])].map(getEntry));
+    const read = await Promise.allSettled([...new Set([id, ...mentions.map((e) => e.id)])].map(getEntry));
+    const failed = read.find((page) => page.status === "rejected");
+    return { pages: read.flatMap((page) => (page.status === "fulfilled" ? [page.value] : [])), unread: failed ? messageOf(failed.reason) : "" };
   }, [id]);
-  const { value: pages, error } = useReloading(read, NONE, watch);
+  const { value, error } = useReloading(read, START, watch);
+  const { pages, unread } = value;
   const ties = useMemo(() => (self ? tiesOf(self, pages, entities) : []), [self, pages, entities]);
-  return { ties, error };
+  return { ties, error: error || unread };
 }
 
 export function quotes(text: string, wanted: EntitySummary[], entities: EntitySummary[]): Piece[][] {

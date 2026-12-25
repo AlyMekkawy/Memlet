@@ -145,8 +145,8 @@
     .at-cards li:nth-child(even)>.at-card{transform:rotate(1.2deg)}
     .threads-pair .at-card:first-of-type{transform:rotate(-1deg)}
     .threads-pair .at-card:last-child{transform:rotate(1.2deg)}
-    .threads-cards li:nth-child(odd){transform:rotate(1.2deg)}
-    .threads-cards li:nth-child(even){transform:rotate(-1.2deg)}
+    .threads-cards>ul>li:nth-child(odd){transform:rotate(1.2deg)}
+    .threads-cards>ul>li:nth-child(even){transform:rotate(-1.2deg)}
     .threads-cards section .at-card{transform:rotate(-.8deg)}
     .at-calendar .at-card{transform:rotate(-1deg)}
     .threads-map>.threads-cards>.at-card{transform:rotate(1deg)}
@@ -223,8 +223,8 @@
   .threads-open>.threads-strings{z-index:1}
   .threads-cards{position:relative;z-index:2;min-height:0;margin:0 calc(-1 * var(--space-2));padding:0 var(--space-2) var(--space-3);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
   .threads-cards h2{margin:0;font-size:15px}
-  .threads-cards ul{display:grid;gap:var(--space-6);margin:var(--space-5) 0 var(--space-6);padding:0;list-style:none}
-  .threads-cards ul .at-meta{color:var(--ink)}
+  .threads-cards>ul{display:grid;gap:var(--space-6);margin:var(--space-5) 0 var(--space-6);padding:0;list-style:none}
+  .threads-cards>ul .at-meta{color:var(--ink)}
   .threads-cards section .at-card{margin-top:var(--space-4);min-height:110px;padding:var(--space-5) var(--space-4);background:var(--sheet);box-shadow:var(--shadow-sheet)}
   .threads-cards section .at-card:hover{background:var(--row-selected)}
   .threads-bar .at-moods{margin:0 auto 0 0;align-items:center}
@@ -395,7 +395,7 @@
     .threads-open .at-entry{min-height:0}
     .threads-open>.threads-strings,.threads-dot{display:none}
     .threads-cards{margin:var(--space-6) 0 0;padding:0 var(--space-1);overflow:visible}
-    .threads-cards ul{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--space-4)}
+    .threads-cards>ul{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--space-4)}
     .threads-cards section .at-card{min-height:0;max-width:340px}
   }
   @media (max-height:700px){
