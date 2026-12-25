@@ -27,6 +27,7 @@ export type Kept = {
   writing?: boolean;
   listed?: boolean;
   undecided?: boolean;
+  chosen?: string | null;
 };
 export type Keeping = { kept: Kept; keep: RefObject<Kept> };
 
@@ -70,8 +71,8 @@ export function put(p: Place, id: string | null, side: Side): Place {
   return { ...p, focus: { ...p.focus, [side]: id } };
 }
 
-function inside({ query, type, deleted, all, month, mood, listed, undecided, scroll }: Kept): Kept {
-  const kept = { query, type, deleted, all, month, mood, listed, undecided, scroll: { ...scroll, page: 0, facts: 0 } };
+function inside({ query, type, deleted, all, month, mood, listed, undecided, chosen, scroll }: Kept): Kept {
+  const kept = { query, type, deleted, all, month, mood, listed, undecided, chosen, scroll: { ...scroll, page: 0, facts: 0 } };
   return Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
 }
 

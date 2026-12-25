@@ -8,9 +8,14 @@ import EntryPage from "../components/EntryPage";
 import NewEntity from "../components/NewEntity";
 import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
+import StubPanel from "../components/StubPanel";
 import { arrows } from "../state/entries";
 import { useEntities } from "../state/entities";
 import { type Keeping, type Landing, useKeep } from "../state/places";
+import { isStub } from "../state/settings";
+import { NEW } from "../state/shortcuts";
+
+const PANEL = 1100;
 
 type Props = Keeping & {
   entryId: string | null;
@@ -21,9 +26,11 @@ type Props = Keeping & {
   onOpen: (id: string | null, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
+  onFocusOn?: (id: string) => void;
+  onNew?: () => void;
 };
 
-export default function Entities({ kept, keep, entryId, creating, settings, landing, onCreate, onOpen, onOpenEntry, onFocusMode }: Props) {
+export default function Entities({ kept, keep, entryId, creating, settings, landing, onCreate, onOpen, onOpenEntry, onFocusMode, onFocusOn, onNew }: Props) {
   const known = useEntities();
   const portraits = usePortraits();
   const { entities, types } = known;
@@ -31,9 +38,11 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
   const [query, setQuery] = useState(kept.query ?? "");
   const [type, setType] = useState(kept.type ?? "");
   const [deleted, setDeleted] = useState(kept.deleted ?? false);
+  const [chosen, setChosen] = useState(kept.chosen ?? null);
   const [editing, setEditing] = useState(false);
+  const stub = isStub(settings);
 
-  useKeep(keep, { query, type, deleted });
+  useKeep(keep, { query, type, deleted, chosen });
 
   if (creating) {
     return <NewEntity entities={entities} types={types} onCreated={(id) => onOpen(id, true)} onCancel={() => onOpen(entryId, false)} />;
@@ -67,12 +76,31 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
   const pictures = new Map(portraits.value.filter((p) => p.primary).map((p) => [p.entryId, p.id]));
   const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
 
-  return (
-    <section onKeyDown={arrows}>
+  const editTypes = (
+    <Action icon="edit" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+      Edit Types
+    </Action>
+  );
+
+  const list = (
+    <section className={stub ? "stub-list" : undefined} onKeyDown={arrows}>
       <h2 className="app-page-title">Entities</h2>
       <div className="at-orn">
         <i />
       </div>
+      {stub && (
+        <div className="stub-chips" role="group" aria-label="Filter by type">
+          <button type="button" className="stub-chip" aria-pressed={kind === ""} onClick={() => setType("")}>
+            All
+          </button>
+          {types.map((t) => (
+            <button key={t.key} type="button" className="stub-chip" data-kind={t.key} aria-pressed={kind === t.key} onClick={() => setType(t.key)}>
+              {t.name}
+            </button>
+          ))}
+          {editTypes}
+        </div>
+      )}
       <div className="app-actions app-filter">
         <input
           type="search"
@@ -83,25 +111,27 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
         />
-        <select
-          className="at-select"
-          aria-label="Filter by type"
-          value={kind}
-          onChange={(e) => setType(e.currentTarget.value)}
-        >
-          <option value="">All Types</option>
-          {types.map((t) => (
-            <option key={t.key} value={t.key}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <Action icon="edit" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-          Edit Types
-        </Action>
-        <Action icon="add" onClick={onCreate}>
-          New Entity
-        </Action>
+        {!stub && (
+          <>
+            <select
+              className="at-select"
+              aria-label="Filter by type"
+              value={kind}
+              onChange={(e) => setType(e.currentTarget.value)}
+            >
+              <option value="">All Types</option>
+              {types.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            {editTypes}
+            <Action icon="add" onClick={onCreate}>
+              New Entity
+            </Action>
+          </>
+        )}
       </div>
       {editing && <EntityTypes types={types} />}
       {error && (
@@ -110,7 +140,34 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
         </p>
       )}
       <ul className="app-list at-cards" aria-label="Entities">
-        {shown.map((e) => (
+        {shown.map((e) => stub ? (
+          <li key={e.id}>
+            <button
+              type="button"
+              className="at-card"
+              data-row={e.entryId}
+              aria-pressed={e.entryId === chosen}
+              onClick={(click) => (window.innerWidth < PANEL ? onOpen(e.entryId, click.detail === 0) : setChosen(e.entryId))}
+              onDoubleClick={() => onOpen(e.entryId, false)}
+              onKeyDown={(key) => {
+                if (key.key !== "Enter") return;
+                key.preventDefault();
+                onOpen(e.entryId, true);
+              }}
+            >
+              <span className="ink-circle" data-kind={e.typeKey} aria-hidden="true">
+                {pictures.has(e.entryId) ? (
+                  <img src={imageUrl(pictures.get(e.entryId) as string)} alt="" loading="lazy" draggable={false} />
+                ) : (
+                  typeName(e.typeKey)
+                )}
+              </span>
+              <span className="at-title">{e.name}</span>{" "}
+              <span className="at-meta">{e.deleted ? `${typeName(e.typeKey)} · Deleted` : typeName(e.typeKey)}</span>{" "}
+              {e.description && <span className="at-sub">{e.description}</span>}
+            </button>
+          </li>
+        ) : (
           <li key={e.id}>
             <button type="button" className="at-card" data-row={e.entryId} onClick={(click) => onOpen(e.entryId, click.detail === 0)}>
               {pictures.has(e.entryId) && (
@@ -131,6 +188,16 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
       </ul>
       {empty && <Paige mood={error ? "worried" : "idle"} />}
       {empty && !error && <p className="at-meta app-status">No entities here.</p>}
+      {stub && (
+        <div className="stub-bar">
+          <button type="button" className="at-btn" title={NEW} onClick={onNew}>
+            New Note
+          </button>
+          <button type="button" className="at-textlink" onClick={onCreate}>
+            New Entity
+          </button>
+        </div>
+      )}
       <label className="at-check-label app-last">
         <input
           type="checkbox"
@@ -141,5 +208,24 @@ export default function Entities({ kept, keep, entryId, creating, settings, land
         Include deleted entities
       </label>
     </section>
+  );
+
+  if (!stub) return list;
+  const picked = entities.find((e) => e.entryId === chosen && (deleted || !e.deleted));
+  return (
+    <div className="stub-entities">
+      {list}
+      {entities.length > 0 && (
+        <StubPanel
+          entity={picked}
+          type={picked ? typeName(picked.typeKey) : ""}
+          picture={picked && pictures.get(picked.entryId)}
+          reflections={settings.reflections}
+          onOpen={onOpen}
+          onFocus={onFocusOn}
+          onOpenEntry={onOpenEntry}
+        />
+      )}
+    </div>
   );
 }

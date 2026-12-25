@@ -271,7 +271,7 @@ export default function App() {
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const entityOpen = place.page === "Entities" && place.entityId !== null && !place.creating;
   const banded = ink && (place.page === "Home" || place.page === "Journal" || entityOpen);
-  const barred = stub && (place.page === "Home" || place.page === "Journal");
+  const barred = stub && (place.page === "Home" || place.page === "Journal" || (place.page === "Entities" && !place.creating && !entityOpen));
   const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || entityOpen);
 
   return (
@@ -435,6 +435,8 @@ export default function App() {
                 onOpen={openEntity}
                 onOpenEntry={openSummary}
                 onFocusMode={focusMode}
+                onFocusOn={(entityId) => void go({ page: "Entities", entityId, focus: panes.current }, true)}
+                onNew={() => void startNew()}
               />
             ) : place.page === "Map" ? (
               <Suspense fallback={null}>

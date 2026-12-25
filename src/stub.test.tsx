@@ -5,6 +5,7 @@ import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
+import { listMentions } from "./api/entities";
 import { createEntry, getEntry, listEntries, popOut, saveEntry } from "./api/entries";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
@@ -86,6 +87,7 @@ beforeEach(() => {
   vi.mocked(api.getSettings).mockResolvedValue(settings);
 });
 afterEach(cleanup);
+afterEach(() => void vi.unstubAllGlobals());
 
 async function start(more: Partial<Settings> = {}) {
   vi.mocked(api.getSettings).mockResolvedValue({ ...settings, ...more });
@@ -150,7 +152,7 @@ test("HOME-01 NAV-01 everything on Stub's Home leads where it says", async () =>
 
 test("NAV-01 in Stub a new note is one button on every page, in the header or in the page's own bar", async () => {
   await start();
-  for (const [name, own] of [["Home", true], ["Journal", true], ["Sessions", false], ["Search", false], ["Settings", false]] as const) {
+  for (const [name, own] of [["Home", true], ["Journal", true], ["Entities", true], ["Sessions", false], ["Search", false], ["Settings", false]] as const) {
     await page(name);
     await waitFor(() => expect(within(screen.getByRole("banner")).queryAllByRole("button", { name: "New Note" }).length).toBe(own ? 0 : 1));
     expect(screen.getAllByRole("button", { name: "New Note" }).length).toBe(1);
@@ -243,4 +245,91 @@ test("NAV-01 Stub's Journal still offers a new note when it is empty or an entry
   await page("Journal");
   await screen.findByText(/Press Ctrl\+N/);
   expect(screen.getAllByRole("button", { name: "New Note" }).length).toBe(1);
+});
+
+const nameField = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Name" });
+
+async function entities(width = 1280) {
+  vi.stubGlobal("innerWidth", width);
+  data.entities = [{ ...entity(1, "Ana"), description: "Tall, grey coat." }, entity(2, "Bram"), { ...entity(3, "Mill"), typeKey: "place" }];
+  vi.mocked(listMentions).mockResolvedValue([session(7)]);
+  await start();
+  await page("Entities");
+  await button(/Ana/);
+}
+const panel = () => within(screen.getByRole("complementary", { name: "Selected entity" }));
+
+test("ENT-06 a click in Stub's Entities selects a card and shows it beside the list, without anything to edit", async () => {
+  await entities();
+  panel().getByText(/Double-click/);
+  fireEvent.click(await button(/Bram/));
+  expect((await button(/Bram/)).getAttribute("aria-pressed")).toBe("true");
+  panel().getByRole("heading", { name: "Bram" });
+  expect(panel().getByRole("img", { name: "Picture of Bram" }).getAttribute("src")).toBe("image:p1");
+  fireEvent.click(await button(/Ana/));
+  panel().getByRole("heading", { name: "Ana" });
+  panel().getByText("Tall, grey coat.");
+  expect(panel().getAllByText("Character").length).toBeGreaterThan(0);
+  await panel().findByRole("button", { name: /Night 7/ });
+  expect(listMentions).toHaveBeenLastCalledWith("x1");
+  expect(panel().queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+});
+
+test("ENT-06 NAV-05 a card in Stub opens with a double-click, with Enter or from the panel, and stays selected after Back", async () => {
+  await entities();
+  const back = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(async () => expect((await ana()).getAttribute("aria-pressed")).toBe("true"));
+  };
+  const ana = () => button(/^Ana/);
+  fireEvent.click(await ana());
+  fireEvent.doubleClick(await ana());
+  expect((await nameField()).value).toBe("Ana");
+  await back();
+  fireEvent.keyDown(await ana(), { key: "Enter" });
+  expect((await nameField()).value).toBe("Ana");
+  await back();
+  fireEvent.click(await button("Open Page"));
+  expect((await nameField()).value).toBe("Ana");
+  await back();
+  fireEvent.click(await panel().findByRole("button", { name: /Night 7/ }));
+  await screen.findByRole("region", { name: "Reflection" });
+  await back();
+  panel().getByRole("heading", { name: "Ana" });
+});
+
+test("ENT-06 FOCUS-01 the panel's Focus Mode opens that entity in focus mode", async () => {
+  await entities();
+  fireEvent.click(await button(/Bram/));
+  fireEvent.click(await button("Focus Mode"));
+  await button("Leave Focus Mode");
+  expect((await nameField()).value).toBe("Bram");
+});
+
+test("ENT-06 in a narrow window a click in Stub opens the page, as in the other themes", async () => {
+  await entities(1000);
+  fireEvent.click(await button(/Ana/));
+  expect((await nameField()).value).toBe("Ana");
+});
+
+test("ENT-06 ENT-07 Stub filters entities by type with one button for each type, by name, and edits types", async () => {
+  await entities();
+  const cards = () => rowsOf(screen.getByRole("list", { name: "Entities" }));
+  const types = within(screen.getByRole("group", { name: "Filter by type" }));
+  expect(types.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Character", "Place", "Edit Types"]);
+  expect(types.getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
+  expect(cards()).toEqual(["x1", "x2", "x3"]);
+  fireEvent.click(types.getByRole("button", { name: "Place" }));
+  expect(types.getByRole("button", { name: "Place" }).getAttribute("aria-pressed")).toBe("true");
+  expect(cards()).toEqual(["x3"]);
+  fireEvent.click(types.getByRole("button", { name: "All" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter by name" }), { target: { value: "br" } });
+  expect(cards()).toEqual(["x2"]);
+  fireEvent.click(types.getByRole("button", { name: "Edit Types" }));
+  expect(types.getByRole("button", { name: "Edit Types" }).getAttribute("aria-expanded")).toBe("true");
+  screen.getByRole("checkbox", { name: "Include deleted entities" });
+  fireEvent.click(await button("New Entity"));
+  await screen.findByRole("heading", { name: "New Entity" });
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "New Note" })).toBeTruthy();
 });

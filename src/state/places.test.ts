@@ -49,6 +49,13 @@ test("FOCUS-04 FOCUS-05 each side holds one entry and no entry is open twice", (
   expect(visit(START, { ...both, entryId: "c" }).now.focus).toEqual({ left: "b", right: null });
 });
 
+test("NAV-05 ENT-06 the entity picked in Stub stays picked after its page was open", () => {
+  const list = { now: at({ page: "Entities", kept: { chosen: "a" } }), past: [] };
+  const opened = visit(list, { ...list.now, entityId: "a" });
+  expect(opened.now.kept).toEqual({ chosen: "a", scroll: { page: 0, facts: 0 } });
+  expect(back(opened).now.kept.chosen).toBe("a");
+});
+
 test("NAV-05 a page's filters stay while you move inside it, but not its place in the entry you left", () => {
   const kept = { query: "tom", scroll: { list: 600, page: 300 }, region: 2, writing: true };
   const first = { now: at({ page: "Journal", entryId: "a", kept }), past: [] };
