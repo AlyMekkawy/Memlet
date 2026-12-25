@@ -26,6 +26,7 @@ import Portraits from "./Portraits";
 import Status from "./Status";
 import StubPage from "./StubPage";
 import ThreadsNote from "./ThreadsNote";
+import Transcribe from "./Transcribe";
 import { TiedTo } from "./Ties";
 import Versions, { type Page } from "./Versions";
 
@@ -415,6 +416,8 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       />
     );
   const writing = (
+    <>
+      {settings.ai && !entry.deleted && !bare && <Transcribe key={entry.id} entry={entry.id} />}
       <Versions
         key={`${entry.id} versions`}
         id={entry.id}
@@ -423,6 +426,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
         own={{ loaded, landing, onChange: write }}
         edit={editing}
       />
+    </>
   );
   const moods = <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />;
   const reflecting = (

@@ -1227,6 +1227,18 @@ test("VER-01 OD-09 Ctrl+F also counts the other versions and goes to them", asyn
   expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("dragon");
 });
 
+test("TRN-04 TRN-09 an entry offers transcription only while AI is on, and not when it is deleted", async () => {
+  add("Ruins", "note", {}, "mine");
+  await openEntry("Ruins");
+  expect(screen.queryByRole("button", { name: "Transcribe Recording" })).toBeNull();
+  cleanup();
+  settings.ai = true;
+  await openEntry("Ruins");
+  expect(await screen.findByRole("button", { name: "Transcribe Recording" })).toBeTruthy();
+  act(() => void change("Ruins", (f) => ({ ...f, entry: { ...f.entry, deleted: true } })));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Transcribe Recording" })).toBeNull());
+});
+
 const SPOKEN = "[0:00:01] **Speaker 1:** I open it.\n\n[0:00:05] **Me:** Speaker 1 dies.\n\n[0:00:09] **Speaker 2:** No.\n\n[0:00:12] **Speaker 1:** Ow.\n";
 
 test("TRN-13 a speaker gets a new name in the whole transcript, after what was typed is saved", async () => {
