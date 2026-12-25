@@ -1,8 +1,5 @@
-import { useEffect, useState } from "react";
-import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryType } from "../api/bindings/EntryType";
 import type { MapSummary } from "../api/bindings/MapSummary";
-import { getEntry } from "../api/entries";
 import { listMaps, onImagesChanged } from "../api/images";
 import Action from "../components/Action";
 import Bubble from "../components/Bubble";
@@ -12,7 +9,7 @@ import { MoodFace } from "../components/Mood";
 import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
 import { useEntities } from "../state/entities";
-import { arrows, byPlayDate, FIRST_STEP, preview, useEntries, useReloading } from "../state/entries";
+import { arrows, byPlayDate, FIRST_STEP, preview, useEntries, useReloading, useText } from "../state/entries";
 import { type HomeProps, useCampaign } from "./Home";
 
 const NO_MAPS: MapSummary[] = [];
@@ -25,24 +22,6 @@ type Props = HomeProps & {
   onList: (type: EntryType) => void;
 };
 
-function usePreview(entry: EntrySummary | undefined) {
-  const [text, setText] = useState("");
-  const id = entry?.id;
-  const edited = entry?.updatedAt;
-  useEffect(() => {
-    if (!id) return;
-    let alive = true;
-    getEntry(id).then(
-      (full) => alive && setText(preview(full.text)),
-      () => alive && setText(""),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [id, edited]);
-  return text;
-}
-
 export default function InkHome({ campaign, settings, onNew, onOpen, onClosed, onPage, onList }: Props) {
   const { entries, ready, error } = useEntries();
   const { entities, types } = useEntities();
@@ -52,7 +31,7 @@ export default function InkHome({ campaign, settings, onNew, onOpen, onClosed, o
 
   const alive = entries.filter((e) => !e.deleted);
   const [last] = alive;
-  const text = usePreview(last);
+  const text = preview(useText(last));
   const sessions = alive.filter((e) => e.type === "session").sort(byPlayDate);
   const numbered = sessions.filter((e) => e.sessionNumber !== null).slice(0, NUMBERS).reverse();
   const known = new Map(entities.map((e) => [e.entryId, e]));

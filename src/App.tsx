@@ -30,6 +30,7 @@ import Recovery from "./pages/Recovery";
 import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
+import StubHome from "./pages/StubHome";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused, stayed } from "./state/autosave";
 import { today } from "./state/dates";
@@ -264,11 +265,13 @@ export default function App() {
   };
   const markOf = (page: Place["page"]) =>
     page === place.page || (page === "Settings" && TOOLS.some((tool) => tool === place.page)) ? "page" : undefined;
+  const newEntity = () => void go({ page: "Entities", creating: true });
   const focusMode = () => void go({ focus: panes.current }, true);
   const focused = ready && place.focus ? open(place) : null;
   const message = [fileNotice, notice].filter(Boolean).join(" ");
   const entityOpen = place.page === "Entities" && place.entityId !== null && !place.creating;
   const banded = ink && (place.page === "Home" || place.page === "Journal" || entityOpen);
+  const barred = stub && place.page === "Home";
   const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || entityOpen);
 
   return (
@@ -354,7 +357,7 @@ export default function App() {
               {shortcuts.Search && <span className="app-campaign">{shortcuts.Search}</span>}
             </button>
           )}
-          {ready && !focused && !ink && (
+          {ready && !focused && !ink && !barred && (
             <button type="button" className="at-btn app-new" title={NEW} onClick={() => void startNew()}>
               New Note
             </button>
@@ -392,6 +395,17 @@ export default function App() {
                 onPage={openPage}
                 onList={(type) => void go({ page: "Journal", kept: { type, listed: true, undecided: type === "theory" } })}
               />
+            ) : place.page === "Home" && stub ? (
+              <StubHome
+                campaign={campaign}
+                settings={settings}
+                onNew={() => void startSession()}
+                onOpen={openSummary}
+                onClosed={() => setCampaign(null)}
+                onNote={() => void startNew()}
+                onEntity={newEntity}
+                onPage={openPage}
+              />
             ) : place.page === "Home" ? (
               <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
             ) : place.page === "Journal" ? (
@@ -416,7 +430,7 @@ export default function App() {
                 creating={place.creating}
                 settings={settings}
                 landing={landing}
-                onCreate={() => void go({ page: "Entities", creating: true })}
+                onCreate={newEntity}
                 onOpen={openEntity}
                 onOpenEntry={openSummary}
                 onFocusMode={focusMode}

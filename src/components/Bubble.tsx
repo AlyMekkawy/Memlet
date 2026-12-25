@@ -5,15 +5,16 @@ type Props = {
   name: string;
   picture?: string;
   row?: string;
+  kind?: string;
   onOpen: (write: boolean) => void;
   children: ReactNode;
 };
 
-export default function Bubble({ name, picture, row, onOpen, children }: Props) {
+export default function Bubble({ name, picture, row, kind, onOpen, children }: Props) {
   return (
     <li>
       <button type="button" className="ink-bubble" data-row={row} aria-label={name} title={name} onClick={(e) => onOpen(e.detail === 0)}>
-        <span className="ink-circle">{picture ? <img src={imageUrl(picture)} alt="" draggable={false} /> : children}</span>
+        <span className="ink-circle" data-kind={kind}>{picture ? <img src={imageUrl(picture)} alt="" draggable={false} /> : children}</span>
         <span className="ink-name">{name}</span>
       </button>
     </li>
