@@ -113,12 +113,14 @@ function Closing({ job, onStay }: { job: Job; onStay: () => void }) {
           <strong>A job is still running.</strong> {job.title}
           {job.recording && ` (${job.recording})`}: {stepOf(job)}. If you close Memlet the job stops, and you can continue it later.
         </span>
-        <button type="button" className="at-btn" onClick={() => void closeAnyway()}>
-          Close Anyway
-        </button>
-        <button type="button" className="at-btn" ref={stay} onClick={onStay}>
-          Keep Open
-        </button>
+        <span className="app-job-row">
+          <button type="button" className="at-btn" onClick={() => void closeAnyway()}>
+            Close Anyway
+          </button>
+          <button type="button" className="at-btn" ref={stay} onClick={onStay}>
+            Keep Open
+          </button>
+        </span>
       </div>
     </section>
   );
