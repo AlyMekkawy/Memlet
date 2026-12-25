@@ -45,6 +45,7 @@ const settings = {
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
   theme: "book",
+  ai: false,
 };
 
 beforeEach(() => {

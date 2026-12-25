@@ -41,6 +41,7 @@ pub struct Settings {
     pub editor: EditorAppearance,
     pub shortcuts: Shortcuts,
     pub theme: String,
+    pub ai: bool,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -56,6 +57,7 @@ impl Default for Settings {
             editor: EditorAppearance::default(),
             shortcuts: Shortcuts::new(),
             theme: THEMES[0].into(),
+            ai: false,
             window: None,
         }
     }
@@ -288,6 +290,9 @@ impl Settings {
         }
         if let Some(theme) = patch.theme {
             self.theme = theme;
+        }
+        if let Some(ai) = patch.ai {
+            self.ai = ai;
         }
         Ok(())
     }

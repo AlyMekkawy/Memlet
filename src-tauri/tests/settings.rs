@@ -357,6 +357,28 @@ fn set_01_the_theme_survives_a_restart_and_an_unknown_one_becomes_the_book() {
 }
 
 #[test]
+fn trn_09_ai_is_off_until_turned_on_and_the_choice_survives_a_restart() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    fs::write(&file, r#"{"zoom": 125}"#).unwrap();
+    let mut settings = Settings::load(&file).unwrap();
+    assert!(!settings.ai);
+    assert!(!Settings::default().ai);
+    for ai in [true, false] {
+        settings
+            .apply(SettingsPatch {
+                ai: Some(ai),
+                ..Default::default()
+            })
+            .unwrap();
+        settings.apply(SettingsPatch::default()).unwrap();
+        settings.save(&file).unwrap();
+        assert_eq!(Settings::load(&file).unwrap().ai, ai);
+    }
+}
+
+#[test]
 fn set_04_every_window_may_change_its_size() {
     for file in [
         include_str!("../capabilities/default.json"),

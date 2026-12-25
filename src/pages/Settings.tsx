@@ -102,6 +102,19 @@ export default function Settings({ settings, onSettings, onOpenPage }: Props) {
         Show reflections
       </label>
       <Appearance editor={settings.editor} theme={settings.theme} onChange={(editor) => onSettings({ editor })} />
+      <h3 className="at-sechead">AI</h3>
+      <label className="at-check-label app-actions">
+        <input
+          type="checkbox"
+          className="at-check"
+          checked={settings.ai}
+          onChange={(e) => onSettings({ ai: e.currentTarget.checked })}
+        />
+        Use AI features
+      </label>
+      <p className="at-meta">
+        AI runs on this computer. Memlet shows the size of a download and asks before it starts.
+      </p>
       <h3 className="at-sechead">Shortcuts</h3>
       <ShortcutKeys saved={settings.shortcuts} onChange={(shortcuts) => onSettings({ shortcuts })} />
       {version && <p className="at-meta">Memlet {version}</p>}

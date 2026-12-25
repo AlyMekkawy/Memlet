@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
   theme: "book",
+  ai: false,
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;

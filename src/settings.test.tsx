@@ -56,6 +56,7 @@ beforeEach(() => {
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
     theme: "book",
+    ai: false,
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -92,6 +93,19 @@ test("CAMP-14 SESS-08 EDIT-06 the folder, reflections and appearance can be chan
   fireEvent.click(screen.getByLabelText("Show reflections"));
   fireEvent.change(screen.getByLabelText("Size"), { target: { value: "20" } });
   await waitFor(() => expect(settings).toMatchObject({ defaultFolder: "C:/New", reflections: false, editor: { size: 20 } }));
+});
+
+test("TRN-09 AI is off until it is turned on, and can be turned off again", async () => {
+  await openSettings();
+  const ai = screen.getByLabelText<HTMLInputElement>("Use AI features");
+  expect(ai.checked).toBe(false);
+  fireEvent.click(ai);
+  await waitFor(() => expect(settings.ai).toBe(true));
+  expect(m.updateSettings).toHaveBeenLastCalledWith({ ai: true });
+  expect(ai.checked).toBe(true);
+  fireEvent.click(ai);
+  await waitFor(() => expect(settings.ai).toBe(false));
+  expect(ai.checked).toBe(false);
 });
 
 test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N makes a note", async () => {

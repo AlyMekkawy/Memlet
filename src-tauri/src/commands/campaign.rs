@@ -255,6 +255,7 @@ pub struct SettingsPatch {
     pub editor: Option<EditorAppearance>,
     pub shortcuts: Option<Shortcuts>,
     pub theme: Option<String>,
+    pub ai: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

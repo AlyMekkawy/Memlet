@@ -69,7 +69,7 @@ vi.mock("./api/entities", () => ({
 
 const settings: Settings = {
   recent: [], defaultFolder: null, reflections: true, zoom: 100, collapsedGroups: [],
-  editor: { text: null, background: null, accent: null, font: null, size: null }, shortcuts: {}, theme: "stub",
+  editor: { text: null, background: null, accent: null, font: null, size: null }, shortcuts: {}, theme: "stub", ai: false,
 };
 
 beforeEach(() => {
