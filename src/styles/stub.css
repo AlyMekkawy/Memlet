@@ -61,6 +61,7 @@
 
   .at-btn{height:44px;padding:0 var(--space-5);border:0;border-radius:var(--radius-control);background:var(--stub-sand);color:var(--stub-deep);font-size:15px;letter-spacing:0}
   .at-textlink{min-height:32px;padding:var(--space-1) 14px;border-radius:12px;background:var(--stub-raised);color:var(--ink);font-weight:500;font-size:14px;text-decoration:none}
+  p .at-textlink{margin-block:2px}
   .at-textlink:hover,.at-iconbtn:hover:enabled{border-radius:12px;background:var(--stub-hover);color:var(--ink)}
   .at-iconbtn:disabled{color:var(--cover-faint)}
   .at-icon{width:18px;height:18px}
@@ -99,7 +100,8 @@
   .at-moods{flex-wrap:wrap}
   .at-tabs button[aria-selected=true]{color:var(--stub-sand)}
   .at-calendar th{border-bottom:1px solid var(--rule)}
-  .at-calendar .at-textlink{width:100%;padding:var(--space-1) var(--space-2);font-size:13px}
+  .at-calendar .at-textlink{overflow:hidden;width:100%;margin:0;padding:var(--space-1) var(--space-2);font-size:13px;overflow-wrap:break-word}
+  .at-noteline .at-field{margin-top:var(--space-1)}
 
   .md-code,.md-codeblock{background:var(--stub-raised)}
   .at-ref,.md-link{font-weight:700}
@@ -259,7 +261,7 @@
   .stub-list .at-card .at-title{font-size:15px}
   .stub-list .at-card[aria-pressed=true]{--ink:var(--stub-deep);--ink-soft:var(--stub-deep);--muted:var(--stub-deep);background:var(--stub-sand);color:var(--stub-deep)}
   .stub-list>.stub-bar{grid-area:10/1;position:sticky;bottom:0;z-index:1;box-shadow:0 0 0 100vmax var(--parchment);clip-path:inset(calc(-1 * var(--space-2)) -100vmax calc(-1 * var(--space-1)))}
-  .stub-list>.app-last{grid-area:10/2;position:sticky;bottom:0;z-index:2;align-self:center;margin:0}
+  .stub-list>.app-last{grid-area:10/2;position:sticky;bottom:0;z-index:2;align-self:stretch;margin:0}
   .stub-panel{display:none}
   @media (min-width:1100px){
     .stub-entities:has(.stub-panel){grid-template-columns:minmax(0,1fr) minmax(0,448px)}
@@ -297,6 +299,10 @@
     .stub-open>.stub-bar{margin:0 var(--space-4) var(--space-4)}
     .stub-scroll .at-check-label{flex-wrap:wrap}
     .app-filter .at-grow{flex-basis:130px}
+    .app-spread:has(.at-calendar){grid-template-columns:clamp(176px,30vw,340px) minmax(0,1fr)}
+    .at-calendar .at-textlink{padding:var(--space-1);text-overflow:ellipsis;white-space:nowrap}
+    .at-calendar .at-rowmood{display:block;margin:0}
+    .at-calendar :is(td,th){padding:2px}
     .at-row{padding:var(--space-3) var(--space-4)}
     .at-row .at-rowmood{right:var(--space-4)}
     .stub-side{margin-top:var(--space-5);padding:0;overflow:visible}
