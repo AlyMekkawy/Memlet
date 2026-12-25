@@ -5,9 +5,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { ReconcileFinished } from "./api/bindings/ReconcileFinished";
+import { getSettings } from "./api/campaign";
 import * as entitiesApi from "./api/entities";
 import * as api from "./api/entries";
 import { localDay } from "./state/dates";
+import { DEFAULT_SETTINGS } from "./state/settings";
 
 vi.mock("./state/dates", async (importOriginal) => {
   const real = await importOriginal<typeof import("./state/dates")>();
@@ -153,6 +155,16 @@ test("FOCUS-01 FOCUS-02 only the title and text stay, and Escape saves and goes 
   await screen.findByRole("navigation", { name: "Pages" });
   expect(pages.get("s1")?.text).toBe("New. We met [[elara]].");
   expect(await screen.findByLabelText("Entry type")).toBeTruthy();
+});
+
+test("FOCUS-01 Loose Threads hides its top row in focus mode", async () => {
+  const threads = { ...DEFAULT_SETTINGS, theme: "threads" };
+  vi.mocked(getSettings).mockResolvedValueOnce(threads).mockResolvedValueOnce(threads);
+  await focusOn(/Old Map/);
+  await textIn(middle, "torn");
+  for (const gone of ["banner", "navigation", "contentinfo"]) expect(screen.queryByRole(gone)).toBeNull();
+  escape();
+  expect(await screen.findByRole("navigation", { name: "Pages" })).toBeTruthy();
 });
 
 test("FOCUS-02 text that can't be saved keeps focus mode open", async () => {

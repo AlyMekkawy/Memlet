@@ -46,6 +46,7 @@ let settings: Settings;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   settings = {
     recent: [],
     defaultFolder: "C:/Games",
@@ -187,7 +188,7 @@ test("NAV-01 Import and Recovery open from Settings, and the tab that leads back
 test("SET-01 the theme is picked in Settings, applies at once and also when another window changes it", async () => {
   await openSettings();
   const theme = screen.getByLabelText<HTMLSelectElement>("Theme");
-  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot", "Stub"]);
+  expect([...theme.options].map((option) => option.textContent)).toEqual(["Living Book", "Inkblot", "Stub", "Loose Threads"]);
   expect(document.documentElement.dataset.theme).toBe("book");
   fireEvent.change(theme, { target: { value: "inkblot" } });
   expect(document.documentElement.dataset.theme).toBe("inkblot");
@@ -274,6 +275,68 @@ test("NAV-01 NAV-07 Stub's rail goes to every page and marks it, and the header 
     expect(rail.getByRole("button", { name: "Settings", current: "page" })).toBeTruthy();
     fireEvent.click(rail.getByRole("button", { name: "Settings" }));
   }
+});
+
+test("SET-01 EDIT-06 Loose Threads is picked like the others, is saved, and brings its own font", async () => {
+  await openSettings();
+  fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "threads" } });
+  expect(document.documentElement.dataset.theme).toBe("threads");
+  await waitFor(() => expect(settings.theme).toBe("threads"));
+  expect(screen.getByLabelText<HTMLSelectElement>("Font").options[0].textContent).toBe("Theme default");
+});
+
+test("NAV-01 NAV-07 Loose Threads goes to every page from its top row, names the campaign once, and keeps Search and New Note", async () => {
+  settings = { ...settings, theme: "threads", shortcuts: { Map: "Ctrl+G" } };
+  await openSettings();
+  const header = within(screen.getByRole("banner"));
+  const nav = within(header.getByRole("navigation", { name: "Pages" }));
+  const pages = ["Home", "Journal", "Entities", "Map", "Sessions", "Settings"];
+  expect(nav.getAllByRole("button").map((button) => button.textContent)).toEqual(pages);
+  for (const page of pages) {
+    fireEvent.click(nav.getByRole("button", { name: page }));
+    await waitFor(() => expect(nav.getByRole("button", { name: page, current: "page" })).toBeTruthy());
+    expect(document.querySelectorAll('nav [aria-current="page"]').length).toBe(1);
+    expect(header.getByRole("heading", { name: "Strahd" })).toBeTruthy();
+    expect(header.getAllByText(page).length).toBe(1);
+    expect(header.getByRole("button", { name: "Search" })).toBeTruthy();
+    expect(header.getByRole("button", { name: "New Note" })).toBeTruthy();
+  }
+  expect(nav.getByRole("button", { name: "Map" }).title).toBe("Ctrl+G");
+  expect(document.querySelector(".app-tabs, .app-dock, .app-drip, .stub-rail, header .at-paige")).toBeNull();
+  for (const tool of ["Import", "Recovery"]) {
+    fireEvent.click(await screen.findByRole("button", { name: tool }));
+    await screen.findByRole("heading", { name: tool });
+    expect(nav.getByRole("button", { name: "Settings", current: "page" })).toBeTruthy();
+    fireEvent.click(nav.getByRole("button", { name: "Settings" }));
+  }
+});
+
+test("HOME-02 ENT-01 Loose Threads has a bottom bar only where the page has more to offer than New Note", async () => {
+  settings = { ...settings, theme: "threads" };
+  await openSettings();
+  const nav = within(screen.getByRole("navigation", { name: "Pages" }));
+  const go = async (page: string) => {
+    fireEvent.click(nav.getByRole("button", { name: page }));
+    await waitFor(() => expect(nav.getByRole("button", { name: page, current: "page" })).toBeTruthy());
+  };
+  for (const page of ["Settings", "Journal", "Map"]) {
+    await go(page);
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+  }
+  press("KeyK");
+  await screen.findByRole("searchbox");
+  expect(screen.queryByRole("contentinfo")).toBeNull();
+  for (const [page, action] of [
+    ["Home", "New Session"],
+    ["Sessions", "New Session"],
+    ["Entities", "New Entity"],
+  ]) {
+    await go(page);
+    expect(await within(screen.getByRole("contentinfo")).findByRole("button", { name: action })).toBeTruthy();
+  }
+  fireEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "New Entity" }));
+  expect(await screen.findByRole("heading", { name: "New Entity" })).toBeTruthy();
+  expect(screen.queryByRole("contentinfo")).toBeNull();
 });
 
 test("SET-01 every icon Inkblot redraws is still an icon of the app", () => {

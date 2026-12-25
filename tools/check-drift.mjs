@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const COLOUR_FILES = ['src/styles/tokens.css', 'src/styles/inkblot.css', 'src/styles/stub.css'];
+const COLOUR_FILES = ['src/styles/tokens.css', 'src/styles/inkblot.css', 'src/styles/stub.css', 'src/styles/threads.css'];
 const WEB = /\.(tsx?|css)$/;
 
 const RULES = [

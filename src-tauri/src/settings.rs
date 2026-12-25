@@ -25,7 +25,7 @@ const EDGE: i64 = 16;
 
 const ZOOMS: [u16; 5] = [90, 100, 110, 125, 150];
 
-const THEMES: [&str; 3] = ["book", "inkblot", "stub"];
+const THEMES: [&str; 4] = ["book", "inkblot", "stub", "threads"];
 
 const EDITOR_FONTS: [&str; 4] = ["alegreya", "atkinson", "georgia", "consolas"];
 
