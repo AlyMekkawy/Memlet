@@ -37,7 +37,7 @@ pub struct Plan {
     pub others: usize,
     pub speakers: usize,
     pub cutoff: f32,
-    pub hints: String,
+    pub names: Vec<String>,
     pub preset: String,
 }
 
@@ -228,7 +228,7 @@ pub fn write(
         if mic.is_none() && others.is_none() {
             return Ok(());
         }
-        let hints = journal.plan.hints.clone();
+        let hints = hints(&journal.plan.names);
         let cutoff = journal.plan.cutoff;
         let to = match others {
             Some(wav) => {

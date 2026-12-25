@@ -201,9 +201,7 @@ impl AppState {
 
     pub fn recordings_folder(&self) -> Result<PathBuf, AppError> {
         let settings = Settings::load(&self.settings_file)?;
-        let id: String = self.with_session(|s| {
-            Ok(s.db.query_row("SELECT id FROM campaigns", [], |r| r.get(0))?)
-        })?;
+        let id = self.with_session(|s| s.id())?;
         let folder = settings.recordings.get(&id).ok_or_else(|| {
             AppError::new(
                 ErrorCode::Validation,
@@ -409,7 +407,7 @@ pub fn reconcile_on_focus(window: &Window) {
     std::thread::spawn(move || reconcile_and_tell(&window));
 }
 
-fn reconcile_and_tell(window: &Window) {
+pub fn reconcile_and_tell(window: &(impl Manager<tauri::Wry> + Emitter<tauri::Wry>)) {
     let Some(state) = window.try_state::<AppState>() else {
         return;
     };

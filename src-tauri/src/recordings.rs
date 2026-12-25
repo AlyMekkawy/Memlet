@@ -67,7 +67,7 @@ pub fn open(path: &Path) -> Result<Box<dyn FormatReader>, AppError> {
         })
 }
 
-fn tracks(path: &Path) -> Option<usize> {
+pub fn tracks(path: &Path) -> Option<usize> {
     let media = open(path).ok()?;
     let sounds = media
         .tracks()

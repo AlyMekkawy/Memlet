@@ -47,7 +47,7 @@ fn plan(speakers: usize) -> Plan {
         others: 1,
         speakers,
         cutoff: -55.0,
-        hints: "Orisis".into(),
+        names: vec!["Orisis".into()],
         preset: "recap".into(),
     }
 }

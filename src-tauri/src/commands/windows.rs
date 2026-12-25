@@ -143,7 +143,7 @@ pub fn close_after_saving(window: &Window, api: &CloseRequestApi) {
     let Some(state) = window.try_state::<AppState>() else {
         return;
     };
-    if state.has_campaign()
+    if (state.has_campaign() || state.ai.is_working())
         && state.ask_to_close(window.label(), Instant::now())
         && window
             .emit_to(window.label(), "close-requested", ())

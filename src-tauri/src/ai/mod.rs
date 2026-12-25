@@ -4,16 +4,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub mod audio;
 pub mod engine;
 pub mod helper;
+pub mod job;
 pub mod notes;
 pub mod parts;
 pub mod speakers;
 pub mod transcript;
 
+use job::Now;
 use parts::Downloads;
 
 #[derive(Debug, Clone)]
 pub enum Told {
     Parts,
+    Jobs,
+    Made,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +42,7 @@ type Tell = Arc<dyn Fn(Told) + Send + Sync>;
 pub struct Inner {
     pub places: Places,
     downloads: Mutex<Downloads>,
+    jobs: Mutex<Now>,
     tell: Mutex<Option<Tell>>,
 }
 
@@ -61,6 +66,7 @@ impl Ai {
         Ai(Arc::new(Inner {
             places,
             downloads: Mutex::default(),
+            jobs: Mutex::default(),
             tell: Mutex::new(None),
         }))
     }
@@ -78,5 +84,6 @@ impl Ai {
 
     pub fn stop_everything(&self) {
         self.stop_download();
+        self.stop_job();
     }
 }

@@ -492,6 +492,15 @@ fn piece(recording: &Path, track: usize, from: f64, long: f64) -> Result<Vec<f32
     Ok(made)
 }
 
+pub fn seconds(recording: &Path, track: usize) -> Result<Option<f64>, AppError> {
+    let media = recordings::open(recording)?;
+    let tracks = sounds(&*media);
+    let track = tracks
+        .get(track)
+        .ok_or_else(|| unreadable("no such track"))?;
+    Ok(length(&*media, track))
+}
+
 pub fn preview(recording: &Path, track: usize) -> Result<Vec<u8>, AppError> {
     let media = recordings::open(recording)?;
     let tracks = sounds(&*media);

@@ -52,6 +52,18 @@ fn parts(id: &str) -> Option<(&str, &str, VersionKind)> {
     .then_some((entry, job, kind))
 }
 
+pub fn version_file(entry: &str, job: &str, kind: VersionKind) -> String {
+    let kind = match kind {
+        VersionKind::Transcript => "transcript",
+        VersionKind::Notes => "notes",
+    };
+    format!("{entry}{JOB}{job}.{kind}.md")
+}
+
+pub fn entry_of(id: &str) -> Option<&str> {
+    parts(id).map(|(entry, ..)| entry)
+}
+
 pub(super) fn is_version(id: &str) -> bool {
     parts(id).is_some()
 }

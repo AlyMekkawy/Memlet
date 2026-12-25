@@ -122,7 +122,7 @@ pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
     made
 }
 
-fn now() -> Result<String, AppError> {
+pub fn now() -> Result<String, AppError> {
     timestamp(time::OffsetDateTime::now_utc())
 }
 

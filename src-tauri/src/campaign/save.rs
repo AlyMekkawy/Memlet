@@ -135,6 +135,11 @@ impl Session {
         entities::list(&self.db)
     }
 
+    pub fn id(&self) -> Result<String, AppError> {
+        let read = |r: &rusqlite::Row| r.get(0);
+        Ok(self.db.query_row("SELECT id FROM campaigns", [], read)?)
+    }
+
     pub fn names(&self) -> Result<Vec<String>, AppError> {
         entities::names(&self.db)
     }

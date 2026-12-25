@@ -1,0 +1,463 @@
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use common::{Campaign, snapshot};
+use memlet_lib::ai::Ai;
+use memlet_lib::ai::engine::{Engine, Line};
+use memlet_lib::ai::helper::Stop;
+use memlet_lib::ai::job::{Jobs, Step, Tools};
+use memlet_lib::ai::notes::{Answer, Writer};
+use memlet_lib::ai::speakers::{Listen, Voices};
+use memlet_lib::campaign::versions::VersionKind;
+use memlet_lib::commands::ai::JobAsk;
+use memlet_lib::commands::campaign::{AppState, SettingsPatch};
+use memlet_lib::error::{AppError, ErrorCode};
+use memlet_lib::settings::Settings;
+
+#[derive(Clone, Default)]
+struct Fake {
+    windows: Arc<AtomicUsize>,
+    hang_at: Option<usize>,
+    no_writer: bool,
+    asked: Arc<Mutex<Vec<String>>>,
+    alive: Arc<AtomicUsize>,
+}
+
+struct Ears {
+    fake: Fake,
+    stop: Stop,
+}
+
+impl Drop for Ears {
+    fn drop(&mut self) {
+        self.fake.alive.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Engine for Ears {
+    fn hear(&mut self, _: &Path, _: &str) -> Result<Vec<Line>, AppError> {
+        let n = self.fake.windows.fetch_add(1, Ordering::SeqCst);
+        while self.fake.hang_at == Some(n) {
+            self.stop.check()?;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(vec![Line {
+            start: 15.0,
+            end: 16.0,
+            text: format!("words {n}"),
+            words: Vec::new(),
+        }])
+    }
+
+    fn using(&self) -> &'static str {
+        "Vulkan"
+    }
+}
+
+struct Nobody;
+
+impl Listen for Nobody {
+    fn listen(&mut self, _: &Path) -> Result<Voices, AppError> {
+        Ok(Voices::default())
+    }
+}
+
+struct Pen(Fake);
+
+impl Writer for Pen {
+    fn room(&self) -> usize {
+        8192
+    }
+
+    fn write(&mut self, rules: &str, asked: &str, _: usize) -> Result<Answer, AppError> {
+        assert_eq!(self.0.alive.load(Ordering::SeqCst), 0);
+        self.0
+            .asked
+            .lock()
+            .unwrap()
+            .push(format!("{rules}\n{asked}"));
+        Ok(Answer::Text {
+            text: "They met a dragon.".into(),
+            read: 100,
+            cut: false,
+        })
+    }
+}
+
+impl Tools for Fake {
+    fn engine(&self, _: &Ai, _: &Path, stop: &Stop) -> Result<Box<dyn Engine>, AppError> {
+        self.alive.fetch_add(1, Ordering::SeqCst);
+        Ok(Box::new(Ears {
+            fake: self.clone(),
+            stop: stop.clone(),
+        }))
+    }
+
+    fn listener(&self, _: &Ai, _: &Path, _: &Stop) -> Result<Box<dyn Listen>, AppError> {
+        Ok(Box::new(Nobody))
+    }
+
+    fn writer(&self, _: &Ai, _: &Path, _: &Stop) -> Result<Box<dyn Writer>, AppError> {
+        if self.no_writer {
+            return Err(AppError::new(ErrorCode::Helper, "No text model."));
+        }
+        Ok(Box::new(Pen(self.clone())))
+    }
+}
+
+struct Desk {
+    campaign: Campaign,
+    app: AppState,
+    entry: String,
+    audio: PathBuf,
+}
+
+impl Desk {
+    fn new() -> Desk {
+        let campaign = Campaign::copy();
+        let app = AppState::new(campaign.parent().join("app-data/settings.json"));
+        let id = app.open_campaign(&campaign.path()).unwrap().id;
+        let audio = campaign.parent().join("Audio");
+        fs::create_dir(&audio).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/recordings");
+        fs::copy(fixture.join("talk.mkv"), audio.join("talk.mkv")).unwrap();
+        let mut settings = Settings::load(&app.settings_file).unwrap();
+        settings
+            .apply(SettingsPatch {
+                ai: Some(true),
+                recordings: Some([(id, audio.clone())].into()),
+                ..Default::default()
+            })
+            .unwrap();
+        settings.save(&app.settings_file).unwrap();
+        let entry = app
+            .with_session(|s| {
+                s.create_entity("Orisis", "orisis", "other")?;
+                s.list_entries()
+            })
+            .unwrap()
+            .into_iter()
+            .find(|e| !e.deleted && !e.is_entity)
+            .unwrap();
+        Desk {
+            campaign,
+            app,
+            entry: entry.id,
+            audio,
+        }
+    }
+
+    fn ask(&self) -> JobAsk {
+        JobAsk {
+            entry: self.entry.clone(),
+            recording: "talk.mkv".into(),
+            mic: Some(0),
+            others: 1,
+            speakers: 3,
+            cutoff: -55.0,
+            preset: "recap".into(),
+        }
+    }
+
+    fn start(&self, fake: &Fake) {
+        let plan = self.app.plan(self.ask()).unwrap();
+        let tools = Box::new(fake.clone());
+        self.app
+            .ai
+            .start_job(plan, Default::default(), tools)
+            .unwrap();
+    }
+
+    fn go_on(&self, id: &str, fake: &Fake) -> Result<(), AppError> {
+        let tools = Box::new(fake.clone());
+        let campaign = self.campaign.path();
+        self.app
+            .ai
+            .continue_job(id, &campaign, Default::default(), tools)
+    }
+
+    fn jobs(&self) -> Jobs {
+        self.app.jobs().unwrap()
+    }
+
+    fn until(&self, done: impl Fn(&Jobs) -> bool) -> Jobs {
+        let from = Instant::now();
+        loop {
+            let jobs = self.jobs();
+            if done(&jobs) {
+                return jobs;
+            }
+            assert!(from.elapsed() < Duration::from_secs(60), "{jobs:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn ended(&self) -> Jobs {
+        self.until(|jobs| jobs.running.is_none())
+    }
+
+    fn made(&self, kind: VersionKind) -> Vec<String> {
+        self.app
+            .with_session(|s| {
+                let versions = s.list_versions(&self.entry)?;
+                let ids = versions.into_iter().filter(|v| v.kind == kind);
+                ids.map(|v| Ok(s.get_version(&v.id)?.text)).collect()
+            })
+            .unwrap()
+    }
+
+    fn own(&self) -> PathBuf {
+        self.app.ai.places.root.clone()
+    }
+}
+
+#[test]
+fn trn_04_trn_05_a_job_makes_a_transcript_and_notes_and_changes_nothing_else() {
+    let desk = Desk::new();
+    let before = snapshot(&desk.campaign.path().join("entries"));
+    let recordings = snapshot(&desk.audio);
+    let fake = Fake::default();
+    desk.start(&fake);
+    let jobs = desk.ended();
+    let ended = jobs.ended.unwrap();
+    assert!(ended.problem.is_none(), "{:?}", ended.problem);
+    assert_eq!(
+        (ended.entry, jobs.unfinished.len()),
+        (desk.entry.clone(), 0)
+    );
+
+    let script = desk.made(VersionKind::Transcript);
+    assert_eq!(script.len(), 1);
+    assert!(script[0].contains("**Me:** words 0"), "{}", script[0]);
+    assert!(
+        script[0].contains("**Speaker 1:** words 1"),
+        "{}",
+        script[0]
+    );
+    let notes = desk.made(VersionKind::Notes);
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].contains("They met a dragon."));
+    assert!(fake.asked.lock().unwrap()[0].contains("Me: words 0"));
+
+    let after = snapshot(&desk.campaign.path().join("entries"));
+    assert_eq!(after.len(), before.len() + 2);
+    assert!(before.iter().all(|(file, text)| after[file] == *text));
+    assert_eq!(snapshot(&desk.audio), recordings);
+    assert!(!desk.own().join("temp").exists());
+}
+
+#[test]
+fn trn_06_trn_12_only_one_job_runs_and_the_app_can_be_used_meanwhile() {
+    let desk = Desk::new();
+    let fake = Fake {
+        hang_at: Some(0),
+        ..Default::default()
+    };
+    desk.start(&fake);
+    let jobs = desk.until(|jobs| {
+        let step = jobs.running.as_ref().map(|job| job.step);
+        step == Some(Step::Transcribing) && fake.windows.load(Ordering::SeqCst) == 1
+    });
+    let job = jobs.running.unwrap();
+    assert_eq!(
+        (job.recording.as_str(), job.using),
+        ("talk.mkv", Some("Vulkan".into()))
+    );
+    assert!(jobs.unfinished.is_empty());
+    assert!(desk.made(VersionKind::Transcript).is_empty());
+    let plan = desk.app.plan(desk.ask()).unwrap();
+    let again = desk
+        .app
+        .ai
+        .start_job(plan, Default::default(), Box::new(fake));
+    assert_eq!(again.unwrap_err().code, ErrorCode::Validation);
+    assert!(desk.app.ai.discard_job(&job.id).is_err());
+
+    desk.app.ai.stop_everything();
+    assert!(desk.ended().ended.is_none());
+    assert!(!desk.own().join("temp").exists());
+}
+
+#[test]
+fn trn_14_a_stopped_job_goes_on_from_its_last_saved_part() {
+    let desk = Desk::new();
+    let fake = Fake {
+        hang_at: Some(1),
+        ..Default::default()
+    };
+    desk.start(&fake);
+    desk.until(|_| fake.windows.load(Ordering::SeqCst) == 2);
+    desk.app.ai.stop_job();
+    let jobs = desk.ended();
+    let left = &jobs.unfinished[0];
+    assert_eq!((jobs.unfinished.len(), left.written), (1, false));
+    assert!(left.reached > 15.0);
+
+    let next = Fake::default();
+    desk.go_on(&left.id, &next).unwrap();
+    assert!(desk.ended().ended.unwrap().problem.is_none());
+    assert_eq!(next.windows.load(Ordering::SeqCst), 1);
+    let script = desk.made(VersionKind::Transcript);
+    assert_eq!(script[0].matches("words 0").count(), 2);
+    assert!(desk.jobs().unfinished.is_empty());
+    assert!(desk.go_on(&left.id, &next).is_err());
+    assert!(desk.go_on("../../settings", &next).is_err());
+}
+
+#[test]
+fn trn_14_a_changed_recording_cannot_be_continued_but_can_be_discarded() {
+    let desk = Desk::new();
+    let fake = Fake {
+        hang_at: Some(1),
+        ..Default::default()
+    };
+    desk.start(&fake);
+    desk.until(|_| fake.windows.load(Ordering::SeqCst) == 2);
+    desk.app.ai.stop_job();
+    let id = desk.ended().unfinished[0].id.clone();
+    let mut bytes = fs::read(desk.audio.join("talk.mkv")).unwrap();
+    bytes.push(0);
+    fs::write(desk.audio.join("talk.mkv"), bytes).unwrap();
+    desk.go_on(&id, &Fake::default()).unwrap();
+    let jobs = desk.ended();
+    let problem = jobs.ended.unwrap().problem.unwrap();
+    assert!(problem.message.contains("changed"), "{}", problem.message);
+    assert_eq!(jobs.unfinished.len(), 1);
+    desk.app.ai.discard_job(&id).unwrap();
+    assert!(desk.jobs().unfinished.is_empty());
+    assert!(desk.made(VersionKind::Transcript).is_empty());
+}
+
+#[test]
+fn trn_15_when_the_notes_fail_the_transcript_stays_and_only_the_notes_are_made_again() {
+    let desk = Desk::new();
+    let fake = Fake {
+        no_writer: true,
+        ..Default::default()
+    };
+    desk.start(&fake);
+    let jobs = desk.ended();
+    assert_eq!(
+        jobs.ended.unwrap().problem.unwrap().message,
+        "No text model."
+    );
+    assert_eq!(desk.made(VersionKind::Transcript).len(), 1);
+    assert!(jobs.unfinished[0].written);
+
+    fs::remove_file(desk.audio.join("talk.mkv")).unwrap();
+    let next = Fake::default();
+    desk.go_on(&jobs.unfinished[0].id, &next).unwrap();
+    assert!(desk.ended().ended.unwrap().problem.is_none());
+    assert_eq!(next.windows.load(Ordering::SeqCst), 0);
+    assert_eq!(desk.made(VersionKind::Transcript).len(), 1);
+    assert_eq!(desk.made(VersionKind::Notes).len(), 1);
+}
+
+#[test]
+fn trn_15_new_notes_use_the_edited_transcript_and_keep_the_old_notes() {
+    let desk = Desk::new();
+    desk.start(&Fake::default());
+    desk.ended();
+    let id = desk
+        .app
+        .with_session(|s| {
+            let versions = s.list_versions(&desk.entry)?;
+            let id = versions
+                .into_iter()
+                .find(|v| v.kind == VersionKind::Transcript)
+                .unwrap()
+                .id;
+            let old = s.get_version(&id)?;
+            let named = old.text.replace("Speaker 1", "Dana");
+            s.save_version(&id, &named, old.revision)?;
+            Ok(id)
+        })
+        .unwrap();
+    let fake = Fake::default();
+    let plan = desk.app.notes_plan(&id, "short").unwrap();
+    let own = [("short".to_string(), "Only the dragon.".to_string())].into();
+    desk.app
+        .ai
+        .notes_job(plan, own, Box::new(fake.clone()))
+        .unwrap();
+    assert!(desk.ended().ended.unwrap().problem.is_none());
+    let asked = fake.asked.lock().unwrap().concat();
+    assert!(asked.contains("Dana: words") && asked.contains("Only the dragon."));
+    assert_eq!(desk.made(VersionKind::Notes).len(), 2);
+    assert_eq!(desk.made(VersionKind::Transcript).len(), 1);
+    assert!(desk.app.notes_plan("../campaign", "short").is_err());
+}
+
+#[test]
+fn trn_17_a_plan_needs_a_marked_microphone_when_there_are_two_tracks() {
+    let desk = Desk::new();
+    let refused = |change: &dyn Fn(&mut JobAsk)| {
+        let mut ask = desk.ask();
+        change(&mut ask);
+        desk.app.plan(ask).unwrap_err().code
+    };
+    let bad = ErrorCode::Validation;
+    assert_eq!(refused(&|ask| ask.mic = None), bad);
+    assert_eq!(refused(&|ask| ask.mic = Some(1)), bad);
+    assert_eq!(refused(&|ask| ask.others = 7), bad);
+    assert_eq!(refused(&|ask| ask.speakers = 0), bad);
+    assert_eq!(refused(&|ask| ask.speakers = 21), bad);
+    assert_eq!(refused(&|ask| ask.cutoff = 3.0), bad);
+    assert_eq!(refused(&|ask| ask.cutoff = f32::NAN), bad);
+    assert_eq!(refused(&|ask| ask.preset = "poem".into()), bad);
+    assert_eq!(
+        refused(&|ask| ask.recording = "../Audio/talk.mkv".into()),
+        bad
+    );
+    let plan = desk.app.plan(desk.ask()).unwrap();
+    assert_eq!((plan.mic, plan.others, plan.speakers), (Some(0), 1, 3));
+    assert_eq!(plan.names, ["Orisis"]);
+}
+
+#[test]
+fn trn_09_while_ai_is_off_there_are_no_jobs() {
+    let desk = Desk::new();
+    let fake = Fake {
+        hang_at: Some(1),
+        ..Default::default()
+    };
+    desk.start(&fake);
+    desk.until(|_| fake.windows.load(Ordering::SeqCst) == 2);
+    desk.app.ai.stop_job();
+    assert_eq!(desk.ended().unfinished.len(), 1);
+    let mut settings = Settings::load(&desk.app.settings_file).unwrap();
+    settings.ai = false;
+    settings.save(&desk.app.settings_file).unwrap();
+    assert!(desk.jobs().unfinished.is_empty());
+    assert!(desk.app.with_ai().is_err());
+}
+
+#[test]
+fn trn_01_left_over_audio_is_removed_when_memlet_starts_unless_a_job_uses_it() {
+    let desk = Desk::new();
+    let temp = desk.own().join("temp");
+    fs::create_dir_all(&temp).unwrap();
+    fs::write(temp.join("others.wav"), "old").unwrap();
+    desk.app.ai.clean();
+    assert!(!temp.exists());
+
+    let fake = Fake {
+        hang_at: Some(0),
+        ..Default::default()
+    };
+    desk.start(&fake);
+    desk.until(|_| fake.windows.load(Ordering::SeqCst) == 1);
+    let other = Ai::new(desk.app.ai.places.clone());
+    other.clean();
+    assert!(temp.exists());
+    let plan = desk.app.plan(desk.ask()).unwrap();
+    let refused = other.start_job(plan, Default::default(), Box::new(fake));
+    assert_eq!(refused.unwrap_err().code, ErrorCode::Validation);
+    desk.app.ai.stop_job();
+    desk.ended();
+}

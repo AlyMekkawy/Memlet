@@ -27,6 +27,8 @@ pub fn run() {
             let settings_file = app.path().app_data_dir()?.join("settings.json");
             let ai = ai::Ai::new(ai_cmd::places(app.handle())?);
             ai_cmd::tell(app.handle(), &ai);
+            let cleaner = ai.clone();
+            std::thread::spawn(move || cleaner.clean());
             app.manage(AppState::with(settings_file, ai));
             windows::show_main(app.handle())?;
             Ok(())
@@ -94,6 +96,14 @@ pub fn run() {
             ai_cmd::part_download,
             ai_cmd::part_stop,
             ai_cmd::models_reveal_folder,
+            ai_cmd::job_list,
+            ai_cmd::job_needs,
+            ai_cmd::job_start,
+            ai_cmd::job_continue,
+            ai_cmd::job_discard,
+            ai_cmd::job_stop,
+            ai_cmd::notes_start,
+            ai_cmd::track_preview,
             import::import_preview,
             import::import_run,
             recovery::recovery_scan,
