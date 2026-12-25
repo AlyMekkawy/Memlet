@@ -56,6 +56,16 @@ import {
 import { DEFAULT_SETTINGS, isInk, isStub, onto, useTheme, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
+const RAIL = {
+  Home: "M2 14V7.4L8 2l6 5.4V14zM6 14v-3a2 2 0 0 1 4 0v3M6.4 7.2v.7M9.6 7.2v.7",
+  Journal: "M3.4 14V6.4a4.6 4.6 0 0 1 9.2 0V14M1.6 14h12.8M5.8 6.6h4.4M5.8 9.4h4.4",
+  Entities: "M3 14.2V7a5 5 0 0 1 10 0v7.2l-1.7-1.5-1.6 1.5L8 12.7l-1.7 1.5-1.6-1.5zM6.4 6.6v1M9.6 6.6v1",
+  Map: "M2 2v12M2 2h12M2 2l10.5 10.5M2 12.4q2.6-3.6 7-3.4-.2-4.4 3.4-7M2 7.6q1.2-2 3.6-2-.1-2.4 2-3.6",
+  Sessions: "M3.4 14V6.4a4.6 4.6 0 0 1 9.2 0V14M1.6 14h12.8M8 4.8v5.4M6.1 6.6h3.8",
+  Search: "M2 11.4V6.4a4.4 4.4 0 0 1 8.8 0v5l-1.5-1.3-1.5 1.3-1.4-1.3-1.5 1.3-1.4-1.3zM5 5.9v.9M7.8 5.9v.9M11 10.8l3.2 3.4",
+  Settings: "M8 1v4.4M8 5.4a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8zM5.3 7.1 2.4 5.2M5.1 8.4H1.6M5.5 9.8l-2.7 2.7M10.7 7.1l2.9-1.9M10.9 8.4h3.5M10.5 9.8l2.7 2.7",
+};
+
 const MapPage = lazy(() => import("./pages/Map"));
 
 export default function App() {
@@ -268,6 +278,9 @@ export default function App() {
           <nav className="stub-rail" aria-label="Pages">
             {([...TABS, "Search", "Settings"] as const).map((page) => (
               <button key={page} type="button" aria-current={markOf(page)} title={shortcuts[page] ?? undefined} onClick={() => openPage(page)}>
+                <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                  <path d={RAIL[page]} />
+                </svg>
                 {page}
               </button>
             ))}

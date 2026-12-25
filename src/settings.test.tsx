@@ -7,6 +7,7 @@ import { listEntities } from "./api/entities";
 import { createEntry, listEntries } from "./api/entries";
 import { onto } from "./state/settings";
 import inkblot from "./styles/inkblot.css?raw";
+import stub from "./styles/stub.css?raw";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -280,6 +281,23 @@ test("SET-01 every icon Inkblot redraws is still an icon of the app", () => {
   const redrawn = [...inkblot.matchAll(/\[d\$?="([^"]+)"\]/g)].map(([, path]) => path);
   expect(redrawn.length).toBeGreaterThan(10);
   expect(redrawn.filter((path) => !code.includes(path))).toEqual([]);
+});
+
+test("SET-01 THEME-05 Stub redraws icons the app still has, and has a ghost for every mood", () => {
+  const code = Object.values(import.meta.glob<string>(["./**/*.tsx", "!./**/*.test.*"], { query: "?raw", import: "default", eager: true })).join();
+  const redrawn = [...stub.matchAll(/\[d\$?="([^"]+)"\]/g)].map(([, path]) => path);
+  expect(redrawn.length).toBeGreaterThan(10);
+  expect(redrawn.filter((path) => !code.includes(path))).toEqual([]);
+  const ghosts = Object.keys(import.meta.glob("./mascots/Stub/*.svg")).map((file) => /ghost-(\w+)/.exec(file)?.[1]);
+  expect(ghosts).toEqual(["asleep", "happy", "idle", "searching", "worried"]);
+  for (const mood of ghosts) expect(stub).toContain(`ghost-${mood}.svg`);
+});
+
+test("NAV-01 every page in Stub's rail has its own icon", async () => {
+  settings = { ...settings, theme: "stub" };
+  await openSettings();
+  const paths = [...document.querySelectorAll(".stub-rail path")].map((path) => path.getAttribute("d"));
+  expect(new Set(paths).size).toBe(7);
 });
 
 test("SET-01 the book keeps its tabs, its name and its New Note button", async () => {
