@@ -5,9 +5,8 @@ import Paige from "../components/Paige";
 import { usePortraits } from "../components/Portraits";
 import { linked } from "../editor/references";
 import { playDay } from "../state/dates";
-import { useEntities } from "../state/entities";
-import { arrows, byPlayDate, FIRST_STEP, preview, useEntries, useText } from "../state/entries";
-import { NEW } from "../state/shortcuts";
+import { initials, useEntities } from "../state/entities";
+import { arrows, byPlayDate, preview, useEntries, useText } from "../state/entries";
 import { type HomeProps, useCampaign } from "./Home";
 
 const EARLIER = 3;
@@ -16,12 +15,11 @@ const MET = 4;
 const THEORIES = 3;
 
 type Props = HomeProps & {
-  onNote: () => void;
   onEntity: () => void;
   onPage: (page: "Entities" | "Search" | "Sessions") => void;
 };
 
-export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, onNote, onEntity, onPage }: Props) {
+export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, onEntity, onPage }: Props) {
   const { entries, ready, error } = useEntries();
   const { entities, types } = useEntities();
   const portraits = usePortraits().value;
@@ -32,11 +30,20 @@ export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, 
   const [newest, ...earlier] = alive.filter((e) => e.type === "session").sort(byPlayDate);
   const text = useText(newest);
   const theories = alive.filter((e) => e.type === "theory" && (e.status ?? "open") === "open").slice(0, THEORIES);
-  const bubble = (id: string, name: string, open: (write: boolean) => void) => {
+  const bubble = (id: string, name: string, open: (write: boolean) => void, typed = false) => {
     const key = entities.find((e) => e.entryId === id)?.typeKey;
     return (
-      <Bubble key={id} name={name} row={id} kind={key} picture={portraits.find((p) => p.primary && p.entryId === id)?.id} onOpen={open}>
-        {types.find((t) => t.key === key)?.name ?? "Entity"}
+      <Bubble
+        key={id}
+        name={name}
+        row={id}
+        kind={key}
+        type={types.find((t) => t.key === key)?.name ?? "Entity"}
+        typed={typed}
+        picture={portraits.find((p) => p.primary && p.entryId === id)?.id}
+        onOpen={open}
+      >
+        {initials(name)}
       </Bubble>
     );
   };
@@ -73,7 +80,7 @@ export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, 
                 <>
                   <Paige mood={error ? "worried" : last ? "idle" : "happy"} />
                   <h2 id="stub-last">No sessions yet</h2>
-                  {!error && <p>{last ? "New Session starts one." : FIRST_STEP}</p>}
+                  {!error && <p>New Session starts one. Type [[ in it to link a person or a place.</p>}
                 </>
               )}
               <div className="stub-foot">
@@ -82,7 +89,7 @@ export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, 
                     Keep Writing
                   </button>
                 )}
-                <button type="button" className="at-textlink" onClick={onNew}>
+                <button type="button" className={newest ? "at-textlink" : "at-btn"} onClick={onNew}>
                   New Session
                 </button>
                 {names.length > 0 && (
@@ -130,7 +137,7 @@ export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, 
                 </button>
               </div>
               <ul className="stub-bubbles" aria-labelledby="stub-met">
-                {met.map((e) => bubble(e.id, e.title, (write) => onOpen(e, write)))}
+                {met.map((e) => bubble(e.id, e.title, (write) => onOpen(e, write), true))}
               </ul>
               {met.length === 0 && !error && <p className="app-status">No entities yet.</p>}
             </section>
@@ -155,9 +162,6 @@ export default function StubHome({ campaign, settings, onNew, onOpen, onClosed, 
           {campaign.path}
         </span>
         <div className="stub-bar">
-          <button type="button" className="at-btn" title={NEW} onClick={onNote}>
-            New Note
-          </button>
           <button type="button" className="at-textlink" onClick={onEntity}>
             New Entity
           </button>

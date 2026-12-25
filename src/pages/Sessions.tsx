@@ -10,7 +10,7 @@ import Strings from "../components/Strings";
 import { monthName, monthOf, monthWeeks, shiftMonth, thisMonth } from "../state/dates";
 import { arrows, byPlayDate, useEntries } from "../state/entries";
 import { type Keeping, useKeep } from "../state/places";
-import { isThreads } from "../state/settings";
+import { isStub, isThreads } from "../state/settings";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -116,7 +116,13 @@ export default function Sessions({ kept, keep, settings, onNew, onOpen }: Props)
                     shown
                       .filter((e) => e.sessionDate === day)
                       .map((e) => (
-                        <button key={e.id} type="button" className={threads ? "at-card" : "at-textlink"} onClick={(click) => onOpen(e, click.detail === 0)}>
+                        <button
+                          key={e.id}
+                          type="button"
+                          className={threads ? "at-card" : "at-textlink"}
+                          title={isStub(settings) ? e.title : undefined}
+                          onClick={(click) => onOpen(e, click.detail === 0)}
+                        >
                           {threads && <i className="threads-pin" data-pin={e.id} data-tie={next.get(e.id)} aria-hidden="true" />}
                           {settings.reflections && <MoodFace mood={e.mood} />}
                           {e.title}

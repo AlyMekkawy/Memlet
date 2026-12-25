@@ -1,7 +1,7 @@
 import { use } from "react";
 import { linked } from "../editor/references";
 import { imageUrl } from "../api/images";
-import type { Entities } from "../state/entities";
+import { type Entities, initials } from "../state/entities";
 import { Ink } from "./Action";
 import Bubble from "./Bubble";
 import Paige from "./Paige";
@@ -24,8 +24,17 @@ export default function InkNote({ text, known, onOpen }: Props) {
         <h2 id="stub-note">In This Note</h2>
         <ul>
           {names.map((e) => (
-            <Bubble key={e.id} name={e.name} row={e.entryId} kind={e.typeKey} picture={picture(e.entryId)} onOpen={(write) => onOpen(e.entryId, write)}>
-              {typeOf(e.typeKey)}
+            <Bubble
+              key={e.id}
+              name={e.name}
+              row={e.entryId}
+              kind={e.typeKey}
+              type={typeOf(e.typeKey)}
+              typed
+              picture={picture(e.entryId)}
+              onOpen={(write) => onOpen(e.entryId, write)}
+            >
+              {initials(e.name)}
             </Bubble>
           ))}
         </ul>

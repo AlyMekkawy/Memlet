@@ -7,6 +7,8 @@ import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
 import { listMentions } from "./api/entities";
 import { createEntry, getEntry, listEntries, popOut, saveEntry } from "./api/entries";
+import { initials } from "./state/entities";
+import css from "./styles/stub.css?raw";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
   id, title, type: "note", deleted: false, updatedAt: "2026-12-20T10:00:00Z", status: null, sessionNumber: null, sessionDate: null, mood: null, isEntity: false, ...more,
@@ -111,7 +113,10 @@ test("HOME-01 HOME-02 Stub's Home shows the newest session, the earlier ones, en
   expect(rowsOf(screen.getByRole("list", { name: "Earlier Sessions" }))).toEqual(["s6", "s5", "s4"]);
   expect(rowsOf(await screen.findByRole("list", { name: "Recently Met" }))).toEqual(["x1", "x2"]);
   expect(rowsOf(screen.getByRole("list", { name: "Open Theories" }))).toEqual(["t1"]);
-  expect(rowsOf(await screen.findByRole("list", { name: "In this session" }))).toEqual(["x1"]);
+  const met = await screen.findByRole("list", { name: "In this session" });
+  expect(rowsOf(met)).toEqual(["x1"]);
+  expect(met.textContent).toBe("AAna");
+  expect(within(met).getByRole("button", { name: "Ana" }).title).toBe("Ana, Character");
   expect(screen.queryByText(/^Continue/)).toBeNull();
   expect(screen.getByText("C:/G")).toBeTruthy();
   expect(screen.getAllByRole("img", { name: "Good, mood 4 of 5" }).length).toBe(4);
@@ -150,12 +155,11 @@ test("HOME-01 NAV-01 everything on Stub's Home leads where it says", async () =>
   await waitFor(() => expect(createEntry).toHaveBeenCalledWith("session", "Session 8"));
 });
 
-test("NAV-01 in Stub a new note is one button on every page, in the header or in the page's own bar", async () => {
+test("NAV-01 in Stub a new note is one button in the header, in the same place on every page", async () => {
   await start();
-  for (const [name, own] of [["Home", true], ["Journal", true], ["Entities", true], ["Sessions", false], ["Search", false], ["Settings", false]] as const) {
+  for (const name of ["Home", "Journal", "Entities", "Map", "Sessions", "Search", "Settings"]) {
     await page(name);
-    await waitFor(() => expect(within(screen.getByRole("banner")).queryAllByRole("button", { name: "New Note" }).length).toBe(own ? 0 : 1));
-    expect(screen.getAllByRole("button", { name: "New Note" }).length).toBe(1);
+    expect(screen.getAllByRole("button", { name: "New Note" }), name).toEqual([within(screen.getByRole("banner")).getByRole("button", { name: "New Note" })]);
   }
   await page("Home");
   fireEvent.click(await button("New Note"));
@@ -166,14 +170,14 @@ test("HOME-01 an empty campaign in Stub says how to begin, and a failed read say
   data.entries = [];
   data.entities = [];
   await start();
-  await screen.findByText(/Press Ctrl\+N/);
+  await screen.findByText(/^New Session starts one\./);
   await button("New Session");
   expect(screen.queryByRole("button", { name: "Keep Writing" })).toBeNull();
   cleanup();
   vi.mocked(listEntries).mockRejectedValueOnce({ message: "Unreadable." });
   await start();
   await screen.findByText("Unreadable.");
-  expect(screen.queryByText(/Press Ctrl\+N/)).toBeNull();
+  expect(screen.queryByText(/New Session starts/)).toBeNull();
 });
 
 test("ENTRY-13 NAV-07 Stub's Journal keeps the list and every control, and has one bar for the note's own buttons", async () => {
@@ -201,7 +205,7 @@ test("REF-01 In This Note follows the text in Stub and opens the entity", async 
   await start();
   await page("Journal");
   const panel = within(await screen.findByRole("complementary", { name: "In This Note" }));
-  await panel.findByRole("button", { name: "Ana" });
+  expect((await panel.findByRole("button", { name: "Ana" })).textContent).toBe("AAnaCharacter");
   expect(panel.queryByText(/linked/)).toBeNull();
   const write = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Text" }), { target: { value } });
   write("[[Bram]]");
@@ -305,12 +309,42 @@ test("ENT-06 FOCUS-01 the panel's Focus Mode opens that entity in focus mode", a
   fireEvent.click(await button("Focus Mode"));
   await button("Leave Focus Mode");
   expect((await nameField()).value).toBe("Bram");
+  fireEvent.click(await button("Leave Focus Mode"));
+  await waitFor(async () => expect((await button(/^Bram/)).getAttribute("aria-pressed")).toBe("true"));
+  fireEvent.click(await button("Open Page"));
+  await nameField();
+  fireEvent.click(await button("Focus Mode"));
+  fireEvent.click(await button("Leave Focus Mode"));
+  await screen.findByRole("navigation", { name: "Pages" });
+  expect((await nameField()).value).toBe("Bram");
+});
+
+test("ENTRY-13 an entity's page in Stub has the same bar as the Journal", async () => {
+  await entities();
+  fireEvent.doubleClick(await button(/^Ana/));
+  await nameField();
+  const text = screen.getByRole("region", { name: "Entity text" });
+  for (const name of ["Focus Mode", "Pop Out"]) {
+    const [only, ...more] = await screen.findAllByRole("button", { name });
+    expect([only.textContent, more.length, text.contains(only)], name).toEqual([name, 0, false]);
+  }
+  screen.getByRole("region", { name: "Entity" });
+});
+
+test("ENT-06 an entity without a picture shows its initials in Stub", () => {
+  for (const [name, letters] of [["Old Mill", "OM"], ["ana", "A"], ["Mary of the O'Brien", "MO"], ["🐉 Ashmaw 🐉", "A"], ["🐉", "🐉"], ["最後の 灯台", "最"], ["", ""]]) {
+    expect(initials(name), name).toBe(letters);
+  }
 });
 
 test("ENT-06 in a narrow window a click in Stub opens the page, as in the other themes", async () => {
   await entities(1000);
-  fireEvent.click(await button(/Ana/));
-  expect((await nameField()).value).toBe("Ana");
+  for (const name of ["Ana", "Bram"]) {
+    fireEvent.click(await button(new RegExp(name)));
+    expect((await nameField()).value).toBe(name);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(async () => expect((await button(new RegExp(name))).getAttribute("aria-pressed")).toBe("true"));
+  }
 });
 
 test("ENT-06 ENT-07 Stub filters entities by type with one button for each type, by name, and edits types", async () => {
@@ -332,4 +366,11 @@ test("ENT-06 ENT-07 Stub filters entities by type with one button for each type,
   fireEvent.click(await button("New Entity"));
   await screen.findByRole("heading", { name: "New Entity" });
   expect(within(screen.getByRole("banner")).getByRole("button", { name: "New Note" })).toBeTruthy();
+});
+
+test("ENT-02: every entity type has a colour of its own, and none looks picked", () => {
+  const kinds = [...css.matchAll(/^ {2}\[data-kind(?:=(\w+))?\]\{background:var\((--[\w-]+)\)\}/gm)];
+  expect(kinds.map(([, kind]) => kind)).toEqual([undefined, "character", "place", "item", "faction", "other"]);
+  const colours = [...kinds.map(([, , name]) => name), "--stub-sand"].map((name) => css.split(`${name}:`)[1]?.slice(0, 7));
+  expect(new Set(colours).size).toBe(7);
 });

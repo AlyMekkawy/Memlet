@@ -197,7 +197,7 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
     return (
       <>
         {list}
-        {entryId ? note : <StubPage onNew={onNew}>{note}</StubPage>}
+        {entryId ? note : <StubPage>{note}</StubPage>}
       </>
     );
   }
