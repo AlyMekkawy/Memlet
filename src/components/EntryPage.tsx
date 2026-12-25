@@ -11,6 +11,7 @@ import { convertEntry, deleteEntry, getEntry, onEntryChanged, popOut, restoreEnt
 import { codeOf, EntryBuffer } from "../state/autosave";
 import { firstLine } from "../state/entries";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
+import { isStub } from "../state/settings";
 import Action, { Ink } from "./Action";
 import { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
@@ -21,6 +22,7 @@ import InkNote from "./InkNote";
 import { MoodFace, MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
 import Status from "./Status";
+import StubPage from "./StubPage";
 
 let Editor: typeof import("../editor/Editor").default | undefined;
 
@@ -41,12 +43,13 @@ type Props = {
   onBack?: () => void;
   onFocusMode?: () => void;
   onCreate?: () => void;
+  onNew?: () => void;
   layout: "page" | "book" | "stack" | "focus";
   landing?: Landing;
   fresh?: boolean;
 };
 
-export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, onCreate, layout, landing, fresh }: Props) {
+export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEntry, onBack, onFocusMode, onCreate, onNew, layout, landing, fresh }: Props) {
   const [loaded, setLoaded] = useState<EntryFull | null>(null);
   const [title, setTitle] = useState("");
   const [number, setNumber] = useState("");
@@ -65,6 +68,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   const creating = useRef(false);
   const footer = useRef<HTMLDivElement>(null);
   const ink = use(Ink) && (layout === "page" || layout === "book");
+  const stub = isStub(settings) && layout === "page";
   const [paused, setPaused] = useState("");
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressed = useRef(false);
@@ -144,7 +148,26 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     }
   }
 
-  if (!loaded || !reflection) return notice ? <Status text={notice} /> : null;
+  const buttons = (
+    <>
+      <button type="button" className="at-textlink" title="Focus Mode" onClick={onFocusMode}>
+        <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+          <path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" />
+        </svg>
+        <span>Focus Mode</span>
+      </button>
+      <button type="button" className="at-textlink" title="Open in its own window" onClick={() => void act(() => popOut(id))}>
+        <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+          <path d="M9 2h5v5M14 2 7 9M12 10v4H2V4h4" />
+        </svg>
+        <span>Pop Out</span>
+      </button>
+    </>
+  );
+  if (!loaded || !reflection) {
+    const failed = notice && <Status text={notice} />;
+    return stub ? <StubPage onNew={onNew}>{failed}</StubPage> : failed || null;
+  }
   const { entry } = loaded;
   const { entity } = loaded;
   const taken = newKey !== null && nameTaken(newKey, known.entities, entity?.id);
@@ -162,7 +185,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     const auto = fresh && title === named.current;
     named.current = firstLine(text);
     clearTimeout(typing.current);
-    if (ink && !entity) typing.current = setTimeout(() => setPaused(text), PAUSE);
+    if ((ink || stub) && !entity) typing.current = setTimeout(() => setPaused(text), PAUSE);
     if (auto) setTitle(named.current);
     edit(auto ? { text, title: named.current } : { text });
   }
@@ -525,12 +548,13 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       </div>
     );
   }
+  const reflected = session && settings.reflections;
   const article = (
     <article className="at-entry" onBlur={flush}>
       <div className="app-actions">
         {kind}
         {deleted}
-        {tools}
+        {!stub && tools}
       </div>
       {heading}
       <div className="at-orn">
@@ -542,7 +566,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       {notices}
       {entity && layout !== "book" && portraits}
       {writing}
-      {session && settings.reflections && (
+      {reflected && !stub && (
         <section className="at-reflection">
           <h3 className="at-sechead">Reflection</h3>
           {reflecting}
@@ -552,6 +576,24 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       {foot}
     </article>
   );
+  if (stub) {
+    const side = (
+      <div className="stub-side" onBlur={flush}>
+        <InkNote text={paused} known={known} onOpen={onOpenEntity} />
+        {reflected && (
+          <section className="stub-sand stub-reflection" aria-labelledby="stub-reflection">
+            <h2 id="stub-reflection">Reflection</h2>
+            {reflecting}
+          </section>
+        )}
+      </div>
+    );
+    return (
+      <StubPage onNew={onNew} side={side} buttons={buttons}>
+        {article}
+      </StubPage>
+    );
+  }
   if (!entity || bare) return article;
   const facts = (
     <EntityFacts

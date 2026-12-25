@@ -5,7 +5,7 @@ import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
-import { createEntry, listEntries } from "./api/entries";
+import { createEntry, getEntry, listEntries, popOut, saveEntry } from "./api/entries";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
   id, title, type: "note", deleted: false, updatedAt: "2026-12-20T10:00:00Z", status: null, sessionNumber: null, sessionDate: null, mood: null, isEntity: false, ...more,
@@ -150,7 +150,7 @@ test("HOME-01 NAV-01 everything on Stub's Home leads where it says", async () =>
 
 test("NAV-01 in Stub a new note is one button on every page, in the header or in the page's own bar", async () => {
   await start();
-  for (const [name, own] of [["Home", true], ["Sessions", false], ["Search", false], ["Settings", false]] as const) {
+  for (const [name, own] of [["Home", true], ["Journal", true], ["Sessions", false], ["Search", false], ["Settings", false]] as const) {
     await page(name);
     await waitFor(() => expect(within(screen.getByRole("banner")).queryAllByRole("button", { name: "New Note" }).length).toBe(own ? 0 : 1));
     expect(screen.getAllByRole("button", { name: "New Note" }).length).toBe(1);
@@ -172,4 +172,75 @@ test("HOME-01 an empty campaign in Stub says how to begin, and a failed read say
   await start();
   await screen.findByText("Unreadable.");
   expect(screen.queryByText(/Press Ctrl\+N/)).toBeNull();
+});
+
+test("ENTRY-13 NAV-07 Stub's Journal keeps the list and every control, and has one bar for the note's own buttons", async () => {
+  await start();
+  await page("Journal");
+  await screen.findByRole("textbox", { name: "Text" });
+  const list = within(screen.getByRole("region", { name: "Entries" }));
+  for (const name of ["Filter by title", "Filter by type"]) list.getByLabelText(name);
+  list.getByRole("checkbox", { name: "Include deleted entries" });
+  await list.findByRole("button", { name: "All Sessions" });
+  expect(list.getByRole("button", { current: true }).dataset.row).toBe("s7");
+  const note = within(screen.getByRole("region", { name: "Entry" }));
+  for (const name of ["Entry type", "Session number", "Date", "Title"]) note.getByLabelText(name);
+  note.getByRole("button", { name: "Delete Entry" });
+  note.getByRole("button", { name: "Add Pictures…" });
+  for (const name of ["New Note", "Focus Mode", "Pop Out"]) expect(screen.getAllByRole("button", { name }).length, name).toBe(1);
+  fireEvent.click(await button("Pop Out"));
+  await waitFor(() => expect(popOut).toHaveBeenCalledWith("s7"));
+  fireEvent.click(await button("Focus Mode"));
+  await button("Leave Focus Mode");
+  expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+});
+
+test("REF-01 In This Note follows the text in Stub and opens the entity", async () => {
+  await start();
+  await page("Journal");
+  const panel = within(await screen.findByRole("complementary", { name: "In This Note" }));
+  await panel.findByRole("button", { name: "Ana" });
+  expect(panel.queryByText(/linked/)).toBeNull();
+  const write = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Text" }), { target: { value } });
+  write("[[Bram]]");
+  await waitFor(() => expect(rowsOf(panel.getByRole("list"))).toEqual(["x2"]));
+  write("nobody");
+  await panel.findByText("Type [[ to link a person or a place.");
+  write("[[Bram]]");
+  fireEvent.click(await panel.findByRole("button", { name: "Bram" }));
+  await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Name" }).value).toBe("Bram"));
+});
+
+test("SESS-08 the reflection card in Stub can be edited, is saved, and is only there for sessions", async () => {
+  await start();
+  await page("Journal");
+  const card = within(await screen.findByRole("region", { name: "Reflection" }));
+  const field = card.getByRole("textbox", { name: "What stood out" });
+  fireEvent.change(field, { target: { value: "The bell." } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(saveEntry).toHaveBeenCalledWith("s7", { reflection: expect.objectContaining({ standout: "The bell.", mood: 4 }) }, 1));
+  fireEvent.click(await button(/The mayor lies/));
+  await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Title" }).value).toBe("The mayor lies"));
+  expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Reflection" })).toBeNull();
+  cleanup();
+  await start({ reflections: false });
+  await page("Journal");
+  await screen.findByRole("textbox", { name: "Text" });
+  expect(screen.queryByRole("region", { name: "Reflection" })).toBeNull();
+});
+
+test("NAV-01 Stub's Journal still offers a new note when it is empty or an entry can't be read", async () => {
+  await start();
+  await screen.findByText(/Met Ana at the gate/);
+  vi.mocked(getEntry).mockRejectedValueOnce({ message: "Unreadable." });
+  await page("Journal");
+  await screen.findByText("Unreadable.");
+  await button("New Note");
+  cleanup();
+  data.entries = [];
+  await start();
+  await page("Journal");
+  await screen.findByText(/Press Ctrl\+N/);
+  expect(screen.getAllByRole("button", { name: "New Note" }).length).toBe(1);
 });
