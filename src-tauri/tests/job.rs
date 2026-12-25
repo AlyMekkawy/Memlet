@@ -463,3 +463,27 @@ fn trn_01_left_over_audio_is_removed_when_memlet_starts_unless_a_job_uses_it() {
     desk.app.ai.stop_job();
     desk.ended();
 }
+
+#[test]
+fn trn_14_the_page_is_told_to_look_for_unfinished_jobs_when_a_campaign_opens() {
+    let campaign = Campaign::copy();
+    let app = AppState::new(campaign.parent().join("app-data/settings.json"));
+    let told = Arc::new(AtomicUsize::new(0));
+    let count = told.clone();
+    app.ai.on_told(move |news| {
+        assert!(matches!(news, memlet_lib::ai::Told::Jobs));
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    app.open_campaign(&campaign.path()).unwrap();
+    assert_eq!(told.load(Ordering::SeqCst), 1);
+    let settings = |ai| SettingsPatch {
+        ai: Some(ai),
+        ..Default::default()
+    };
+    app.change_settings(settings(true)).unwrap();
+    assert_eq!(told.load(Ordering::SeqCst), 2);
+    app.change_settings(settings(true)).unwrap();
+    assert_eq!(told.load(Ordering::SeqCst), 2);
+    app.change_settings(settings(false)).unwrap();
+    assert_eq!(told.load(Ordering::SeqCst), 3);
+}

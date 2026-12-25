@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Window};
 use ts_rs::TS;
 
 use super::windows::popouts_close;
-use crate::ai::{Ai, Places};
+use crate::ai::{Ai, Places, Told};
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::recordings::{self, Recording};
@@ -241,7 +241,22 @@ impl AppState {
     fn start(&self, mut session: Session) -> Result<CampaignInfo, AppError> {
         let info = self.describe(&mut session)?;
         *self.session() = Some(session);
+        self.ai.tell(Told::Jobs);
         Ok(info)
+    }
+
+    pub fn change_settings(&self, patch: SettingsPatch) -> Result<Settings, AppError> {
+        let mut settings = Settings::load(&self.settings_file)?;
+        let before = settings.ai;
+        settings.apply(patch)?;
+        settings.save(&self.settings_file)?;
+        if !settings.ai {
+            self.ai.stop_everything();
+        }
+        if settings.ai != before {
+            self.ai.tell(Told::Jobs);
+        }
+        Ok(settings)
     }
 
     fn describe(&self, session: &mut Session) -> Result<CampaignInfo, AppError> {
@@ -345,6 +360,7 @@ pub fn campaign_create(
 #[tauri::command(async)]
 pub fn campaign_close(state: State<AppState>) {
     *state.session() = None;
+    state.ai.tell(Told::Jobs);
 }
 
 #[tauri::command]
@@ -388,12 +404,7 @@ pub fn settings_set(
     state: State<AppState>,
     patch: SettingsPatch,
 ) -> Result<Settings, AppError> {
-    let mut settings = Settings::load(&state.settings_file)?;
-    settings.apply(patch)?;
-    settings.save(&state.settings_file)?;
-    if !settings.ai {
-        state.ai.stop_everything();
-    }
+    let settings = state.change_settings(patch)?;
     let _ = window.emit_filter(
         "settings-changed",
         &settings,

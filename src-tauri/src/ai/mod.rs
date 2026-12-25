@@ -75,7 +75,7 @@ impl Ai {
         *held(&self.tell) = Some(Arc::new(run));
     }
 
-    fn tell(&self, news: Told) {
+    pub fn tell(&self, news: Told) {
         let tell = held(&self.tell).clone();
         if let Some(tell) = tell {
             tell(news);
