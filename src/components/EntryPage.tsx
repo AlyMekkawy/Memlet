@@ -15,7 +15,6 @@ import { isStub, isThreads } from "../state/settings";
 import { NEW } from "../state/shortcuts";
 import Action, { Ink } from "./Action";
 import { appearanceStyle } from "./Appearance";
-import type { Shown } from "../editor/Editor";
 import type { Target } from "../editor/references";
 import { type Landing, SHOWN } from "../state/places";
 import Bar from "./Bar";
@@ -28,7 +27,7 @@ import Status from "./Status";
 import StubPage from "./StubPage";
 import ThreadsNote from "./ThreadsNote";
 import { TiedTo } from "./Ties";
-import Versions from "./Versions";
+import Versions, { type Page } from "./Versions";
 
 let Editor: typeof import("../editor/Editor").default | undefined;
 
@@ -406,21 +405,17 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       {known.error && <Status text={known.error} />}
     </>
   );
-  const editing = (shown: Shown, onChange: (text: string) => void, landing?: Landing) =>
+  const editing = (page: Page) =>
     Editor && (
       <Editor
-        loaded={shown}
-        landing={landing}
-        onChange={onChange}
+        {...page}
         entities={known.ready ? known.entities : null}
         onFollow={(target, write) => void follow(target, write)}
         typeOf={(key) => known.types.find((t) => t.key === key)?.name ?? key}
       />
     );
   const writing = (
-    <Versions key={entry.id} id={entry.id} style={appearanceStyle(settings.editor)} edit={editing}>
-      {editing(loaded, write, landing)}
-    </Versions>
+    <Versions key={entry.id} id={entry.id} style={appearanceStyle(settings.editor)} own={{ loaded, landing, onChange: write }} edit={editing} />
   );
   const moods = <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />;
   const reflecting = (

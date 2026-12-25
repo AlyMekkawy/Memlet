@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Version } from "../api/bindings/Version";
 import type { VersionKind } from "../api/bindings/VersionKind";
 import { messageOf } from "../api/campaign";
@@ -8,6 +8,7 @@ import type { Shown } from "../editor/Editor";
 import { EntryBuffer, flushAll, stayed } from "../state/autosave";
 import { localTime } from "../state/dates";
 import { useReloading } from "../state/entries";
+import type { Landing } from "../state/places";
 import Status from "./Status";
 
 const NONE: Version[] = [];
@@ -17,18 +18,69 @@ const TABS: [VersionKind, string][] = [
   ["notes", "AI Notes"],
 ];
 
-type Edit = (shown: Shown, onChange: (text: string) => void) => ReactNode;
-type Props = { id: string; style?: CSSProperties; edit: Edit; children: ReactNode };
+export type Page = { loaded: Shown; landing?: Landing; onChange: (text: string) => void; onFind?: (query: string) => void };
+type Look = { style?: CSSProperties; edit: (page: Page) => ReactNode };
+type Props = Look & { id: string; own: Page };
+type Place = { name: string; id: string | null; count: number };
 
-export default function Versions({ id, style, edit, children }: Props) {
+const nameOf = ({ kind, made }: Version) => `${TABS.find(([each]) => each === kind)?.[1]}, ${localTime(made)}`;
+
+export default function Versions({ id, style, edit, own }: Props) {
   const read = useCallback(() => listVersions(id), [id]);
   const { value: versions, error } = useReloading(read, NONE, onReconcileFinished);
   const [picked, setPicked] = useState<string | null>(null);
+  const [jump, setJump] = useState<{ to: string | null; landing: Landing; after?: Landing } | null>(null);
+  const [places, setPlaces] = useState<Place[]>([]);
+  const typed = useRef(own.loaded.text);
+  const landed = useRef<Landing>(undefined);
+  const asked = useRef("");
   const shown = versions.find((version) => version.id === picked);
   const tabbed = versions.length > 0;
   const same = versions.filter((version) => version.kind === shown?.kind);
 
-  const show = (version: string | null) => void flushAll().then(() => setPicked(version), stayed);
+  useEffect(() => void (typed.current = own.loaded.text), [own.loaded.text, own.loaded.revision]);
+
+  const show = useCallback((version: string | null, landing?: Landing) => {
+    void flushAll().then(() => {
+      setPlaces([]);
+      setJump(landing ? { to: version, landing } : null);
+      setPicked(version);
+    }, stayed);
+  }, []);
+
+  useEffect(() => {
+    const { landing } = own;
+    const notes = versions.find((version) => version.kind === "notes");
+    if (!landing?.words || !notes || landed.current === landing) return;
+    landed.current = landing;
+    const words = landing.words;
+    void Promise.all([getVersion(notes.id), import("../editor/find")]).then(([{ text }, { matchesOf }]) => {
+      const here = (each: string) => matchesOf(each, words, true).length > 0;
+      if (!here(typed.current) && here(text)) show(notes.id, landing);
+    }, () => undefined);
+  }, [versions, own.landing, show]);
+
+  async function look(query: string) {
+    asked.current = query;
+    const others = versions.filter((version) => version.id !== picked);
+    if (!query.trim() || !tabbed) {
+      setPlaces([]);
+      return;
+    }
+    try {
+      const [{ matchesOf }, ...texts] = await Promise.all([import("../editor/find"), ...others.map((version) => getVersion(version.id))]);
+      const all = [
+        ...(picked ? [{ name: OWN, id: null, text: typed.current }] : []),
+        ...others.map((version, n) => ({ name: nameOf(version), id: version.id, text: texts[n].text })),
+      ];
+      if (asked.current !== query) return;
+      setPlaces(all.map(({ text, ...place }) => ({ ...place, count: matchesOf(text, query, false).length })).filter(({ count }) => count > 0));
+    } catch {
+      setPlaces([]);
+    }
+  }
+  const landingOf = (target: string | null) => (jump && jump.to === target ? jump.landing : undefined);
+  const mine = useMemo(() => landingOf(null) ?? own.landing, [jump, own.landing]);
   const tab = (name: string, selected: boolean, target: string | null | undefined) => (
     <button
       key={name}
@@ -67,15 +119,44 @@ export default function Versions({ id, style, edit, children }: Props) {
           )}
         </div>
       )}
+      {places.length > 0 && (
+        <p className="at-meta app-status" role="status">
+          Also found in:{" "}
+          {places.map(({ name, id: place, count }) => (
+            <button
+              key={name}
+              type="button"
+              className="at-textlink"
+              onClick={() => show(place, { write: false, words: asked.current, exact: true })}
+            >
+              {name} ({count})
+            </button>
+          ))}
+        </p>
+      )}
       <div className="at-writing" style={style} hidden={shown !== undefined}>
-        {children}
+        {edit({
+          ...own,
+          landing: mine,
+          onChange: (text) => {
+            typed.current = text;
+            own.onChange(text);
+          },
+          onFind: (query) => {
+            if (!shown) void look(query);
+          },
+        })}
       </div>
-      {shown && <Generated key={shown.id} id={shown.id} style={style} edit={edit} />}
+      {shown && (
+        <Generated key={shown.id} id={shown.id} style={style} edit={edit} landing={landingOf(shown.id)} onFind={(query) => void look(query)} />
+      )}
     </>
   );
 }
 
-function Generated({ id, style, edit }: Omit<Props, "children">) {
+type Shows = Look & Pick<Page, "landing" | "onFind"> & { id: string };
+
+function Generated({ id, style, edit, landing, onFind }: Shows) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState("");
@@ -127,7 +208,7 @@ function Generated({ id, style, edit }: Omit<Props, "children">) {
       {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
       {notice && <Status text={notice} />}
       <div className="at-writing" style={style} onBlur={() => void buffer.current?.flush().catch(() => undefined)}>
-        {shown && edit(shown, (text) => buffer.current?.edit({ text }))}
+        {shown && edit({ loaded: shown, landing, onFind, onChange: (text) => buffer.current?.edit({ text }) })}
       </div>
     </>
   );

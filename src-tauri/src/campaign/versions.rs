@@ -3,9 +3,13 @@ use std::fs;
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::reconcile::Stamp;
 use super::save::EntrySaved;
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
+use crate::files::read_text;
+use crate::store;
+use crate::store::index::{reindex, set_notes};
 
 const JOB: &str = "-job_";
 const ID_LENGTH: usize = 36;
@@ -52,6 +56,12 @@ pub(super) fn is_version(id: &str) -> bool {
     parts(id).is_some()
 }
 
+pub(super) fn notes_of(id: &str) -> Option<&str> {
+    parts(id)
+        .filter(|(.., kind)| *kind == VersionKind::Notes)
+        .map(|(entry, ..)| entry)
+}
+
 fn known(id: &str) -> Result<(), AppError> {
     parts(id).map(|_| ()).ok_or_else(|| {
         AppError::new(
@@ -69,6 +79,19 @@ fn time_of(job: &str) -> String {
 }
 
 impl Session {
+    pub(super) fn index_notes(&mut self, entries: &[String]) -> Result<(), AppError> {
+        let read = |id: &str| read_text(&self.entry_file(id)).ok();
+        let tx = self.db.unchecked_transaction()?;
+        for entry in entries {
+            let notes = self.files.notes.get(entry).and_then(|(id, _)| read(id));
+            set_notes(&tx, entry, notes.as_deref())?;
+            if let (Ok(_), Some(text)) = (store::entries::get(&tx, entry), read(entry)) {
+                reindex(&tx, entry, &text)?;
+            }
+        }
+        Ok(tx.commit()?)
+    }
+
     pub fn list_versions(&self, entry: &str) -> Result<Vec<Version>, AppError> {
         let folder = fs::read_dir(self.path.join("entries"))
             .map_err(|e| AppError::file(e, "The campaign's entries folder"))?;
@@ -114,6 +137,15 @@ impl Session {
     ) -> Result<EntrySaved, AppError> {
         known(id)?;
         self.write_entry(id, text, base_revision, &now()?)?;
+        if let Some(entry) = notes_of(id) {
+            let entry = entry.to_string();
+            let modified = Stamp::of(&self.entry_file(id))?.modified;
+            let newest = self.files.notes.entry(entry.clone()).or_default();
+            if newest.0.as_str() <= id {
+                *newest = (id.into(), Some(modified));
+                self.index_notes(&[entry])?;
+            }
+        }
         let Some(conflict_copy) = self.files.unfinished.remove(id) else {
             return Ok(EntrySaved {
                 revision: self.files.revision(id),

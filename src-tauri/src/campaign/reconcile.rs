@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
-use super::versions::is_version;
+use super::versions::{is_version, notes_of};
 use super::{Session, timestamp};
 use crate::error::AppError;
 use crate::store::entries::touch_outside;
@@ -15,7 +15,7 @@ const CLOCK_SLACK: time::Duration = time::Duration::seconds(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
-    modified: SystemTime,
+    pub modified: SystemTime,
     size: u64,
     pub hash: Option<[u8; 32]>,
 }
@@ -73,6 +73,7 @@ pub struct FileTable {
     text_revisions: HashMap<String, u64>,
     rewrites: HashMap<String, Vec<Rewrite>>,
     pub unfinished: HashMap<String, Option<String>>,
+    pub notes: HashMap<String, (String, Option<SystemTime>)>,
     built: bool,
 }
 
@@ -151,6 +152,7 @@ impl Session {
         let mut on_disk = BTreeSet::new();
         let mut stamps = HashMap::new();
         let mut touched = Vec::new();
+        let mut notes: HashMap<String, (String, Option<SystemTime>)> = HashMap::new();
         let folder = fs::read_dir(self.path.join("entries"))
             .map_err(|e| AppError::file(e, "The campaign's entries folder"))?;
         for item in folder {
@@ -163,6 +165,12 @@ impl Session {
             let own = stem.to_lowercase();
             let id = if listed.contains(&own) { &own } else { stem };
             let version = is_version(id);
+            if let Some(entry) = notes_of(id) {
+                let newest = notes.entry(entry.to_string()).or_default();
+                if newest.0.as_str() < id {
+                    *newest = (id.to_string(), meta.modified().ok());
+                }
+            }
             if !version {
                 on_disk.insert(id.to_string());
             } else if !self.files.has_read(id) {
@@ -203,6 +211,16 @@ impl Session {
                 }
             }
             stamps.insert(id.to_string(), stamp);
+        }
+        let known = std::mem::replace(&mut self.files.notes, notes);
+        let entries = known.keys().chain(self.files.notes.keys());
+        let renoted: BTreeSet<String> = entries
+            .filter(|entry| known.get(*entry) != self.files.notes.get(*entry))
+            .cloned()
+            .collect();
+        if let Err(e) = self.index_notes(&renoted.into_iter().collect::<Vec<_>>()) {
+            self.files.notes.clear();
+            return Err(e);
         }
         if !touched.is_empty() {
             let tx = self.db.transaction()?;

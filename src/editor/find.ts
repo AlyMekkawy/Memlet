@@ -36,6 +36,8 @@ export function matchesOf(text: string, query: string, starts: boolean): Match[]
     .filter(({ from, to }) => from >= end && (end = to) > from);
 }
 
+export const FOUND = "md-find";
+
 const ask = StateEffect.define<Asked | null>();
 const step = StateEffect.define<number>();
 
@@ -125,7 +127,14 @@ function panel(view: EditorView): Panel {
   count.setAttribute("role", "status");
   const tell = () => {
     const { query, matches, at } = now() ?? { query: "", matches: [], at: 0 };
+    announce(query);
     count.textContent = !query.trim() ? "" : matches.length === 0 ? "Not found" : `${at + 1} of ${matches.length}`;
+  };
+  let told = "";
+  const announce = (query: string) => {
+    if (query === told) return;
+    told = query;
+    view.dom.dispatchEvent(new CustomEvent(FOUND, { detail: query, bubbles: true }));
   };
   input.addEventListener("input", () => {
     view.dispatch({ effects: ask.of({ query: input.value, starts: false, after: view.state.selection.main.head }) });
@@ -145,8 +154,7 @@ function panel(view: EditorView): Panel {
     iconButton("Next match", "m4 6 4 4 4-4", () => move(1)),
     iconButton("Close", "M3 3l10 10M13 3 3 13", () => close(view)),
   );
-  tell();
-  return { dom, top: true, update: tell };
+  return { dom, top: true, mount: tell, update: tell, destroy: () => announce("") };
 }
 
 export function openFind(view: EditorView) {
@@ -161,9 +169,9 @@ export function openFind(view: EditorView) {
   input?.select();
 }
 
-export function jumpTo(view: EditorView, words: string) {
-  if (matchesOf(view.state.doc.toString(), words, true).length === 0) return false;
-  view.dispatch({ effects: ask.of({ query: words, starts: true, after: 0 }) });
+export function jumpTo(view: EditorView, words: string, starts = true) {
+  if (matchesOf(view.state.doc.toString(), words, starts).length === 0) return false;
+  view.dispatch({ effects: ask.of({ query: words, starts, after: 0 }) });
   show(view, 0);
   return true;
 }

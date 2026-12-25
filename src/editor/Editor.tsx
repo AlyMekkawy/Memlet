@@ -1,17 +1,18 @@
 import { EditorView } from "@codemirror/view";
 import { useEffect, useRef } from "react";
-import { jumpTo, openFind } from "./find";
+import { FOUND, jumpTo, openFind } from "./find";
 import { editorState, textOf } from "./markdown";
 import { cursors, ENTRIES, type Landing, SHOWN } from "../state/places";
 import { type Links, setEntities } from "./references";
 
 export type Shown = { entry: { id: string }; text: string; revision: number };
-type Props = { loaded: Shown; landing?: Landing; onChange: (text: string) => void } & Links;
+type Props = { loaded: Shown; landing?: Landing; onChange: (text: string) => void; onFind?: (query: string) => void } & Links;
 
-export default function Editor({ loaded, landing, onChange, entities, onFollow, typeOf }: Props) {
+export default function Editor({ loaded, landing, onChange, onFind, entities, onFollow, typeOf }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const change = useRef(onChange);
+  const find = useRef(onFind);
   const follow = useRef(onFollow);
   const known = useRef(entities);
   const types = useRef(typeOf);
@@ -19,6 +20,7 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow, 
 
   useEffect(() => {
     change.current = onChange;
+    find.current = onFind;
     follow.current = onFollow;
     types.current = typeOf;
   });
@@ -27,6 +29,8 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow, 
     if (!host.current) return;
     const editor = new EditorView({ parent: host.current });
     view.current = editor;
+    const tell = (e: Event) => find.current?.((e as CustomEvent<string>).detail);
+    editor.dom.addEventListener(FOUND, tell);
     return () => {
       view.current = null;
       if (editor.state.doc.length > 0) {
@@ -74,7 +78,7 @@ export default function Editor({ loaded, landing, onChange, entities, onFollow, 
   useEffect(() => {
     const editor = view.current;
     if (!editor || !landing) return;
-    const found = landing.words !== undefined && jumpTo(editor, landing.words);
+    const found = landing.words !== undefined && jumpTo(editor, landing.words, !landing.exact);
     if (!landing.write) return;
     editor.focus();
     if (!found && landing.back === undefined) {

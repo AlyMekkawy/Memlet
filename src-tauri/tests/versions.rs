@@ -4,9 +4,11 @@ use std::fs;
 use std::path::PathBuf;
 
 use common::Campaign;
+use memlet_lib::campaign::save::EntryPatch;
 use memlet_lib::campaign::versions::VersionKind;
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::error::ErrorCode;
+use memlet_lib::store::search::query;
 
 const FIRST: &str = "-job_2026-12-24T20-00-00.000Z";
 const SECOND: &str = "-job_2026-12-25T21-30-00.000Z";
@@ -82,7 +84,7 @@ fn ver_01_trn_05_saving_a_version_changes_only_its_own_file() {
     let campaign = Campaign::copy();
     let mut session = open(&campaign.path()).unwrap();
     let (id, _) = two_entries(&session);
-    let version = format!("{id}{FIRST}.notes");
+    let version = format!("{id}{FIRST}.transcript");
     fs::write(file(&campaign, &version), "draft").unwrap();
     session.reconcile().unwrap();
     assert_eq!(session.unlisted, Vec::<String>::new());
@@ -182,4 +184,85 @@ fn ver_01_only_a_versions_name_is_accepted() {
         ErrorCode::NotFound
     );
     assert_eq!(names(&campaign), before);
+}
+
+fn found(session: &Session, words: &str) -> Vec<String> {
+    let hits = query(&session.db, words, None).unwrap();
+    hits.into_iter().map(|hit| hit.entry.id).collect()
+}
+
+#[test]
+fn ver_01_od_09_search_finds_only_the_newest_ai_notes_and_never_a_transcript() {
+    let campaign = Campaign::copy();
+    let first = format!("{FIRST}.notes");
+    let (id, _) = two_entries(&open(&campaign.path()).unwrap());
+    fs::write(file(&campaign, &format!("{id}{first}")), "oldquillfish").unwrap();
+    fs::write(
+        file(&campaign, &format!("{id}{SECOND}.notes")),
+        "**newquillfish** [[Zanzibar]]",
+    )
+    .unwrap();
+    fs::write(
+        file(&campaign, &format!("{id}{SECOND}.transcript")),
+        "spokenquillfish",
+    )
+    .unwrap();
+
+    let mut session = open(&campaign.path()).unwrap();
+    let edited = session.get_entry(&id).unwrap().entry.updated_at;
+    assert_eq!(found(&session, "newquillfish"), [id.as_str()]);
+    assert!(found(&session, "oldquillfish").is_empty());
+    assert!(found(&session, "spokenquillfish").is_empty());
+    let links: i64 = session
+        .db
+        .query_row(
+            "SELECT count(*) FROM entry_references WHERE raw = 'Zanzibar'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(links, 0);
+
+    session.rebuild_indexes().unwrap();
+    assert_eq!(found(&session, "newquillfish"), [id.as_str()]);
+    let patch = EntryPatch {
+        text: Some("typedquillfish".into()),
+        ..Default::default()
+    };
+    let revision = session.get_entry(&id).unwrap().revision;
+    assert_eq!(session.get_entry(&id).unwrap().entry.updated_at, edited);
+    session.save_entry(&id, patch, revision).unwrap();
+    assert_eq!(
+        found(&session, "typedquillfish newquillfish"),
+        [id.as_str()]
+    );
+}
+
+#[test]
+fn ver_01_od_09_search_follows_notes_that_are_saved_edited_outside_or_deleted() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let (id, _) = two_entries(&session);
+    let notes = format!("{id}{FIRST}.notes");
+    fs::write(file(&campaign, &notes), "madequillfish").unwrap();
+    assert_eq!(session.reconcile().unwrap(), []);
+    assert_eq!(found(&session, "madequillfish"), [id.as_str()]);
+
+    let shown = session.get_version(&notes).unwrap();
+    let own = fs::read(file(&campaign, &id)).unwrap();
+    let before = session.get_entry(&id).unwrap().entry;
+    session
+        .save_version(&notes, "savedquillfish", shown.revision)
+        .unwrap();
+    assert_eq!(fs::read(file(&campaign, &id)).unwrap(), own);
+    assert_eq!(session.get_entry(&id).unwrap().entry, before);
+    assert_eq!(found(&session, "savedquillfish"), [id.as_str()]);
+    assert!(found(&session, "madequillfish").is_empty());
+
+    fs::write(file(&campaign, &notes), "outsidequillfish").unwrap();
+    session.reconcile().unwrap();
+    assert_eq!(found(&session, "outsidequillfish"), [id]);
+    fs::remove_file(file(&campaign, &notes)).unwrap();
+    session.reconcile().unwrap();
+    assert!(found(&session, "outsidequillfish").is_empty());
 }

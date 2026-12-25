@@ -1198,3 +1198,26 @@ test("VER-01 EDIT-05 Ctrl+F searches the version you are looking at", async () =
   fireEvent.input(find, { target: { value: "dragon" } });
   expect(screen.getByText("1 of 1")).toBeTruthy();
 });
+
+test("VER-01 OD-09 Ctrl+F also counts the other versions and goes to them", async () => {
+  add("Ruins", "note", {}, "the dragon sleeps");
+  addVersions({ n1: "dragons, a dragon", n2: "nothing", t1: "a dragon spoke" }, [
+    ["n2", "notes", NEXT],
+    ["n1", "notes", NIGHT],
+    ["t1", "transcript", NIGHT],
+  ]);
+  await openEntry("Ruins");
+  await screen.findAllByRole("tab");
+  typeText(shownText() as EditorView, "a dragon and a dragon");
+  fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+  fireEvent.input(screen.getByLabelText("Find in this entry"), { target: { value: "dragon" } });
+  expect(await screen.findByRole("button", { name: /^Raw Transcript, .*\(1\)$/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Your Notes \(/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^AI Notes, .*\(2\)$/ }));
+  await showsText("dragons, a dragon");
+  await waitFor(() => expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("dragon"));
+  expect(document.querySelector(".at-writing:not([hidden]) .md-find [role=status]")?.textContent).toBe("1 of 2");
+  fireEvent.click(await screen.findByRole("button", { name: "Your Notes (2)" }));
+  await showsText("a dragon and a dragon");
+  expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("dragon");
+});
