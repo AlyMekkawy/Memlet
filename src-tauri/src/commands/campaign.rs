@@ -11,6 +11,7 @@ use ts_rs::TS;
 use super::windows::popouts_close;
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
+use crate::recordings::{self, Recording};
 use crate::settings::{
     EditorAppearance, NormalPlace, RecentCampaign, Recordings, Settings, Shortcuts,
 };
@@ -349,6 +350,11 @@ pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
 #[tauri::command(async)]
 pub fn recordings_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
     reveal(state.recordings_folder()?, "recordings")
+}
+
+#[tauri::command(async)]
+pub fn recording_list(state: State<AppState>) -> Result<Vec<Recording>, AppError> {
+    recordings::list(&state.recordings_folder()?)
 }
 
 fn reveal(path: PathBuf, name: &str) -> Result<(), AppError> {

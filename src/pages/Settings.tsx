@@ -5,6 +5,7 @@ import type { SettingsPatch } from "../api/bindings/SettingsPatch";
 import { appVersion, messageOf, pickFolder, revealRecordings } from "../api/campaign";
 import Action from "../components/Action";
 import Appearance from "../components/Appearance";
+import Recordings from "../components/Recordings";
 import ShortcutKeys from "../components/ShortcutKeys";
 import { THEMES, ZOOMS } from "../state/settings";
 
@@ -18,6 +19,7 @@ type Props = {
 export default function Settings({ campaign, settings, onSettings, onOpenPage }: Props) {
   const [version, setVersion] = useState("");
   const [status, setStatus] = useState("");
+  const [viewing, setViewing] = useState(false);
   const recordings = settings.recordings[campaign.id];
 
   useEffect(() => {
@@ -40,7 +42,9 @@ export default function Settings({ campaign, settings, onSettings, onOpenPage }:
 
   async function chooseRecordings() {
     const folder = await pickFolder(recordings);
-    if (folder) onSettings({ recordings: { [campaign.id]: folder } });
+    if (!folder) return;
+    setViewing(false);
+    onSettings({ recordings: { [campaign.id]: folder } });
   }
 
   return (
@@ -68,11 +72,17 @@ export default function Settings({ campaign, settings, onSettings, onOpenPage }:
           Set Recordings Folder…
         </Action>
         {recordings && (
-          <Action icon="folder" worded onClick={() => void run(revealRecordings)}>
-            Show Recordings Folder
-          </Action>
+          <>
+            <Action icon="folder" worded onClick={() => void run(revealRecordings)}>
+              Show Recordings Folder
+            </Action>
+            <Action icon="list" worded aria-expanded={viewing} onClick={() => setViewing(!viewing)}>
+              {viewing ? "Hide Recordings" : "View Recordings"}
+            </Action>
+          </>
         )}
       </div>
+      {recordings && viewing && <Recordings />}
       <div className="app-actions">
         <Action icon="import" worded onClick={() => onOpenPage("Import")}>
           Import

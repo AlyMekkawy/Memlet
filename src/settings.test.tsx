@@ -4,7 +4,7 @@ import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
 import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
-import { createEntry, listEntries } from "./api/entries";
+import { createEntry, listEntries, onReconcileFinished } from "./api/entries";
 import { onto } from "./state/settings";
 import inkblot from "./styles/inkblot.css?raw";
 import stub from "./styles/stub.css?raw";
@@ -17,6 +17,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
   revealRecordings: vi.fn(async () => null),
+  listRecordings: vi.fn(),
   appVersion: vi.fn(async () => "0.1.0"),
   setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
@@ -30,7 +31,7 @@ vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
   createEntry: vi.fn(() => new Promise(() => undefined)),
   onEntryChanged: () => () => undefined,
-  onReconcileFinished: () => () => undefined,
+  onReconcileFinished: vi.fn(() => () => undefined),
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
@@ -133,6 +134,47 @@ test("TRN-02 the recordings folder of this campaign can be chosen and shown, als
   fireEvent.click(screen.getByRole("button", { name: "Show Recordings Folder" }));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(m.revealRecordings).toHaveBeenCalledTimes(2);
+});
+
+test("TRN-03 the recordings are listed with their tracks, and read again when Memlet comes back to the front", async () => {
+  settings.recordings = { c1: "D:/Audio" };
+  m.listRecordings.mockResolvedValueOnce([
+    { name: "Session 2.mkv", tracks: 2 },
+    { name: "Session 1.mp3", tracks: 1 },
+    { name: "Holiday.mp4", tracks: 0 },
+    { name: "Broken.mp4", tracks: null },
+  ]);
+  const heard = new Set<() => void>();
+  vi.mocked(onReconcileFinished).mockImplementation((run) => {
+    const told = () => run({ changed: 0, missing: [], unlisted: [], error: null });
+    heard.add(told);
+    return () => void heard.delete(told);
+  });
+  await openSettings();
+  const others = heard.size;
+  expect(m.listRecordings).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "View Recordings" }));
+  const row = async (name: string) => (await screen.findByRole("listitem", { name })).textContent;
+  expect(await row("Session 2.mkv")).toBe("Session 2.mkvTrack 1 · Track 2");
+  expect(await row("Session 1.mp3")).toBe("Session 1.mp3");
+  expect(await row("Holiday.mp4")).toBe("Holiday.mp4No sound in this file.");
+  expect(await row("Broken.mp4")).toContain("can't read this file");
+
+  const comeBack = () => act(async () => heard.forEach((told) => told()));
+  m.listRecordings.mockRejectedValueOnce({ code: "IO", message: "It isn't there.", detail: null });
+  await comeBack();
+  expect((await screen.findByRole("alert")).textContent).toBe("It isn't there.");
+  expect(screen.queryByRole("listitem", { name: "Session 2.mkv" })).toBeNull();
+  m.listRecordings.mockResolvedValueOnce([]);
+  await comeBack();
+  expect(await screen.findByText("This folder has no MP3, M4A, OGG, MKV or MP4 files.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide Recordings" }));
+  expect(heard.size).toBe(others);
+  await comeBack();
+  expect(m.listRecordings).toHaveBeenCalledTimes(3);
 });
 
 test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N makes a note", async () => {

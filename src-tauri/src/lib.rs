@@ -2,6 +2,7 @@ pub mod campaign;
 pub mod commands;
 pub mod error;
 pub mod files;
+pub mod recordings;
 pub mod settings;
 pub mod store;
 
@@ -45,6 +46,7 @@ pub fn run() {
             cmd::campaign_recent,
             cmd::campaign_reveal_folder,
             cmd::recordings_reveal_folder,
+            cmd::recording_list,
             cmd::settings_get,
             cmd::settings_set,
             windows::close_heard,
