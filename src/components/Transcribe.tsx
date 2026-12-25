@@ -52,7 +52,8 @@ function Form({ entry, onClose }: { entry: string; onClose: () => void }) {
   const several = speakers > 1;
   const read = useCallback(() => jobNeeds(several ? 2 : 1), [several]);
   const { value: needs, error: unknown } = useReloading(read, NO_NEEDS, onPartsChanged);
-  const ready = recording && counted && (count === 1 || mic !== null) && needs?.length === 0;
+  const missing = [count > 1 && mic === null && "mark your microphone", !counted && "enter how many other people speak"].filter(Boolean);
+  const ready = recording && missing.length === 0 && needs?.length === 0;
 
   async function start() {
     if (!recording) return;
@@ -68,7 +69,7 @@ function Form({ entry, onClose }: { entry: string; onClose: () => void }) {
   }
 
   return (
-    <section className="app-transcribe" aria-label="Transcribe a recording">
+    <section className="at-confirm app-transcribe" aria-label="Transcribe a recording">
       {error && <Status text={error} />}
       {found && !recording && <Status text="There is no recording with sound in this campaign's recordings folder." />}
       {recording && (
@@ -93,7 +94,7 @@ function Form({ entry, onClose }: { entry: string; onClose: () => void }) {
             <label className="at-check-label">
               How many other people speak
               <input
-                className="at-field at-count"
+                className="at-field at-few"
                 inputMode="numeric"
                 autoComplete="off"
                 value={people}
@@ -155,6 +156,7 @@ function Form({ entry, onClose }: { entry: string; onClose: () => void }) {
         <Action icon="close" worded onClick={onClose}>
           Cancel
         </Action>
+        {recording && missing.length > 0 && <span className="at-meta">To start, {missing.join(" and ")}.</span>}
       </div>
     </section>
   );

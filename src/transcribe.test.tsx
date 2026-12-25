@@ -31,8 +31,10 @@ const people = (count: string) => fireEvent.change(screen.getByLabelText(/other 
 test("TRN-17 a two-track recording starts only once the microphone and the speakers are given", async () => {
   await openForm({ name: "four.mkv", tracks: 2 });
   expect(start().disabled).toBe(true);
+  expect(screen.getByText("To start, mark your microphone and enter how many other people speak.")).toBeTruthy();
   people("4");
   expect(start().disabled).toBe(true);
+  expect(screen.getByText("To start, mark your microphone.")).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "Track 2" }));
   expect(start().disabled).toBe(false);
   fireEvent.change(screen.getByLabelText(/cut-off/), { target: { value: "-48" } });
@@ -102,4 +104,17 @@ test("TRN-04 the reason is shown when there is no folder or the job can't start"
   await waitFor(() => expect(start().disabled).toBe(false));
   fireEvent.click(start());
   expect(await screen.findByText("Another job is still running.")).toBeTruthy();
+});
+
+test("TRN-17 a track arrives as sound, also when the page policy turns the bytes into a list of numbers", async () => {
+  const real = await vi.importActual<typeof import("./api/ai")>("./api/ai");
+  const invoke = vi.fn();
+  vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+  for (const bytes of [[82, 73, 70, 70], new Uint8Array([82, 73, 70, 70]).buffer]) {
+    invoke.mockResolvedValueOnce(bytes);
+    const sound = await real.previewTrack("four.mkv", 1);
+    expect(sound).toBeInstanceOf(ArrayBuffer);
+    expect([...new Uint8Array(sound)]).toEqual([82, 73, 70, 70]);
+  }
+  vi.unstubAllGlobals();
 });

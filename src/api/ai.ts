@@ -19,5 +19,8 @@ export const continueJob = (id: string) => invoke<null>("job_continue", { id });
 export const discardJob = (id: string) => invoke<null>("job_discard", { id });
 export const stopJob = () => invoke<null>("job_stop");
 export const startNotes = (id: string, preset: string) => invoke<null>("notes_start", { id, preset });
-export const previewTrack = (recording: string, track: number) => invoke<ArrayBuffer>("track_preview", { recording, track });
+export async function previewTrack(recording: string, track: number) {
+  const bytes = await invoke<ArrayBuffer | number[]>("track_preview", { recording, track });
+  return new Uint8Array(bytes).buffer;
+}
 export const onJobsChanged = (run: () => void) => on<null>("jobs-changed", run);
