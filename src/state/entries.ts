@@ -72,8 +72,9 @@ export const BLANK = "New Note";
 const MAX_TITLE = 80;
 
 const filled = (row: string) => row.replace(/[\s#>*+-]/g, "") !== "";
-const plain = (row: string) =>
-  row.replace(/^(?:[\s#>*+-]+|\[[ xX]\])+/, "").replace(/\*\*|__|==|~~|\[\[|\]\]|`/g, "");
+export const unmarked = (row: string) =>
+  row.replace(/^(?:[\s#>*+-]+|\[[ xX]\])+/, "").replace(/\*\*|__|==|~~|`/g, "");
+const plain = (row: string) => unmarked(row).replace(/\[\[|\]\]/g, "");
 
 export const firstLine = (text: string) =>
   plain(text.split("\n").find(filled) ?? "").slice(0, MAX_TITLE).trim() || BLANK;

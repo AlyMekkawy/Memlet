@@ -14,7 +14,7 @@ const load = async () => {
   return { entities, types };
 };
 
-const watch = (run: () => void) => {
+export const watch = (run: () => void) => {
   const stops = [onEntryChanged(run), onEntitiesChanged(run)];
   return () => stops.forEach((stop) => stop());
 };
