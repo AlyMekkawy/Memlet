@@ -4,11 +4,16 @@ import type { VersionKind } from "../api/bindings/VersionKind";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged, onReconcileFinished } from "../api/entries";
 import { getVersion, listVersions, saveVersion } from "../api/versions";
+import { startNotes } from "../api/ai";
 import type { Shown } from "../editor/Editor";
 import { EntryBuffer, flushAll, stayed } from "../state/autosave";
 import { localTime } from "../state/dates";
 import { useReloading } from "../state/entries";
+import { renamed } from "../state/jobs";
 import type { Landing } from "../state/places";
+import Action from "./Action";
+import PresetPick from "./PresetPick";
+import Speakers from "./Speakers";
 import Status from "./Status";
 
 const NONE: Version[] = [];
@@ -20,12 +25,12 @@ const TABS: [VersionKind, string][] = [
 
 export type Page = { loaded: Shown; landing?: Landing; onChange: (text: string) => void; onFind?: (query: string) => void };
 type Look = { style?: CSSProperties; edit: (page: Page) => ReactNode };
-type Props = Look & { id: string; own: Page };
+type Props = Look & { id: string; ai: boolean; own: Page };
 type Place = { name: string; id: string | null; count: number };
 
 const nameOf = ({ kind, made }: Version) => `${TABS.find(([each]) => each === kind)?.[1]}, ${localTime(made)}`;
 
-export default function Versions({ id, style, edit, own }: Props) {
+export default function Versions({ id, ai, style, edit, own }: Props) {
   const read = useCallback(() => listVersions(id), [id]);
   const { value: versions, error } = useReloading(read, NONE, onReconcileFinished);
   const [picked, setPicked] = useState<string | null>(null);
@@ -148,19 +153,30 @@ export default function Versions({ id, style, edit, own }: Props) {
         })}
       </div>
       {shown && (
-        <Generated key={shown.id} id={shown.id} style={style} edit={edit} landing={landingOf(shown.id)} onFind={(query) => void look(query)} />
+        <Generated
+          key={shown.id}
+          id={shown.id}
+          kind={shown.kind}
+          ai={ai}
+          style={style}
+          edit={edit}
+          landing={landingOf(shown.id)}
+          onFind={(query) => void look(query)}
+        />
       )}
     </>
   );
 }
 
-type Shows = Look & Pick<Page, "landing" | "onFind"> & { id: string };
+type Shows = Look & Pick<Page, "landing" | "onFind"> & { id: string; kind: VersionKind; ai: boolean };
 
-function Generated({ id, style, edit, landing, onFind }: Shows) {
+function Generated({ id, kind, ai, style, edit, landing, onFind }: Shows) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState("");
+  const [preset, setPreset] = useState("recap");
   const buffer = useRef<EntryBuffer | null>(null);
+  const reload = useRef(async () => {});
 
   useEffect(() => {
     let alive = true;
@@ -187,6 +203,7 @@ function Generated({ id, style, edit, landing, onFind }: Shows) {
       (target, { text }, base) => saveVersion(target, text, base),
     );
     buffer.current = version;
+    reload.current = load;
     void load();
     const stop = onEntryChanged((change) => {
       if (change.id !== id || change.revision <= version.revision) return;
@@ -203,8 +220,44 @@ function Generated({ id, style, edit, landing, onFind }: Shows) {
     };
   }, [id]);
 
+  async function act(action: () => Promise<unknown>) {
+    setNotice("");
+    try {
+      await buffer.current?.flush();
+      await action();
+    } catch (e) {
+      setNotice(messageOf(e));
+    }
+  }
+
+  const rename = (from: string, to: string) =>
+    act(async () => {
+      const { text } = await getVersion(id);
+      buffer.current?.edit({ text: renamed(text, from, to) });
+      await buffer.current?.flush();
+      await reload.current();
+    });
+
   return (
     <>
+      {kind === "notes" ? (
+        <p className="at-meta">Draft written by AI. Check it before you rely on it: it can miss things or get them wrong, more so in a long session.</p>
+      ) : (
+        <>
+          <p className="at-meta">Speaker labels can be wrong, for example when two people talk at once or when one voice is split in two.</p>
+          <div className="app-actions">
+            {shown && <Speakers text={shown.text} onRename={(from, to) => void rename(from, to)} />}
+            {ai && (
+              <>
+                <PresetPick value={preset} onPick={setPreset} />
+                <Action icon="edit" worded onClick={() => void act(() => startNotes(id, preset))}>
+                  Write New AI Notes
+                </Action>
+              </>
+            )}
+          </div>
+        </>
+      )}
       {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
       {notice && <Status text={notice} />}
       <div className="at-writing" style={style} onBlur={() => void buffer.current?.flush().catch(() => undefined)}>

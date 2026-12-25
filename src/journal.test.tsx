@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as ai from "./api/ai";
 import App from "./App";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntryPatch } from "./api/bindings/EntryPatch";
@@ -1224,4 +1225,44 @@ test("VER-01 OD-09 Ctrl+F also counts the other versions and goes to them", asyn
   fireEvent.click(await screen.findByRole("button", { name: "Your Notes (2)" }));
   await showsText("a dragon and a dragon");
   expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("dragon");
+});
+
+const SPOKEN = "[0:00:01] **Speaker 1:** I open it.\n\n[0:00:05] **Me:** Speaker 1 dies.\n\n[0:00:09] **Speaker 2:** No.\n\n[0:00:12] **Speaker 1:** Ow.\n";
+
+test("TRN-13 a speaker gets a new name in the whole transcript, after what was typed is saved", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  await showsText(SPOKEN);
+  expect(screen.getByText(/labels can be wrong/)).toBeTruthy();
+  typeText(shownText() as EditorView, SPOKEN.replace("Ow", "Ouch"));
+  fireEvent.click(screen.getByRole("button", { name: "Name the Speakers" }));
+  const name = screen.getByLabelText<HTMLInputElement>("New name for Speaker 1");
+  fireEvent.change(name, { target: { value: " Dana*: " } });
+  fireEvent.click(within(name.closest("li") as HTMLElement).getByRole("button", { name: "Rename" }));
+  const named = SPOKEN.replace("Ow", "Ouch").split("**Speaker 1:**").join("**Dana:**");
+  await showsText(named);
+  expect(named).toContain("Speaker 1 dies.");
+  expect(v.saveVersion.mock.lastCall?.slice(0, 2)).toEqual(["t1", named]);
+  const other = await screen.findByLabelText("New name for Speaker 2");
+  fireEvent.change(other, { target: { value: "Dana" } });
+  fireEvent.click(screen.getByRole("button", { name: "Join with Dana" }));
+  await showsText(named.replace("**Speaker 2:**", "**Dana:**"));
+});
+
+test("TRN-15 AI notes are shown as a draft, and new ones are written from the saved transcript", async () => {
+  settings.ai = true;
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "notes" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  expect(await screen.findByText(/^Draft/)).toBeTruthy();
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText(SPOKEN);
+  typeText(shownText() as EditorView, "typed");
+  fireEvent.change(await screen.findByLabelText("AI notes"), { target: { value: "short" } });
+  fireEvent.click(screen.getByRole("button", { name: "Write New AI Notes" }));
+  await waitFor(() => expect(ai.startNotes).toHaveBeenCalledExactlyOnceWith("t1", "short"));
+  expect(v.saveVersion).toHaveBeenLastCalledWith("t1", "typed", 0);
 });

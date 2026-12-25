@@ -415,7 +415,14 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       />
     );
   const writing = (
-    <Versions key={entry.id} id={entry.id} style={appearanceStyle(settings.editor)} own={{ loaded, landing, onChange: write }} edit={editing} />
+      <Versions
+        key={`${entry.id} versions`}
+        id={entry.id}
+        ai={settings.ai && !entry.deleted}
+        style={appearanceStyle(settings.editor)}
+        own={{ loaded, landing, onChange: write }}
+        edit={editing}
+      />
   );
   const moods = <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />;
   const reflecting = (
