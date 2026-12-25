@@ -8,6 +8,9 @@ dist/
 .impeccable/*  
 Product.md
 DESIGN.md
+# Built by tools/build-engine.ps1, too big to commit
+src-tauri/engine/*
+!src-tauri/engine/README.md
 # Only the mascot SVGs are used
 src/mascots/**/*.png
 src/mascots/**/README.md
