@@ -19,6 +19,7 @@ import {
 import { Ink } from "./components/Action";
 import { BarPlace } from "./components/Bar";
 import Drip from "./components/Drip";
+import JobBar from "./components/JobBar";
 import Paige from "./components/Paige";
 import { Saving } from "./components/Status";
 import Entities from "./pages/Entities";
@@ -223,6 +224,10 @@ export default function App() {
   const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string) =>
     void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words);
 
+  const openId = (id: string) => {
+    if (ready) getEntry(id).then(({ entry }) => openSummary(entry), (e) => setNotice(messageOf(e)));
+  };
+
   async function make(create: () => Promise<EntryFull>, fresh: boolean) {
     if (making.current) return;
     making.current = true;
@@ -388,7 +393,9 @@ export default function App() {
               <Paige />
             </span>
           )}
+          {!focused && <JobBar onOpen={openId} />}
         </header>)}
+        {focused && <JobBar quiet onOpen={openId} />}
         {!focused && !banded && !stub && !threads && <Drip />}
         <div className={focused ? "app-book app-focused" : "app-book"}>
           <BarPlace value={bar}>

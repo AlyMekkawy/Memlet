@@ -275,6 +275,13 @@ impl Ai {
         }
     }
 
+    pub fn wait_for_job(&self, most: Duration) {
+        let from = Instant::now();
+        while self.is_working() && from.elapsed() < most {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     pub fn jobs(&self, campaign: Option<&str>) -> Jobs {
         let (running, ended) = {
             let now = held(&self.jobs);

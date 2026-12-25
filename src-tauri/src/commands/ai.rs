@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use serde::Deserialize;
 use tauri::ipc::Response;
@@ -20,6 +21,7 @@ use crate::files::failed;
 use crate::recordings;
 use crate::settings::{Instructions, Settings};
 
+const STOPPING: Duration = Duration::from_secs(5);
 const MOST_SPEAKERS: usize = 20;
 const CUTOFFS: std::ops::RangeInclusive<f32> = -80.0..=-20.0;
 
@@ -245,6 +247,7 @@ pub fn job_discard(state: State<AppState>, id: String) -> Result<(), AppError> {
 #[tauri::command(async)]
 pub fn job_stop(state: State<AppState>) {
     state.ai.stop_job();
+    state.ai.wait_for_job(STOPPING);
 }
 
 #[tauri::command(async)]

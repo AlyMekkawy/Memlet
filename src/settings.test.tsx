@@ -24,17 +24,6 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
-vi.mock("./api/ai", () => ({
-  listParts: vi.fn(),
-  downloadParts: vi.fn(async () => null),
-  listPresets: vi.fn(async () => [
-    { id: "recap", name: "Session Recap", instructions: "Write a recap." },
-    { id: "short", name: "Short Summary", instructions: "Ten lines." },
-  ]),
-  stopDownload: vi.fn(async () => null),
-  revealModels: vi.fn(async () => null),
-  onPartsChanged: vi.fn(() => () => undefined),
-}));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
   listMaps: vi.fn(async () => []),
@@ -226,6 +215,20 @@ test("TRN-08 the full instructions show only with Advanced on, can be edited, an
   expect(text.value).toBe("Only the fights.");
   fireEvent.click(restore);
   await waitFor(() => expect(text.value).toBe("Write a recap."));
+});
+
+test("TRN-15 the notes model is not offered when Ollama already has a text model", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("notes")));
+  await openSettings();
+  const row = await screen.findByRole("listitem", { name: "Notes model" });
+  expect(await within(row).findByText(/uses a text model from your Ollama/)).toBeTruthy();
+  expect(within(row).queryByRole("button")).toBeNull();
+  cleanup();
+  vi.mocked(ai.jobNeeds).mockResolvedValueOnce(["whisper", "notes"]);
+  await openSettings();
+  const other = await screen.findByRole("listitem", { name: "Notes model" });
+  expect(await within(other).findByRole("button", { name: /^Download/ })).toBeTruthy();
 });
 
 test("TRN-09 while AI is off nothing asks for models", async () => {

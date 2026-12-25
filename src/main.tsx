@@ -23,13 +23,14 @@ import "./styles/inkblot.css";
 import "./styles/stub.css";
 import "./styles/threads.css";
 import App from "./App";
-import { closePopouts, onCloseRequested, poppedOut } from "./api/entries";
+import { onCloseRequested, poppedOut } from "./api/entries";
 import Crash from "./components/Crash";
 import PopOut from "./pages/PopOut";
 import { saveThenClose } from "./state/autosave";
+import { closeMain } from "./state/jobs";
 
 const popout = poppedOut();
-onCloseRequested(() => void saveThenClose(popout ? undefined : closePopouts));
+onCloseRequested(() => void (popout ? saveThenClose() : closeMain()));
 
 const FIELD = `[contenteditable="true"], :is(textarea, input:not([type]), input[type="text"], input[type="search"]):not([readonly], :disabled)`;
 const inField = (target: EventTarget | null) => target instanceof Element && target.closest(FIELD) !== null;

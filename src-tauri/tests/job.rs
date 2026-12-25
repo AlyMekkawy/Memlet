@@ -279,7 +279,9 @@ fn trn_06_trn_12_only_one_job_runs_and_the_app_can_be_used_meanwhile() {
     assert!(desk.app.ai.discard_job(&job.id).is_err());
 
     desk.app.ai.stop_everything();
-    assert!(desk.ended().ended.is_none());
+    desk.app.ai.wait_for_job(Duration::from_secs(30));
+    let jobs = desk.jobs();
+    assert!(jobs.running.is_none() && jobs.ended.is_none());
     assert!(!desk.own().join("temp").exists());
 }
 

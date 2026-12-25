@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { JobAsk } from "./bindings/JobAsk";
+import type { Jobs } from "./bindings/Jobs";
 import type { PartKind } from "./bindings/PartKind";
 import type { Parts } from "./bindings/Parts";
 import type { Preset } from "./bindings/Preset";
@@ -10,3 +12,12 @@ export const downloadParts = (kinds: PartKind[]) => invoke<null>("part_download"
 export const stopDownload = () => invoke<null>("part_stop");
 export const revealModels = () => invoke<null>("models_reveal_folder");
 export const onPartsChanged = (run: () => void) => on<null>("parts-changed", run);
+export const listJobs = () => invoke<Jobs>("job_list");
+export const jobNeeds = (speakers: number) => invoke<PartKind[]>("job_needs", { speakers });
+export const startJob = (ask: JobAsk) => invoke<null>("job_start", { ask });
+export const continueJob = (id: string) => invoke<null>("job_continue", { id });
+export const discardJob = (id: string) => invoke<null>("job_discard", { id });
+export const stopJob = () => invoke<null>("job_stop");
+export const startNotes = (id: string, preset: string) => invoke<null>("notes_start", { id, preset });
+export const previewTrack = (recording: string, track: number) => invoke<ArrayBuffer>("track_preview", { recording, track });
+export const onJobsChanged = (run: () => void) => on<null>("jobs-changed", run);

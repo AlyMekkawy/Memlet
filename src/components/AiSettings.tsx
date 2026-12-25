@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Part } from "../api/bindings/Part";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
-import { downloadParts, revealModels, stopDownload } from "../api/ai";
+import { downloadParts, jobNeeds, revealModels, stopDownload } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { doneOf, PARTS, sizeOf, useParts } from "../state/ai";
 import Action from "./Action";
@@ -21,7 +21,12 @@ type Props = { settings: Settings; onSettings: (patch: SettingsPatch) => void };
 export default function AiSettings({ settings, onSettings }: Props) {
   const { value: found, error } = useParts();
   const [problem, setProblem] = useState("");
+  const [ollama, setOllama] = useState(false);
   const busy = found?.parts.some((part) => part.getting) ?? false;
+
+  useEffect(() => {
+    jobNeeds(1).then((needs) => setOllama(!needs.includes("notes")), () => undefined);
+  }, []);
 
   async function run(work: () => Promise<unknown>) {
     setProblem("");
@@ -65,6 +70,8 @@ export default function AiSettings({ settings, onSettings }: Props) {
           </div>
         ) : part.ready ? (
           <p className="at-meta">Ready</p>
+        ) : part.kind === "notes" && ollama ? (
+          <p className="at-meta">Nothing to download. Memlet uses a text model from your Ollama.</p>
         ) : (
           <Action icon="import" worded disabled={busy} onClick={() => void run(() => downloadParts([part.kind]))}>
             {`Download (${sizeOf(part.size)})`}
