@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod campaign;
 pub mod commands;
 pub mod error;
