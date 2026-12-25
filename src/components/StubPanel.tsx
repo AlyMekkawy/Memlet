@@ -20,10 +20,27 @@ type Props = {
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
 };
 
-function Picked({ entity, type, picture, reflections, onOpen, onFocus, onOpenEntry }: Props) {
+export function Mentioned({ entity, reflections, onOpenEntry }: Pick<Props, "entity" | "reflections" | "onOpenEntry">) {
   const id = entity.entryId;
   const read = useCallback(() => listMentions(id), [id]);
   const { value: mentions, error } = useReloading(read, NONE, onEntryChanged);
+
+  return (
+    <>
+      <h3>Mentioned In</h3>
+      <ul className="app-list">
+        {mentions.map((entry) => (
+          <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={onOpenEntry} />
+        ))}
+      </ul>
+      {mentions.length === 0 && !error && <p>{entity.deleted ? "Links to a deleted entity are unknown." : "No entry links here yet."}</p>}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+function Picked({ entity, type, picture, reflections, onOpen, onFocus, onOpenEntry }: Props) {
+  const id = entity.entryId;
 
   return (
     <>
@@ -40,14 +57,7 @@ function Picked({ entity, type, picture, reflections, onOpen, onFocus, onOpenEnt
       <div className="stub-tear" />
       <div className="stub-told">
         <p>{entity.description || "No visual description yet."}</p>
-        <h3>Mentioned In</h3>
-        <ul className="app-list">
-          {mentions.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} reflections={reflections} onOpen={onOpenEntry} />
-          ))}
-        </ul>
-        {mentions.length === 0 && !error && <p>{entity.deleted ? "Links to a deleted entity are unknown." : "No entry links here yet."}</p>}
-        {error && <p role="alert">{error}</p>}
+        <Mentioned entity={entity} reflections={reflections} onOpenEntry={onOpenEntry} />
       </div>
       <div className="stub-foot">
         <button type="button" className="at-btn" onClick={(e) => onOpen(id, e.detail === 0)}>

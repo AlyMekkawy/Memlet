@@ -5,6 +5,8 @@ import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import * as api from "./api/campaign";
 import { createEntry, listEntries, popOut, saveEntry } from "./api/entries";
+import { linkRegion } from "./api/images";
+import { searchEntries } from "./api/search";
 import { DEFAULT_SETTINGS } from "./state/settings";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
@@ -30,6 +32,12 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 vi.mock("./api/images", () => ({
   imageUrl: (id: string) => `image:${id}`,
   listPortraits: vi.fn(async () => []),
+  listMaps: vi.fn(async () => [{ id: "m1", name: "Vale", imageId: "i1", overlay: true }]),
+  getOverlay: vi.fn(async () => ({
+    text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect data-name="North" data-entity="mill" width="4" height="4"/><rect data-name="South" width="4" height="4"/></svg>',
+    version: "1",
+  })),
+  linkRegion: vi.fn(async () => null),
   onImagesChanged: () => () => undefined,
 }));
 vi.mock("./api/entries", () => ({
@@ -50,6 +58,7 @@ vi.mock("./api/entries", () => ({
   onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
 }));
+vi.mock("./api/search", () => ({ searchEntries: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => data.entities),
   listEntityTypes: vi.fn(async () => [{ key: "place", name: "Place" }]),
@@ -76,7 +85,7 @@ beforeEach(() => {
     ...[1, 2, 3, 4, 5, 6, 7].map(session),
     ...names.map((name, n) => entry(`x${n}`, name, { isEntity: true, deleted: name === "Reeve" })),
   ];
-  data.texts = { t1: "The [[mill]] and the [[key]].", t2: "[[tobin]] had the [[key]].", t4: "[[mirel]], [[reeve]], [[key]].", s8: "# Guild mark\nSecond line." };
+  data.texts = { t1: "The [[mill]] and the [[key]].", t2: "[[tobin]] had the [[key]].", t4: "[[mirel]], [[reeve]], [[key]].", s8: "# Mark of the [[guild]]\nSecond line." };
 });
 
 afterEach(() => {
@@ -123,7 +132,7 @@ test("REF-01 at most six names are pinned, and every theory keeps its first one"
 test("HOME-01 the bar quotes the newest session and goes on with it, and the rest of Home stays", async () => {
   await openHome();
   const bar = within(await screen.findByRole("contentinfo"));
-  expect(await bar.findByText("Last time, session 8: “Guild mark”")).toBeTruthy();
+  expect(await bar.findByText("Last time, session 8: “Mark of the Guild”")).toBeTruthy();
   expect(names("Continue")).toEqual(["What turns the wheel?"]);
   expect(names("Sessions")).toEqual([8, 7, 6, 5, 4, 3].map((n) => `Night ${n}`));
   expect(screen.getByText("C:/G")).toBeTruthy();
@@ -321,4 +330,65 @@ test("SESS-03 a note that is not a session has no mood or reflection in its bar"
   await screen.findByDisplayValue("Who sent us?");
   expect(screen.queryByRole("group", { name: "Mood" })).toBeNull();
   expect(within(screen.getByRole("contentinfo")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Focus Mode", "Pop Out", "New Note"]);
+});
+
+const openTab = async (page: string) => {
+  await openHome();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("button", { name: page }));
+};
+
+test("SESS-02 SESS-07 the calendar in Loose Threads ties each session to the next one, and never across one that is hidden", async () => {
+  data.entries = [1, 2, 3, 4, 5].map((n) => ({ ...session(n), mood: n === 3 ? 2 : 4 }));
+  await openTab("Sessions");
+  const calendar = within(await screen.findByRole("region", { name: "Calendar" }));
+  await waitFor(() => expect(calendar.getAllByRole("button", { name: /Night/ }).length).toBe(5));
+  expect(strings()).toBe(4);
+  fireEvent.click(within(screen.getByRole("group", { name: "Only show" })).getByRole("button", { name: /Good/ }));
+  expect(calendar.getAllByRole("button", { name: /Night/ }).length).toBe(4);
+  expect(strings()).toBe(2);
+  expect(screen.getAllByRole("button", { name: "New Session" }).length).toBe(1);
+  expect(within(screen.getByRole("region", { name: "Sessions" })).getAllByRole("button", { name: /Night/ }).length).toBe(4);
+  fireEvent.click(calendar.getByRole("button", { name: /Night 5/ }));
+  expect(await screen.findByDisplayValue("Night 5")).toBeTruthy();
+});
+
+test("MAP-03 REF-02 a linked region in Loose Threads is tied to its entity's card, and an unlinked one can still be linked", async () => {
+  await import("./pages/Map");
+  await openTab("Map");
+  fireEvent.load(await screen.findByRole("img", { name: "Map of Vale" }));
+  const side = within(await screen.findByRole("complementary", { name: "Linked entity" }));
+  expect(side.getByText(/Click a region/)).toBeTruthy();
+  fireEvent.wheel(screen.getByRole("group", { name: "Vale" }), { deltaY: -400 });
+  expect(screen.getByText("200%")).toBeTruthy();
+  fireEvent.click(await button("North"));
+  expect(strings()).toBe(1);
+  expect(await side.findByRole("button", { name: /What turns the wheel/ })).toBeTruthy();
+  const bar = within(screen.getByRole("contentinfo"));
+  for (const control of ["Zoom In", "Zoom Out", "Reset View"]) expect(bar.getByRole("button", { name: control })).toBeTruthy();
+  fireEvent.click(await button("South"));
+  expect(strings()).toBe(0);
+  fireEvent.change(bar.getByRole("combobox", { name: "Entity" }), { target: { value: "key" } });
+  await waitFor(() => expect(linkRegion).toHaveBeenCalledWith("m1", expect.any(Number), "key", "1"));
+  for (const control of ["Import Maps…", "Edit Map"]) expect(await button(control)).toBeTruthy();
+  fireEvent.click(await button("North"));
+  fireEvent.click(side.getByRole("button", { name: "Open Page" }));
+  expect(await screen.findByDisplayValue("Mill")).toBeTruthy();
+});
+
+test("SRCH-01 Search in Loose Threads also shows the cards whose names hold every word", async () => {
+  data.entities = [...(data.entities as EntitySummary[]), { ...(data.entities[0] as EntitySummary), id: "e9", entryId: "x9", name: "The Old Mill Road", key: "road" }];
+  await openHome();
+  fireEvent.click(await button("Search"));
+  const field = await screen.findByRole("searchbox");
+  expect(screen.queryByRole("list", { name: "Cards that match" })).toBeNull();
+  fireEvent.change(field, { target: { value: "mil" } });
+  await waitFor(() => expect(names("Cards that match")).toEqual(["Mill", "The Old Mill Road"]));
+  fireEvent.change(field, { target: { value: "MILL ro" } });
+  expect(names("Cards that match")).toEqual(["The Old Mill Road"]);
+  fireEvent.change(field, { target: { value: "reeve" } });
+  expect(screen.queryByRole("list", { name: "Cards that match" })).toBeNull();
+  await waitFor(() => expect(searchEntries).toHaveBeenCalledWith("reeve", null));
+  fireEvent.change(field, { target: { value: "key" } });
+  fireEvent.click(within(await screen.findByRole("list", { name: "Cards that match" })).getByRole("button", { name: /Key/ }));
+  expect(await screen.findByDisplayValue("Key")).toBeTruthy();
 });

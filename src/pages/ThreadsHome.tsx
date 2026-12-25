@@ -23,10 +23,12 @@ export default function ThreadsHome({ campaign, settings, onNew, onOpen, onClose
   const [newest] = sessions;
   const theories = alive.filter((e) => e.type === "theory" && UNSETTLED.includes(e.status ?? "open")).slice(0, COUNTS.length);
   const texts = [useText(theories[0]), useText(theories[1]), useText(theories[2])];
-  const [quote] = preview(useText(newest)).split("\n");
+  const said = (text: string) =>
+    preview(linked(text, entities).reduce((now, { key, name }) => now.split(`[[${key}]]`).join(name), text));
+  const [quote] = said(useText(newest)).split("\n");
 
   const links = theories.map((_, n) => linked(texts[n], entities));
-  const lines = links.map((found, n) => preview(found.reduce((text, { key, name }) => text.split(`[[${key}]]`).join(name), texts[n])));
+  const lines = texts.map(said);
   const middle = (name: (typeof entities)[number]) => {
     const at = links.flatMap((found, n) => (found.includes(name) ? [n] : []));
     return at.reduce((sum, n) => sum + n, 0) / at.length;

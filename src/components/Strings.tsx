@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const SAG = 0.75;
 const FLAT = 40;
+const NEAR = 8;
 const PORTS = "[data-scroll], .at-map, .threads-cards";
 
 function drawn(svg: SVGSVGElement) {
@@ -9,8 +10,10 @@ function drawn(svg: SVGSVGElement) {
   const hidden = (end: HTMLElement) => {
     const port = end.closest(PORTS);
     if (!port || port.contains(svg)) return false;
-    const [box, at] = [port.getBoundingClientRect(), end.getBoundingClientRect()];
-    return at.bottom < box.top || at.top > box.bottom || at.right < box.left || at.left > box.right;
+    const { left, top, right, bottom } = port.getBoundingClientRect();
+    const at = end.getBoundingClientRect();
+    const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
+    return y < top - NEAR || y > bottom + NEAR || x < left - NEAR || x > right + NEAR;
   };
   const centre = (end: HTMLElement) => {
     const { left, top, width, height } = end.getBoundingClientRect();
@@ -52,6 +55,7 @@ export default function Strings() {
   return (
     <svg ref={svg} className="threads-strings" aria-hidden="true">
       <path d={path} />
+      <path className="threads-knots" d={path.replace(/Q[^M]*/g, "h0")} />
     </svg>
   );
 }

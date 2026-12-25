@@ -462,7 +462,15 @@ export default function App() {
               />
             ) : place.page === "Map" ? (
               <Suspense fallback={null}>
-                <MapPage kept={place.kept} keep={keep} mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
+                <MapPage
+                  kept={place.kept}
+                  keep={keep}
+                  mapId={place.mapId}
+                  settings={settings}
+                  onShow={(mapId) => void go({ page: "Map", mapId })}
+                  onOpenEntity={openEntity}
+                  onOpenEntry={openSummary}
+                />
               </Suspense>
             ) : place.page === "Search" ? (
               <SearchPage
@@ -470,6 +478,7 @@ export default function App() {
                 search={place.search}
                 onSearch={(search) => setTrail((now) => ({ ...now, now: { ...now.now, search } }))}
                 onOpen={openSummary}
+                onOpenCard={threads ? openEntity : undefined}
               />
             ) : place.page === "Import" ? (
               <Import files={listed} onFiles={setListed} />
