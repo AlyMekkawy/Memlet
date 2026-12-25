@@ -2,9 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const SAG = 0.75;
 const FLAT = 40;
+const PORTS = "[data-scroll], .at-map, .threads-cards";
 
 function drawn(svg: SVGSVGElement) {
   const from = svg.getBoundingClientRect();
+  const hidden = (end: HTMLElement) => {
+    const port = end.closest(PORTS);
+    if (!port || port.contains(svg)) return false;
+    const [box, at] = [port.getBoundingClientRect(), end.getBoundingClientRect()];
+    return at.bottom < box.top || at.top > box.bottom || at.right < box.left || at.left > box.right;
+  };
   const centre = (end: HTMLElement) => {
     const { left, top, width, height } = end.getBoundingClientRect();
     return [left + width / 2 - from.left, top + height / 2 - from.top].map(Math.round);
@@ -14,7 +21,7 @@ function drawn(svg: SVGSVGElement) {
   return [...(board?.querySelectorAll<HTMLElement>("[data-tie]") ?? [])]
     .map((end) => {
       const pin = pins.get(end.dataset.tie);
-      if (!pin) return "";
+      if (!pin || hidden(end) || hidden(pin)) return "";
       const [x, y] = centre(end);
       const [toX, toY] = centre(pin);
       return `M${x} ${y}Q${(x + toX) / 2} ${y + (toY - y) * SAG + (Math.abs(toY - y) < FLAT ? FLAT : 0)} ${toX} ${toY}`;
@@ -35,7 +42,11 @@ export default function Strings() {
     if (!board) return;
     const watch = new ResizeObserver(draw);
     for (const part of [board, ...board.children]) watch.observe(part);
-    return () => watch.disconnect();
+    board.addEventListener("scroll", draw, { capture: true, passive: true });
+    return () => {
+      watch.disconnect();
+      board.removeEventListener("scroll", draw, true);
+    };
   }, []);
 
   return (

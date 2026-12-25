@@ -122,8 +122,8 @@
   .at-mood[aria-pressed=true]{border-color:var(--ink);background:var(--threads-string);color:var(--cover-ink)}
   .at-region[aria-pressed=true]{fill:var(--threads-card);fill-opacity:.7}
 
-  .at-row::before,.at-row[aria-current=true]::before,.at-card::before,.at-types::before,.at-confirm::before,.threads-sheet::before,.stub-panel::before,.at-map::before,.app-spread::after,.app-focused::before,.app-popout::before,.threads-pin,.threads-ends i{content:"";position:absolute;z-index:1;top:-6px;left:calc(50% - 6px);width:12px;height:12px;border-radius:50%;background:var(--threads-string);box-shadow:0 2px 3px rgba(0,0,0,.35);clip-path:none;pointer-events:none}
-  .app-focus-list .at-row::before,.app-focus-list .at-row[aria-current=true]::before,.at-card:has(>.threads-pin)::before,.app-spread:has(>.threads-entity)::after{content:none}
+  .at-row::before,.at-row[aria-current=true]::before,.at-card::before,.at-types::before,.at-confirm::before,.threads-sheet::before,.stub-panel::before,.at-map::before,.app-spread::after,.threads-open::after,.threads-dot,.app-focused::before,.app-popout::before,.threads-pin,.threads-ends i{content:"";position:absolute;z-index:1;top:-6px;left:calc(50% - 6px);width:12px;height:12px;border-radius:50%;background:var(--threads-string);box-shadow:0 2px 3px rgba(0,0,0,.35);clip-path:none;pointer-events:none}
+  .app-focus-list .at-row::before,.app-focus-list .at-row[aria-current=true]::before,.at-card:has(>.threads-pin)::before,.app-spread:has(>:is(.threads-entity,.threads-open))::after{content:none}
   .at-map::before,.app-popout::before{top:4px}
   .app-popout{position:relative}
   .app-focused{position:relative}
@@ -143,6 +143,9 @@
     .at-cards li:nth-child(even)>.at-card{transform:rotate(1.2deg)}
     .threads-pair .at-card:first-of-type{transform:rotate(-1deg)}
     .threads-pair .at-card:last-child{transform:rotate(1.2deg)}
+    .threads-cards li:nth-child(odd){transform:rotate(1.2deg)}
+    .threads-cards li:nth-child(even){transform:rotate(-1.2deg)}
+    .threads-cards section .at-card{transform:rotate(-.8deg)}
     .threads-tied li:nth-child(odd){transform:rotate(.8deg)}
     .threads-tied li:nth-child(even){transform:rotate(-1deg)}
   }
@@ -205,6 +208,30 @@
   .threads-past .at-row{padding-block:var(--space-2)}
   .threads-past .at-title{overflow:hidden;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
   .threads-home .app-foot{margin:0}
+
+  .app-spread:has(>.threads-open){grid-template-columns:clamp(200px,24vw,320px) minmax(0,1fr)}
+  .threads-open{--cards:216px;position:relative;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) var(--cards);gap:var(--space-7);padding:var(--leaf-top) var(--leaf-side) var(--space-6) var(--space-2)}
+  .threads-open::after{top:calc(var(--leaf-top) - 6px);left:calc((100% - var(--cards) - var(--space-7) - var(--leaf-side) + var(--space-2)) / 2 - 6px)}
+  .threads-open>.app-leaf{position:relative;padding:var(--space-6) var(--space-8) var(--space-6) var(--space-7);box-shadow:var(--shadow-sheet);scrollbar-color:var(--field-line) var(--row-selected)}
+  .threads-open .at-entry{min-height:100%;display:flex;flex-direction:column}
+  .threads-open .at-reflection{scroll-margin-top:var(--space-3)}
+  .threads-dot{top:0;right:var(--space-4);left:auto;margin-top:-6px}
+  .threads-open>.threads-strings{z-index:1}
+  .threads-cards{position:relative;z-index:2;min-height:0;margin:0 calc(-1 * var(--space-2));padding:0 var(--space-2) var(--space-3);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .threads-cards h2{margin:0;font-size:15px}
+  .threads-cards ul{display:grid;gap:var(--space-6);margin:var(--space-5) 0 var(--space-6);padding:0;list-style:none}
+  .threads-cards ul .at-meta{color:var(--ink)}
+  .threads-cards section .at-card{margin-top:var(--space-4);min-height:110px;padding:var(--space-5) var(--space-4);background:var(--sheet);box-shadow:var(--shadow-sheet)}
+  .threads-cards section .at-card:hover{background:var(--row-selected)}
+  .threads-bar .at-moods{margin:0 auto 0 0;align-items:center}
+  .threads-bar .at-group-label{margin-right:var(--space-2);padding:0;color:var(--cover-muted)}
+  .threads-bar .at-mood{color:var(--cover-text)}
+  .threads-bar .at-mood:hover{border-color:var(--cover-faint);color:var(--cover-ink)}
+  .threads-bar .at-mood[aria-pressed=true]{border-color:var(--cover-ink)}
+  .threads-bar .at-mood-name{min-width:44px;color:var(--cover-muted)}
+  .threads-bar .at-textlink .at-icon{display:none}
+  .at-leaf-left .app-filter{gap:var(--space-2)}
+  .at-leaf-left .app-filter>*{flex:1 1 130px}
 
   .threads-tag{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:0 var(--space-3);border:0;border-radius:14px;background:var(--threads-string);color:var(--cover-ink);font:700 13px var(--font-ui);white-space:nowrap}
   button.threads-tag:hover{background:var(--cover-ink);color:var(--leather-deep)}
@@ -311,6 +338,17 @@
     .threads-entity>.threads-side{margin-top:var(--space-5)}
     .threads-entity .at-titlefield{font-size:28px}
   }
+  @media (max-width:1100px){
+    .threads-open{display:block;padding-bottom:var(--space-5);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+    .threads-bar>.at-textlink~.at-btn[title]{display:none}
+    .threads-open::after{left:calc((100% - var(--leaf-side) + var(--space-2)) / 2 - 6px)}
+    .threads-open>.app-leaf{min-height:100%;padding:var(--space-4) var(--space-5);overflow:visible}
+    .threads-open .at-entry{min-height:0}
+    .threads-open>.threads-strings,.threads-dot{display:none}
+    .threads-cards{margin:var(--space-6) 0 0;padding:0 var(--space-1);overflow:visible}
+    .threads-cards ul{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--space-4)}
+    .threads-cards section .at-card{min-height:0;max-width:340px}
+  }
   @media (max-height:700px){
     .stub-who{display:flex;align-items:center;gap:var(--space-3)}
     .stub-who .ink-circle img{width:56px;height:56px;margin:0}
@@ -322,6 +360,9 @@
   @media (max-width:640px){
     .app-filter{position:static}
     .threads-last{flex-basis:100%}
+    .threads-bar:has(.at-moods){gap:var(--space-2)}
+    .threads-bar :is(.at-group-label,.at-mood-name){display:none}
+    .threads-bar .at-moods~.at-textlink{padding:0 var(--space-2);font-size:13px}
     .stub-entities,.threads-why{grid-template:none/minmax(0,1fr)}
     .stub-panel{position:relative;max-height:none}
     .threads-why>.threads-sheet{grid-area:auto}

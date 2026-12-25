@@ -4,7 +4,7 @@ import App from "./App";
 import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import * as api from "./api/campaign";
-import { createEntry, listEntries } from "./api/entries";
+import { createEntry, listEntries, popOut, saveEntry } from "./api/entries";
 import { DEFAULT_SETTINGS } from "./state/settings";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
@@ -263,4 +263,62 @@ test("ENT-08 REF-02 an entity's page in Loose Threads keeps every field and show
   await waitFor(() => expect(within(tied).getAllByRole("button").map((b) => b.textContent)).toEqual(["MillPlace · 1 entry", "MirelPlace · 1 entry", "TobinPlace · 1 entry"]));
   fireEvent.click(within(tied).getByRole("button", { name: /Tobin/ }));
   expect(await screen.findByDisplayValue("Tobin")).toBeTruthy();
+});
+
+async function openNote(name: RegExp) {
+  await openHome();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("button", { name: "Journal" }));
+  fireEvent.click(await within(await screen.findByRole("region", { name: "Entries" })).findByRole("button", { name }));
+}
+
+test("REF-01 the Journal in Loose Threads shows a card for each name in the note, in the order they are written", async () => {
+  await openNote(/Who sent us/);
+  await waitFor(() => expect(names("In this note")).toEqual(["Tobin", "Key"]));
+  fireEvent.click(within(screen.getByRole("list", { name: "In this note" })).getByRole("button", { name: /Tobin/ }));
+  expect(await screen.findByRole("button", { name: "All Entities" })).toBeTruthy();
+  cleanup();
+  await openNote(/Night 7/);
+  expect(await screen.findByText(/Type \[\[ to link/)).toBeTruthy();
+});
+
+test("REF-02 under the cards is the open theory that shares the most of them, and nothing when none does", async () => {
+  data.texts.s7 = "The [[mill]], [[tobin]] and the [[key]].";
+  data.texts.t5 = "[[mill]], [[tobin]], [[key]]";
+  data.texts.t3 = data.texts.t5;
+  await openNote(/Night 7/);
+  const theory = within(await screen.findByRole("region", { name: "Related theory" }));
+  await waitFor(() => theory.getByRole("button", { name: "One too many" }));
+  fireEvent.click(theory.getByRole("button", { name: "One too many" }));
+  expect(await screen.findByDisplayValue("One too many")).toBeTruthy();
+  cleanup();
+  data.texts = { s7: "Only the [[ledger]]." };
+  await openNote(/Night 7/);
+  await waitFor(() => expect(names("In this note")).toEqual(["Ledger"]));
+  expect(screen.queryByRole("region", { name: "Related theory" })).toBeNull();
+});
+
+test("SESS-03 FOCUS-01 POP-01 the bar under a session sets the mood, leads to its reflection and holds the note's buttons", async () => {
+  await openNote(/Night 7/);
+  await screen.findByDisplayValue("Night 7");
+  const bar = within(screen.getByRole("contentinfo"));
+  expect(screen.getAllByRole("group", { name: "Mood" }).length).toBe(1);
+  fireEvent.click(bar.getByRole("button", { name: /Great/ }));
+  expect(bar.getByRole("button", { name: /Great/ }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(bar.getByRole("button", { name: "Reflection" }));
+  expect(document.activeElement).toBe(screen.getByLabelText("What stood out"));
+  for (const field of ["What would improve next time", "Private notes"]) expect(screen.getByLabelText(field)).toBeTruthy();
+  fireEvent.click(bar.getByRole("button", { name: "Pop Out" }));
+  await waitFor(() => expect(popOut).toHaveBeenCalledWith("s7"));
+  expect(vi.mocked(saveEntry).mock.calls[0][1].reflection?.mood).toBe(5);
+  fireEvent.click(bar.getByRole("button", { name: "New Note" }));
+  await waitFor(() => expect(createEntry).toHaveBeenCalledWith("note", "New Note"));
+  fireEvent.click(bar.getByRole("button", { name: "Focus Mode" }));
+  expect(await screen.findByRole("button", { name: "Leave Focus Mode" })).toBeTruthy();
+});
+
+test("SESS-03 a note that is not a session has no mood or reflection in its bar", async () => {
+  await openNote(/Who sent us/);
+  await screen.findByDisplayValue("Who sent us?");
+  expect(screen.queryByRole("group", { name: "Mood" })).toBeNull();
+  expect(within(screen.getByRole("contentinfo")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Focus Mode", "Pop Out", "New Note"]);
 });

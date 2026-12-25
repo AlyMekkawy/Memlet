@@ -320,7 +320,7 @@ test("HOME-02 ENT-01 Loose Threads has a bottom bar only where the page has more
     await waitFor(() => expect(nav.getByRole("button", { name: page, current: "page" })).toBeTruthy());
   };
   const bar = () => screen.getByRole("contentinfo").childElementCount;
-  for (const page of ["Settings", "Journal", "Map"]) {
+  for (const page of ["Settings", "Map"]) {
     await go(page);
     expect(bar()).toBe(0);
   }

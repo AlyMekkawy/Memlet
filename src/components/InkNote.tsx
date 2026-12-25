@@ -9,7 +9,7 @@ import { usePortraits } from "./Portraits";
 
 type Props = { text: string; known: Entities; onOpen: (id: string, write: boolean) => void };
 
-const HINT = "Type [[ to link a person or a place.";
+export const HINT = "Type [[ to link a person or a place.";
 
 export default function InkNote({ text, known, onOpen }: Props) {
   const ink = use(Ink);

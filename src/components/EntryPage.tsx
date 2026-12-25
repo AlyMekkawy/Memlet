@@ -1,4 +1,4 @@
-import { use, useEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import type { EntryFull } from "../api/bindings/EntryFull";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { EntryPatch } from "../api/bindings/EntryPatch";
@@ -12,10 +12,12 @@ import { codeOf, EntryBuffer } from "../state/autosave";
 import { firstLine } from "../state/entries";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
 import { isStub, isThreads } from "../state/settings";
+import { NEW } from "../state/shortcuts";
 import Action, { Ink } from "./Action";
 import { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
 import type { Landing } from "../state/places";
+import Bar from "./Bar";
 import EntityFacts from "./EntityFacts";
 import InkBand from "./InkBand";
 import InkNote from "./InkNote";
@@ -23,6 +25,7 @@ import { MoodFace, MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
 import Status from "./Status";
 import StubPage from "./StubPage";
+import ThreadsNote from "./ThreadsNote";
 import { TiedTo } from "./Ties";
 
 let Editor: typeof import("../editor/Editor").default | undefined;
@@ -70,6 +73,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   const footer = useRef<HTMLDivElement>(null);
   const ink = use(Ink) && (layout === "page" || layout === "book");
   const stub = isStub(settings) && layout === "page";
+  const threads = isThreads(settings) && layout === "page";
   const [paused, setPaused] = useState("");
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressed = useRef(false);
@@ -165,8 +169,25 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       </button>
     </>
   );
+  const bar = (reflecting?: ReactNode) => (
+    <Bar>
+      {reflecting}
+      {buttons}
+      <button type="button" className="at-btn" title={NEW} onClick={onNew}>
+        New Note
+      </button>
+    </Bar>
+  );
   if (!loaded || !reflection) {
     const failed = notice && <Status text={notice} />;
+    if (threads) {
+      return (
+        <ThreadsNote id={id} text="" known={known} onOpen={onOpenEntity} onOpenEntry={onOpenEntry}>
+          {failed}
+          {bar()}
+        </ThreadsNote>
+      );
+    }
     return stub ? <StubPage onNew={onNew}>{failed}</StubPage> : failed || null;
   }
   const { entry } = loaded;
@@ -186,7 +207,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     const auto = fresh && title === named.current;
     named.current = firstLine(text);
     clearTimeout(typing.current);
-    if ((ink || stub) && !entity) typing.current = setTimeout(() => setPaused(text), PAUSE);
+    if ((ink || stub || threads) && !entity) typing.current = setTimeout(() => setPaused(text), PAUSE);
     if (auto) setTitle(named.current);
     edit(auto ? { text, title: named.current } : { text });
   }
@@ -396,9 +417,10 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       )}
     </div>
   );
+  const moods = <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />;
   const reflecting = (
     <>
-      <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />
+      {!threads && moods}
       {NOTES.map(([key, label]) => (
         <label key={key} className="at-group-label at-noteline">
           {label}
@@ -598,7 +620,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       <div className="app-actions">
         {kind}
         {deleted}
-        {!stub && tools}
+        {!stub && !threads && tools}
       </div>
       {heading}
       <div className="at-orn">
@@ -636,6 +658,28 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       <StubPage onNew={onNew} side={side} buttons={buttons}>
         {article}
       </StubPage>
+    );
+  }
+  if (threads) {
+    const toReflection = () => {
+      const part = footer.current?.closest("article")?.querySelector(".at-reflection");
+      part?.scrollIntoView?.();
+      part?.querySelector("textarea")?.focus({ preventScroll: true });
+    };
+    return (
+      <ThreadsNote id={id} text={paused} known={known} onOpen={onOpenEntity} onOpenEntry={onOpenEntry}>
+        {article}
+        {bar(
+          reflected && (
+            <>
+              {moods}
+              <button type="button" className="at-textlink" onClick={toReflection}>
+                Reflection
+              </button>
+            </>
+          ),
+        )}
+      </ThreadsNote>
     );
   }
   if (!entity || bare) return article;

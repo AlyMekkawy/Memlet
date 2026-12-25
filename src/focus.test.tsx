@@ -158,9 +158,16 @@ test("FOCUS-01 FOCUS-02 only the title and text stay, and Escape saves and goes 
 });
 
 test("FOCUS-01 Loose Threads hides its top row in focus mode", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   const threads = { ...DEFAULT_SETTINGS, theme: "threads" };
   vi.mocked(getSettings).mockResolvedValueOnce(threads).mockResolvedValueOnce(threads);
-  await focusOn(/Old Map/);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Journal" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Old Map/ }));
+  await screen.findByDisplayValue("Old Map");
+  click("Focus Mode");
+  await screen.findByRole("button", { name: "Leave Focus Mode" });
   await textIn(middle, "torn");
   for (const gone of ["banner", "navigation", "contentinfo"]) expect(screen.queryByRole(gone)).toBeNull();
   escape();

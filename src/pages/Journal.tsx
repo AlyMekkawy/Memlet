@@ -12,7 +12,7 @@ import StubPage from "../components/StubPage";
 import { useEntities } from "../state/entities";
 import { arrows, byPlayDate, FIRST_STEP, useEntries } from "../state/entries";
 import { type Keeping, type Landing, useKeep } from "../state/places";
-import { isStub } from "../state/settings";
+import { isStub, isThreads } from "../state/settings";
 
 const GROUPS: [EntryType, string][] = [
   ["session", "Sessions"],
@@ -198,6 +198,14 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
       <>
         {list}
         {entryId ? note : <StubPage onNew={onNew}>{note}</StubPage>}
+      </>
+    );
+  }
+  if (entryId && isThreads(settings)) {
+    return (
+      <>
+        {list}
+        {note}
       </>
     );
   }
