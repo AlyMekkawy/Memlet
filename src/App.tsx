@@ -494,7 +494,7 @@ export default function App() {
             ) : place.page === "Recovery" ? (
               <Recovery onOpen={openSummary} />
             ) : place.page === "Settings" ? (
-              <SettingsPage settings={settings} onSettings={change} onOpenPage={openPage} />
+              <SettingsPage campaign={campaign} settings={settings} onSettings={change} onOpenPage={openPage} />
             ) : (
               <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
             )}

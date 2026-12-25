@@ -15,6 +15,7 @@ export const createCampaign = (parent: string, name: string) =>
 export const closeCampaign = () => invoke<null>("campaign_close");
 export const recentCampaigns = () => invoke<RecentCampaign[]>("campaign_recent");
 export const revealCampaignFolder = () => invoke<null>("campaign_reveal_folder");
+export const revealRecordings = () => invoke<null>("recordings_reveal_folder");
 export const getSettings = () => invoke<Settings>("settings_get");
 export const updateSettings = (patch: SettingsPatch) => invoke<Settings>("settings_set", { patch });
 export const setDefaultFolder = (defaultFolder: string) => updateSettings({ defaultFolder });

@@ -11,6 +11,7 @@ use crate::error::{AppError, ErrorCode};
 use crate::files::{failed, write_atomic};
 
 pub type Shortcuts = BTreeMap<String, Option<String>>;
+pub type Recordings = BTreeMap<String, PathBuf>;
 
 const MAX_RECENT: usize = 12;
 
@@ -42,6 +43,7 @@ pub struct Settings {
     pub shortcuts: Shortcuts,
     pub theme: String,
     pub ai: bool,
+    pub recordings: Recordings,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -58,6 +60,7 @@ impl Default for Settings {
             shortcuts: Shortcuts::new(),
             theme: THEMES[0].into(),
             ai: false,
+            recordings: Recordings::new(),
             window: None,
         }
     }
@@ -293,6 +296,9 @@ impl Settings {
         }
         if let Some(ai) = patch.ai {
             self.ai = ai;
+        }
+        if let Some(recordings) = patch.recordings {
+            self.recordings.extend(recordings);
         }
         Ok(())
     }

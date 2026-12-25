@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   theme: "book",
   ai: false,
+  recordings: {},
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;

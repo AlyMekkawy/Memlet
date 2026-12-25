@@ -34,7 +34,7 @@ vi.mock("./api/entries", () => ({
 }));
 
 const m = vi.mocked(api);
-const strahd = { path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null, upgraded: null };
+const strahd = { id: "c1", path: "C:/Games/Strahd", name: "Curse of Strahd", recentsError: null, upgraded: null };
 
 const settings = {
   recent: [],
@@ -46,6 +46,7 @@ const settings = {
   shortcuts: {},
   theme: "book",
   ai: false,
+  recordings: {},
 };
 
 beforeEach(() => {

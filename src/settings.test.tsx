@@ -12,10 +12,11 @@ import stub from "./styles/stub.css?raw";
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
   recentCampaigns: vi.fn(async () => [{ path: "C:/G", name: "Strahd", missing: false }]),
-  openCampaign: vi.fn(async () => ({ path: "C:/G", name: "Strahd", recentsError: null })),
+  openCampaign: vi.fn(async () => ({ id: "c1", path: "C:/G", name: "Strahd", recentsError: null })),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+  revealRecordings: vi.fn(async () => null),
   appVersion: vi.fn(async () => "0.1.0"),
   setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
@@ -57,6 +58,7 @@ beforeEach(() => {
     shortcuts: {},
     theme: "book",
     ai: false,
+    recordings: {},
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -106,6 +108,31 @@ test("TRN-09 AI is off until it is turned on, and can be turned off again", asyn
   fireEvent.click(ai);
   await waitFor(() => expect(settings.ai).toBe(false));
   expect(ai.checked).toBe(false);
+});
+
+test("TRN-02 the recordings folder of this campaign can be chosen and shown, also while AI is off", async () => {
+  settings.recordings = { other: "C:/Other" };
+  await openSettings();
+  expect(settings.ai).toBe(false);
+  expect(await screen.findByText("Session recordings for this campaign: none")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show Recordings Folder" })).toBeNull();
+
+  m.updateSettings.mockClear();
+  m.pickFolder.mockResolvedValueOnce(null);
+  fireEvent.click(screen.getByRole("button", { name: "Set Recordings Folder…" }));
+  await waitFor(() => expect(m.pickFolder).toHaveBeenCalledWith(undefined));
+  expect(m.updateSettings).not.toHaveBeenCalled();
+  m.pickFolder.mockResolvedValueOnce("D:/Audio");
+  fireEvent.click(screen.getByRole("button", { name: "Set Recordings Folder…" }));
+  expect(await screen.findByText("Session recordings for this campaign: D:/Audio")).toBeTruthy();
+  expect(m.updateSettings).toHaveBeenLastCalledWith({ recordings: { c1: "D:/Audio" } });
+
+  m.revealRecordings.mockRejectedValueOnce({ code: "IO", message: "It isn't there.", detail: null });
+  fireEvent.click(screen.getByRole("button", { name: "Show Recordings Folder" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("It isn't there.");
+  fireEvent.click(screen.getByRole("button", { name: "Show Recordings Folder" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(m.revealRecordings).toHaveBeenCalledTimes(2);
 });
 
 test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N makes a note", async () => {

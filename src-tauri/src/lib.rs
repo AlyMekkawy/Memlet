@@ -44,6 +44,7 @@ pub fn run() {
             cmd::campaign_close,
             cmd::campaign_recent,
             cmd::campaign_reveal_folder,
+            cmd::recordings_reveal_folder,
             cmd::settings_get,
             cmd::settings_set,
             windows::close_heard,
