@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
-import type { Piece } from "../api/bindings/Piece";
 import type { SearchHit } from "../api/bindings/SearchHit";
 import type { PageKind } from "../api/bindings/PageKind";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
 import { searchEntries } from "../api/search";
 import { details, kindOf } from "../components/EntryRow";
+import Marked from "../components/Marked";
 import Paige from "../components/Paige";
 import { arrows, useReloading } from "../state/entries";
 import type { Search as Asked } from "../state/places";
@@ -140,14 +140,3 @@ export default function Search({ search, onSearch, onOpen }: Props) {
     </section>
   );
 }
-
-const Marked = ({ pieces }: { pieces: Piece[] }) =>
-  pieces.map(({ text, hit }, n) =>
-    hit ? (
-      <mark key={n} className="at-mark">
-        {text}
-      </mark>
-    ) : (
-      text
-    ),
-  );

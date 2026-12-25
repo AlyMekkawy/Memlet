@@ -319,13 +319,14 @@ test("HOME-02 ENT-01 Loose Threads has a bottom bar only where the page has more
     fireEvent.click(nav.getByRole("button", { name: page }));
     await waitFor(() => expect(nav.getByRole("button", { name: page, current: "page" })).toBeTruthy());
   };
+  const bar = () => screen.getByRole("contentinfo").childElementCount;
   for (const page of ["Settings", "Journal", "Map"]) {
     await go(page);
-    expect(screen.queryByRole("contentinfo")).toBeNull();
+    expect(bar()).toBe(0);
   }
   press("KeyK");
   await screen.findByRole("searchbox");
-  expect(screen.queryByRole("contentinfo")).toBeNull();
+  expect(bar()).toBe(0);
   for (const [page, action] of [
     ["Home", "New Session"],
     ["Sessions", "New Session"],
@@ -336,7 +337,7 @@ test("HOME-02 ENT-01 Loose Threads has a bottom bar only where the page has more
   }
   fireEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "New Entity" }));
   expect(await screen.findByRole("heading", { name: "New Entity" })).toBeTruthy();
-  expect(screen.queryByRole("contentinfo")).toBeNull();
+  expect(bar()).toBe(0);
 });
 
 test("SET-01 every icon Inkblot redraws is still an icon of the app", () => {

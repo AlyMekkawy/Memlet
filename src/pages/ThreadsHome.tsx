@@ -1,4 +1,4 @@
-import { createPortal } from "react-dom";
+import Bar from "../components/Bar";
 import EntryRow from "../components/EntryRow";
 import Paige from "../components/Paige";
 import Strings from "../components/Strings";
@@ -12,7 +12,7 @@ const COUNTS = ["One thing", "Two things", "Three things"];
 const NAMES = 6;
 const SESSIONS = 6;
 
-export default function ThreadsHome({ campaign, settings, onNew, onOpen, onClosed, bar }: HomeProps & { bar: HTMLElement | null }) {
+export default function ThreadsHome({ campaign, settings, onNew, onOpen, onClosed }: HomeProps) {
   const { entries, ready, error } = useEntries();
   const { entities, types } = useEntities();
   const { status, reveal, close } = useCampaign(campaign, onClosed);
@@ -131,10 +131,9 @@ export default function ThreadsHome({ campaign, settings, onNew, onOpen, onClose
           Close Campaign
         </button>
       </div>
-      {bar &&
-        ready &&
-        createPortal(
-          newest ? (
+      {ready && (
+        <Bar>
+          {newest ? (
             <>
               <p className="threads-last">
                 Last time{newest.sessionNumber !== null && `, session ${newest.sessionNumber}`}: “{quote || newest.title}”
@@ -150,9 +149,9 @@ export default function ThreadsHome({ campaign, settings, onNew, onOpen, onClose
             <button type="button" className="at-btn" onClick={onNew}>
               New Session
             </button>
-          ),
-          bar,
-        )}
+          )}
+        </Bar>
+      )}
     </section>
   );
 }

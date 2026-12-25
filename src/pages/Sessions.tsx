@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { Settings } from "../api/bindings/Settings";
 import Action from "../components/Action";
+import Bar from "../components/Bar";
 import EntryRow from "../components/EntryRow";
 import { MoodFace, MoodPicker } from "../components/Mood";
 import Paige from "../components/Paige";
@@ -114,6 +115,11 @@ export default function Sessions({ kept, keep, settings, onNew, onOpen }: Props)
           </tbody>
         </table>
       </section>
+      <Bar>
+        <button type="button" className="at-btn" onClick={onNew}>
+          New Session
+        </button>
+      </Bar>
     </>
   );
 }

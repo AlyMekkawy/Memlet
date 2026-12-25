@@ -11,7 +11,7 @@ import { convertEntry, deleteEntry, getEntry, onEntryChanged, popOut, restoreEnt
 import { codeOf, EntryBuffer } from "../state/autosave";
 import { firstLine } from "../state/entries";
 import { type Entities, nameTaken, suggestKey } from "../state/entities";
-import { isStub } from "../state/settings";
+import { isStub, isThreads } from "../state/settings";
 import Action, { Ink } from "./Action";
 import { appearanceStyle } from "./Appearance";
 import type { Target } from "../editor/references";
@@ -23,6 +23,7 @@ import { MoodFace, MoodPicker } from "./Mood";
 import Portraits from "./Portraits";
 import Status from "./Status";
 import StubPage from "./StubPage";
+import { TiedTo } from "./Ties";
 
 let Editor: typeof import("../editor/Editor").default | undefined;
 
@@ -546,6 +547,49 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
         {note}
         <InkNote text={paused} known={known} onOpen={onOpenEntity} />
       </div>
+    );
+  }
+  if (entity && layout === "book" && isThreads(settings)) {
+    return (
+      <article className="threads-entity" data-scroll="page" onBlur={flush}>
+        <EntityFacts
+          entity={{ ...entity, deleted: entry.deleted }}
+          known={known}
+          reflections={settings.reflections}
+          onEdit={editFacts}
+          onSave={async () => buffer.current?.flush()}
+          onOpen={onOpenEntry}
+          onBack={onBack}
+          arrange={({ back, kind, looks, mentioned, key }) => (
+            <>
+              <div className="threads-head">
+                {heading}
+                {kind}
+                {deleted}
+                {back}
+              </div>
+              <div className="threads-notices">{notices}</div>
+              <section className="threads-sheet" aria-label="Entity">
+                {portraits}
+                {looks}
+                {key}
+              </section>
+              <section className="threads-sheet at-leaf-right" aria-label="Entity text" tabIndex={-1}>
+                <div className="threads-tools">
+                  <h2>Your notes</h2>
+                  {tools}
+                </div>
+                {writing}
+                {foot}
+              </section>
+              <div className="threads-side">
+                <section className="threads-sheet">{mentioned}</section>
+                <TiedTo id={id} known={known} onOpen={onOpenEntity} />
+              </div>
+            </>
+          )}
+        />
+      </article>
     );
   }
   const reflected = session && settings.reflections;

@@ -17,6 +17,7 @@ import {
   saveEntry,
 } from "./api/entries";
 import { Ink } from "./components/Action";
+import { BarPlace } from "./components/Bar";
 import Drip from "./components/Drip";
 import Paige from "./components/Paige";
 import { Saving } from "./components/Status";
@@ -81,7 +82,7 @@ export default function App() {
   const [asked, setAsked] = useState(0);
   const [landing, setLanding] = useState<Landing>({ write: false });
   const [listed, setListed] = useState<Listed[]>([]);
-  const [homeBar, setHomeBar] = useState<HTMLElement | null>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
   const making = useRef(false);
   const unread = useRef(false);
@@ -277,8 +278,6 @@ export default function App() {
   const barred = stub && (place.page === "Home" || place.page === "Journal" || (place.page === "Entities" && !place.creating && !entityOpen));
   const spread = !focused && !["Home", "Map", "Search", ...TOOLS].includes(place.page) && (place.page !== "Entities" || entityOpen);
 
-  const bars = threads && !focused;
-
   return (
     <Ink value={ink}>
       <div className="app">
@@ -384,6 +383,7 @@ export default function App() {
         </header>)}
         {!focused && !banded && !stub && !threads && <Drip />}
         <div className={focused ? "app-book app-focused" : "app-book"}>
+          <BarPlace value={bar}>
           <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
             {!ready ? (
               <Welcome onOpened={opened} />
@@ -427,7 +427,6 @@ export default function App() {
                 onNew={() => void startSession()}
                 onOpen={openSummary}
                 onClosed={() => setCampaign(null)}
-                bar={homeBar}
               />
             ) : place.page === "Home" ? (
               <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
@@ -482,6 +481,7 @@ export default function App() {
               <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
             )}
           </main>
+          </BarPlace>
           {ink && !focused && (
             <nav className="app-dock" aria-label="Pages">
               {([...TABS, "Settings"] as const).map((page) => (
@@ -531,21 +531,7 @@ export default function App() {
             </nav>
           )}
         </div>
-        {bars && place.page === "Home" && <footer className="threads-bar" ref={setHomeBar} />}
-        {bars && place.page === "Sessions" && (
-          <footer className="threads-bar">
-            <button type="button" className="at-btn" onClick={() => void startSession()}>
-              New Session
-            </button>
-          </footer>
-        )}
-        {bars && place.page === "Entities" && !entityOpen && !place.creating && (
-          <footer className="threads-bar">
-            <button type="button" className="at-btn" onClick={newEntity}>
-              New Entity
-            </button>
-          </footer>
-        )}
+        {threads && !focused && <footer className="threads-bar" ref={setBar} />}
       </div>
     </Ink>
   );

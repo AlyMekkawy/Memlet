@@ -28,6 +28,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   onSettingsChanged: vi.fn(() => () => undefined),
 }));
 vi.mock("./api/images", () => ({
+  imageUrl: (id: string) => `image:${id}`,
   listPortraits: vi.fn(async () => []),
   onImagesChanged: () => () => undefined,
 }));
@@ -41,6 +42,8 @@ vi.mock("./api/entries", () => ({
     revision: 1,
   })),
   createEntry: vi.fn(() => new Promise(() => undefined)),
+  saveEntry: vi.fn(async () => ({ revision: 2 })),
+  popOut: vi.fn(async () => null),
   onEntryChanged: () => () => undefined,
   onReconcileFinished: () => () => undefined,
   onShowEntry: vi.fn(() => () => undefined),
@@ -50,7 +53,10 @@ vi.mock("./api/entries", () => ({
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => data.entities),
   listEntityTypes: vi.fn(async () => [{ key: "place", name: "Place" }]),
-  listMentions: vi.fn(async () => []),
+  listMentions: vi.fn(async (id: string) => {
+    const { key } = (data.entities as EntitySummary[]).find((e) => e.entryId === id) as EntitySummary;
+    return (data.entries as EntrySummary[]).filter((e) => !e.deleted && data.texts[e.id]?.toLowerCase().includes(`[[${key}]]`));
+  }),
   onEntitiesChanged: () => () => undefined,
 }));
 
@@ -83,7 +89,7 @@ async function openHome() {
   fireEvent.click(await screen.findByRole("button", { name: /Strahd/ }));
   await screen.findByRole("navigation", { name: "Pages" });
 }
-const names = (list: string) => within(screen.getByRole("list", { name: list })).getAllByRole("button").map((b) => b.querySelector(".at-title")?.textContent);
+const names = (list: string) => within(screen.getByRole("list", { name: list })).queryAllByRole("button").map((b) => b.querySelector(".at-title")?.textContent);
 
 test("HOME-01 Loose Threads pins the three theories edited last that are not settled, with their first lines", async () => {
   await openHome();
@@ -159,4 +165,102 @@ test("HOME-01 THEME-05 an empty campaign and a failed read each say so, and Clos
   await openHome();
   expect(await screen.findByText("The disk is gone.")).toBeTruthy();
   expect(screen.queryByText(/Press Ctrl\+N/)).toBeNull();
+});
+
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const panel = () => within(screen.getByRole("complementary", { name: "Selected entity" }));
+const strings = () => document.querySelector(".threads-strings path")?.getAttribute("d")?.match(/M/g)?.length ?? 0;
+const tags = () => screen.queryAllByRole("button", { name: /^Why / }).map((b) => b.getAttribute("aria-label"));
+
+async function openEntities(width = 1280) {
+  vi.stubGlobal("innerWidth", width);
+  await openHome();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("button", { name: "Entities" }));
+  await screen.findByRole("list", { name: "Entities" });
+  await button(/^PlaceKey/);
+}
+
+test("ENT-06 REF-02 a click in Loose Threads selects a card, ties it to its neighbours and shows it beside the board", async () => {
+  await openEntities();
+  expect(strings()).toBe(0);
+  fireEvent.click(await button(/^PlaceKey/));
+  expect((await button(/^PlaceKey/)).getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() => expect(tags()).toEqual([
+    "Why Key and Mill are tied: 1 entry", "Why Key and Mirel are tied: 1 entry", "Why Key and Tobin are tied: 1 entry",
+  ]));
+  expect(strings()).toBe(3);
+  panel().getByRole("heading", { name: "Key" });
+  expect(await panel().findByRole("button", { name: /Who sent us/ })).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  fireEvent.click(await button("Open Page"));
+  expect(await screen.findByDisplayValue("Key")).toBeTruthy();
+  fireEvent.click(await button("Back"));
+  await waitFor(async () => expect((await button(/^PlaceKey/)).getAttribute("aria-pressed")).toBe("true"));
+});
+
+test("ENT-06 a card in Loose Threads opens with a double-click or Enter, and with one click in a small window", async () => {
+  await openEntities();
+  fireEvent.doubleClick(await button(/^PlaceKey/));
+  expect(await screen.findByDisplayValue("Key")).toBeTruthy();
+  fireEvent.click(await button("All Entities"));
+  fireEvent.keyDown(await button(/^PlaceKey/), { key: "Enter" });
+  expect(await screen.findByDisplayValue("Key")).toBeTruthy();
+  cleanup();
+  await openEntities(600);
+  fireEvent.click(await button(/^PlaceKey/));
+  expect(await screen.findByDisplayValue("Key")).toBeTruthy();
+});
+
+test("ENT-06 ENT-07 Loose Threads filters its board by type and name, and a selected card that is filtered out ties nothing", async () => {
+  await openEntities();
+  const types = within(screen.getByRole("group", { name: "Filter by type" }));
+  expect(types.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Place", "Edit Types"]);
+  fireEvent.click(await button(/^PlaceKey/));
+  await waitFor(() => expect(tags().length).toBe(3));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter by name" }), { target: { value: "mi" } });
+  expect(names("Entities")).toEqual(["Mill", "Mirel"]);
+  expect([tags().length, strings()]).toEqual([0, 0]);
+  const bar = within(screen.getByRole("contentinfo"));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter by name" }), { target: { value: "ree" } });
+  expect(names("Entities")).toEqual([]);
+  fireEvent.click(bar.getByRole("checkbox", { name: "Include deleted entities" }));
+  expect(names("Entities")).toEqual(["Reeve"]);
+  fireEvent.click(bar.getByRole("button", { name: "New Entity" }));
+  expect(await screen.findByRole("heading", { name: "New Entity" })).toBeTruthy();
+});
+
+test("REF-02 pressing a string's label shows the writing that ties the two, and Escape or Back to All returns to it", async () => {
+  data.texts.s8 = "We slept. The [[key]] opened the [[mill]]!";
+  await openEntities();
+  fireEvent.click(await button(/^PlaceKey/));
+  fireEvent.click(await button("Why Key and Mill are tied: 2 entries"));
+  const why = within(await screen.findByRole("region", { name: "Why Key and Mill are tied" }));
+  expect(why.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["What turns the wheel?", "Night 8"]);
+  expect(why.getByText(/opened the/).textContent).toBe("The Key opened the Mill!");
+  expect([...document.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Mill", "Key", "Key", "Mill"]);
+  expect(why.queryByText(/We slept/)).toBeNull();
+  expect(screen.queryByRole("list", { name: "Entities" })).toBeNull();
+  expect(strings()).toBe(1);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(document.activeElement).toBe(await button("Why Key and Mill are tied: 2 entries"));
+  fireEvent.click(await button("Why Key and Mill are tied: 2 entries"));
+  fireEvent.click(await button("Back to All"));
+  fireEvent.click(await button("Why Key and Mill are tied: 2 entries"));
+  fireEvent.click(await button("Open Entry Night 8"));
+  expect(await screen.findByDisplayValue("Night 8")).toBeTruthy();
+  fireEvent.click(await button("Back"));
+  expect(await screen.findByRole("region", { name: "Why Key and Mill are tied" })).toBeTruthy();
+});
+
+test("ENT-08 REF-02 an entity's page in Loose Threads keeps every field and shows the cards it is tied to", async () => {
+  await openEntities();
+  fireEvent.doubleClick(await button(/^PlaceKey/));
+  expect(await screen.findByDisplayValue("Key")).toBeTruthy();
+  for (const field of ["Entity type", "Visual description", "Lookup key", "Text"]) expect(screen.getByLabelText(field)).toBeTruthy();
+  for (const action of ["All Entities", "Add Pictures…", "Delete Entity", "Focus Mode", "Pop Out"]) expect(await button(action)).toBeTruthy();
+  expect(await screen.findByRole("button", { name: /Who sent us/ })).toBeTruthy();
+  const tied = await screen.findByRole("list", { name: "Tied to" });
+  await waitFor(() => expect(within(tied).getAllByRole("button").map((b) => b.textContent)).toEqual(["MillPlace · 1 entry", "MirelPlace · 1 entry", "TobinPlace · 1 entry"]));
+  fireEvent.click(within(tied).getByRole("button", { name: /Tobin/ }));
+  expect(await screen.findByDisplayValue("Tobin")).toBeTruthy();
 });

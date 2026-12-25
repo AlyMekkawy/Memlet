@@ -28,6 +28,7 @@ export type Kept = {
   listed?: boolean;
   undecided?: boolean;
   chosen?: string | null;
+  why?: string | null;
 };
 export type Keeping = { kept: Kept; keep: RefObject<Kept> };
 

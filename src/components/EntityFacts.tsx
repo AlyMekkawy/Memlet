@@ -21,9 +21,10 @@ type Props = {
   onBack?: () => void;
   children?: ReactNode;
   banded?: boolean;
+  arrange?: (parts: Record<"back" | "kind" | "looks" | "mentioned" | "key", ReactNode>) => ReactNode;
 };
 
-export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack, children, banded }: Props) {
+export default function EntityFacts({ entity, known, reflections, onEdit, onSave, onOpen, onBack, children, banded, arrange }: Props) {
   const read = useCallback(() => listMentions(entity.entryId), [entity.entryId]);
   const { types } = known;
   const { value: mentions, error } = useReloading(read, NONE, onEntryChanged);
@@ -64,29 +65,34 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
     </>
   );
 
+  const back = onBack && (
+    <Action icon="list" onClick={onBack}>
+      All Entities
+    </Action>
+  );
+  const kind = (
+    <select
+      className="at-stamp"
+      aria-label="Entity type"
+      disabled={entity.deleted}
+      value={entity.typeKey}
+      onChange={(e) => onEdit({ typeKey: e.currentTarget.value })}
+    >
+      {types.map((t) => (
+        <option key={t.key} value={t.key}>
+          {t.name}
+        </option>
+      ))}
+      {!types.some((t) => t.key === entity.typeKey) && <option value={entity.typeKey}>{entity.typeKey}</option>}
+    </select>
+  );
+  const key = <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />;
+  if (arrange) return arrange({ back, kind, looks, mentioned, key });
+
   return (
     <>
-      {onBack && (
-        <Action icon="list" onClick={onBack}>
-          All Entities
-        </Action>
-      )}
-      <div className="app-actions">
-        <select
-          className="at-stamp"
-          aria-label="Entity type"
-          disabled={entity.deleted}
-          value={entity.typeKey}
-          onChange={(e) => onEdit({ typeKey: e.currentTarget.value })}
-        >
-          {types.map((t) => (
-            <option key={t.key} value={t.key}>
-              {t.name}
-            </option>
-          ))}
-          {!types.some((t) => t.key === entity.typeKey) && <option value={entity.typeKey}>{entity.typeKey}</option>}
-        </select>
-      </div>
+      {back}
+      <div className="app-actions">{kind}</div>
       {children}
       {banded ? (
         <>
@@ -99,7 +105,7 @@ export default function EntityFacts({ entity, known, reflections, onEdit, onSave
           {mentioned}
         </>
       )}
-      <LookupKey key={entity.key} entity={entity} known={known} onSave={onSave} />
+      {key}
     </>
   );
 }

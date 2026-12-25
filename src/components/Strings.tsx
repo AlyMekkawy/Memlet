@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const SAG = 0.75;
+const FLAT = 40;
 
 function drawn(svg: SVGSVGElement) {
   const from = svg.getBoundingClientRect();
@@ -16,7 +17,7 @@ function drawn(svg: SVGSVGElement) {
       if (!pin) return "";
       const [x, y] = centre(end);
       const [toX, toY] = centre(pin);
-      return `M${x} ${y}Q${(x + toX) / 2} ${y + (toY - y) * SAG} ${toX} ${toY}`;
+      return `M${x} ${y}Q${(x + toX) / 2} ${y + (toY - y) * SAG + (Math.abs(toY - y) < FLAT ? FLAT : 0)} ${toX} ${toY}`;
     })
     .join("");
 }
