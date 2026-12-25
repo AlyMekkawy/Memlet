@@ -1,23 +1,11 @@
 # Memlet
 
-A Windows desktop journal for tabletop RPG campaigns. Everything is stored as plain files in one folder per campaign.
+A Windows desktop journal for tabletop RPG campaigns.
 
-> **Status:** everything planned for version 1 is built. There is no public release yet, so you build it yourself.
+> **Status:** v1 is out! Work on v2 is already underway :D
 
-## Roadmap
-
-| Milestone | Scope | State |
-|---|---|---|
-| M0 | Compiles, installs and launches | Done |
-| M1 | Campaigns: open, create, lock, recents, reconcile, safe writes | Done |
-| M2 | Write path: editor, autosave, sessions and reflections | Done |
-| M3 | Entities and `[[references]]`, safe key rename | Done |
-| M4 | Workspace: focus mode, side panes, pop-outs, shortcuts | Done |
-| M5 | Portraits and maps | Done |
-| M6 | Search, import, recovery | Done |
-| M7 | Hardening: big campaigns, upgrades from older versions, clear errors, offline, installer | Done |
-
-Later: more themes, audio transcription of sessions (v2), shared Google notes (v3).
+## Check it out
+https://github.com/user-attachments/assets/d768f10a-a82c-4f09-8b5f-b3a9b26fcf12
 
 ## Tech stack
 
