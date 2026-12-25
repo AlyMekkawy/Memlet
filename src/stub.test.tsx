@@ -8,6 +8,7 @@ import * as api from "./api/campaign";
 import { listMentions } from "./api/entities";
 import { createEntry, getEntry, listEntries, popOut, saveEntry } from "./api/entries";
 import { initials } from "./state/entities";
+import css from "./styles/stub.css?raw";
 
 const entry = (id: string, title: string, more: Partial<EntrySummary> = {}): EntrySummary => ({
   id, title, type: "note", deleted: false, updatedAt: "2026-12-20T10:00:00Z", status: null, sessionNumber: null, sessionDate: null, mood: null, isEntity: false, ...more,
@@ -365,4 +366,11 @@ test("ENT-06 ENT-07 Stub filters entities by type with one button for each type,
   fireEvent.click(await button("New Entity"));
   await screen.findByRole("heading", { name: "New Entity" });
   expect(within(screen.getByRole("banner")).getByRole("button", { name: "New Note" })).toBeTruthy();
+});
+
+test("ENT-02: every entity type has a colour of its own, and none looks picked", () => {
+  const kinds = [...css.matchAll(/^ {2}\[data-kind(?:=(\w+))?\]\{background:var\((--[\w-]+)\)\}/gm)];
+  expect(kinds.map(([, kind]) => kind)).toEqual([undefined, "character", "place", "item", "faction", "other"]);
+  const colours = [...kinds.map(([, , name]) => name), "--stub-sand"].map((name) => css.split(`${name}:`)[1]?.slice(0, 7));
+  expect(new Set(colours).size).toBe(7);
 });

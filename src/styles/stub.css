@@ -5,6 +5,9 @@
   --stub-npc:#9cc4f0;
   --stub-place:#b79cf0;
   --stub-item:#f2a99b;
+  --stub-faction:#a5d6b5;
+  --stub-other:#d9cfe6;
+  --stub-own:#e9a8cf;
   --stub-raised:var(--stub-card);
   --stub-hover:#554d7c;
   --parchment:#48416b;
@@ -181,10 +184,12 @@
   .stub-bar .at-textlink{background:var(--parchment)}
   .stub-bar .at-icon{display:none}
   .stub-bar .at-textlink:hover{background:var(--stub-hover)}
-  [data-kind]{background:var(--stub-sand)}
+  [data-kind]{background:var(--stub-own)}
   [data-kind=character]{background:var(--stub-npc)}
   [data-kind=place]{background:var(--stub-place)}
   [data-kind=item]{background:var(--stub-item)}
+  [data-kind=faction]{background:var(--stub-faction)}
+  [data-kind=other]{background:var(--stub-other)}
   .ink-bubble{display:flex;flex-direction:column;align-items:center;gap:var(--space-2);width:100%;padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:inherit;font:400 13px/1.3 var(--font-ui)}
   .ink-circle{flex:none;display:grid;place-items:center;overflow:hidden;width:var(--bubble,68px);aspect-ratio:1;border:3px solid var(--cover-ink);border-radius:50%;color:var(--stub-deep);font:700 max(14px,calc(var(--bubble,68px) * .3))/1 var(--font-ui)}
   .ink-circle img{width:100%;height:100%;object-fit:cover;object-position:50% 20%}
