@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::Campaign;
+use memlet_lib::ai::notes::PRESETS;
 use memlet_lib::commands::campaign::SettingsPatch;
 use memlet_lib::settings::{NormalPlace, Settings, WindowPlace};
 
@@ -409,4 +410,22 @@ fn trn_18_trn_19_only_known_engines_and_backends_can_be_chosen() {
         (settings.engine.as_str(), settings.backend.as_str()),
         ("names", "cpu")
     );
+}
+
+#[test]
+fn trn_08_edited_instructions_are_kept_until_the_default_is_restored() {
+    let mut settings = Settings::default();
+    assert!(!settings.advanced && settings.instructions.is_empty());
+    let own = |preset: &str, text: &str| SettingsPatch {
+        instructions: Some([(preset.to_string(), text.to_string())].into()),
+        ..Default::default()
+    };
+    settings.apply(own("recap", "Only the fights.")).unwrap();
+    settings.apply(own("short", "One line.")).unwrap();
+    assert_eq!(settings.instructions.len(), 2);
+    settings.apply(own("recap", PRESETS[0].2)).unwrap();
+    settings.apply(own("short", "")).unwrap();
+    assert!(settings.instructions.is_empty());
+    assert!(settings.apply(own("poem", "Rhyme.")).is_err());
+    assert!(settings.apply(own("recap", &"a".repeat(4001))).is_err());
 }

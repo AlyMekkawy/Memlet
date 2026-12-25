@@ -6,6 +6,7 @@ import { downloadParts, revealModels, stopDownload } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { doneOf, PARTS, sizeOf, useParts } from "../state/ai";
 import Action from "./Action";
+import Instructions from "./Instructions";
 import Status from "./Status";
 
 const BACKENDS = [
@@ -108,6 +109,7 @@ export default function AiSettings({ settings, onSettings }: Props) {
             </label>
             {cuda && settings.engine !== "names" && <span className="at-meta">{cuda}</span>}
           </div>
+          <Instructions settings={settings} onSettings={onSettings} />
           <ul className="app-list at-files">{found.parts.filter(({ kind }) => found.nvidia || (kind !== "cuda" && kind !== "names")).map(row)}</ul>
           <div className="app-actions">
             <span className="at-meta">Models are kept in {found.folder}</span>

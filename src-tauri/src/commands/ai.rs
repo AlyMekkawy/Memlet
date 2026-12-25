@@ -3,6 +3,7 @@ use std::fs;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::campaign::{AppState, reveal};
+use crate::ai::notes::{Preset, presets};
 use crate::ai::parts::{PartKind, Parts};
 use crate::ai::{Ai, Places, Told};
 use crate::error::{AppError, ErrorCode};
@@ -41,6 +42,11 @@ impl AppState {
 #[tauri::command(async)]
 pub fn part_list(state: State<AppState>) -> Result<Parts, AppError> {
     Ok(state.with_ai()?.parts())
+}
+
+#[tauri::command]
+pub fn preset_list() -> Vec<Preset> {
+    presets()
 }
 
 #[tauri::command(async)]

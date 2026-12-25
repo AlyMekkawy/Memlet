@@ -27,6 +27,10 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 vi.mock("./api/ai", () => ({
   listParts: vi.fn(),
   downloadParts: vi.fn(async () => null),
+  listPresets: vi.fn(async () => [
+    { id: "recap", name: "Session Recap", instructions: "Write a recap." },
+    { id: "short", name: "Short Summary", instructions: "Ten lines." },
+  ]),
   stopDownload: vi.fn(async () => null),
   revealModels: vi.fn(async () => null),
   onPartsChanged: vi.fn(() => () => undefined),
@@ -71,6 +75,8 @@ beforeEach(() => {
     recordings: {},
     engine: "builtin",
     backend: "auto",
+    advanced: false,
+    instructions: {},
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -197,6 +203,29 @@ test("TRN-19 TRN-20 with an NVIDIA card the missing files are offered with their
   fireEvent.change(await screen.findByLabelText("Speech engine"), { target: { value: "names" } });
   await waitFor(() => expect(settings.engine).toBe("names"));
   expect(screen.getByLabelText<HTMLSelectElement>("Graphics backend").disabled).toBe(true);
+});
+
+test("TRN-08 the full instructions show only with Advanced on, can be edited, and the default comes back", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper")));
+  await openSettings();
+  const advanced = await screen.findByLabelText<HTMLInputElement>(/^Advanced/);
+  expect(advanced.checked).toBe(false);
+  expect(screen.queryByLabelText("Full instructions")).toBeNull();
+  fireEvent.click(advanced);
+  const text = await screen.findByLabelText<HTMLTextAreaElement>("Full instructions");
+  expect(text.value).toBe("Write a recap.");
+  const restore = screen.getByRole<HTMLButtonElement>("button", { name: "Restore Default" });
+  expect(restore.disabled).toBe(true);
+  fireEvent.change(text, { target: { value: "Only the fights." } });
+  fireEvent.blur(text);
+  await waitFor(() => expect(settings.instructions).toEqual({ recap: "Only the fights." }));
+  fireEvent.change(screen.getByLabelText("Instructions of"), { target: { value: "1" } });
+  expect(text.value).toBe("Ten lines.");
+  fireEvent.change(screen.getByLabelText("Instructions of"), { target: { value: "0" } });
+  expect(text.value).toBe("Only the fights.");
+  fireEvent.click(restore);
+  await waitFor(() => expect(text.value).toBe("Write a recap."));
 });
 
 test("TRN-09 while AI is off nothing asks for models", async () => {

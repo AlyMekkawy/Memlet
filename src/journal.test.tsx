@@ -163,6 +163,8 @@ beforeEach(() => {
     recordings: {},
     engine: "builtin",
     backend: "auto",
+    advanced: false,
+    instructions: {},
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));

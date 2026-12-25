@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub mod audio;
 pub mod engine;
 pub mod helper;
+pub mod notes;
 pub mod parts;
 pub mod speakers;
 pub mod transcript;

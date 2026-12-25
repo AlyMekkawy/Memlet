@@ -49,6 +49,8 @@ const settings = {
   recordings: {},
   engine: "builtin",
   backend: "auto",
+  advanced: false,
+  instructions: {},
 };
 
 beforeEach(() => {

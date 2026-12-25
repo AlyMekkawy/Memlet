@@ -1,0 +1,265 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use memlet_lib::ai::helper::Stop;
+use memlet_lib::ai::notes::{
+    Answer, PRESETS, Writer, choose, instructions, names_in, pick, start_llama, write_notes,
+};
+use memlet_lib::ai::{Ai, Places};
+use memlet_lib::error::{AppError, ErrorCode};
+use serde_json::json;
+
+struct Pretend {
+    room: usize,
+    per_token: usize,
+    asked: Vec<String>,
+    refused: usize,
+    silent: bool,
+    chatty: usize,
+}
+
+impl Pretend {
+    fn new(room: usize, per_token: usize) -> Self {
+        Pretend {
+            room,
+            per_token,
+            asked: Vec::new(),
+            refused: 0,
+            silent: false,
+            chatty: usize::MAX,
+        }
+    }
+}
+
+impl Writer for Pretend {
+    fn room(&self) -> usize {
+        self.room
+    }
+
+    fn write(&mut self, rules: &str, asked: &str, most: usize) -> Result<Answer, AppError> {
+        let read = (rules.len() + asked.len()) / self.per_token;
+        if read + most > self.room {
+            self.refused += 1;
+            if !self.silent {
+                return Ok(Answer::TooLong);
+            }
+            return Ok(Answer::Text {
+                text: "cut short".into(),
+                read: self.room,
+                cut: false,
+            });
+        }
+        if asked.len() > self.chatty {
+            return Ok(Answer::Text {
+                text: "half of".into(),
+                read,
+                cut: true,
+            });
+        }
+        self.asked.push(asked.into());
+        Ok(Answer::Text {
+            text: format!("notes {}", self.asked.len()),
+            read,
+            cut: false,
+        })
+    }
+}
+
+fn script(lines: usize) -> String {
+    (0..lines)
+        .map(|n| {
+            format!(
+                "[0:{:02}:{:02}] **Kira:** Line number {n} was said here by someone.\n\n",
+                n / 60,
+                n % 60
+            )
+        })
+        .collect()
+}
+
+fn go(writer: &mut Pretend, preset: &str, script: &str, names: &[&str]) -> String {
+    let names: Vec<String> = names.iter().map(|n| (*n).into()).collect();
+    write_notes(
+        writer,
+        preset,
+        "Do it well.",
+        script,
+        &names,
+        &Stop::default(),
+        &mut |_| (),
+    )
+    .unwrap()
+}
+
+#[test]
+fn trn_15_a_short_transcript_is_read_in_one_go_with_the_real_speaker_names() {
+    let mut writer = Pretend::new(8192, 3);
+    assert_eq!(go(&mut writer, "recap", &script(5), &[]), "notes 1\n");
+    assert_eq!(writer.asked.len(), 1);
+    assert!(writer.asked[0].contains("[0:00:04] Kira: Line number 4 was said"));
+    assert!(writer.asked[0].starts_with("Do it well."));
+}
+
+#[test]
+fn trn_15_every_line_is_read_once_whatever_a_token_is_worth() {
+    let all = usize::MAX;
+    for (per_token, silent, chatty) in [
+        (4, false, all),
+        (3, false, all),
+        (2, false, all),
+        (1, false, all),
+        (2, true, all),
+        (3, false, 3000),
+    ] {
+        let mut writer = Pretend {
+            silent,
+            chatty,
+            ..Pretend::new(4000, per_token)
+        };
+        go(&mut writer, "timeline", &script(900), &[]);
+        let mut next = 0;
+        for asked in &writer.asked {
+            let own = asked.split("Write notes on this part only:").nth(1);
+            for line in own.unwrap().lines().filter(|l| l.contains("Line number")) {
+                assert!(line.contains(&format!("Line number {next} ")), "{line}");
+                next += 1;
+            }
+        }
+        assert_eq!(next, 900, "{per_token}");
+        if per_token == 1 {
+            assert!(writer.refused > 0);
+        }
+    }
+}
+
+#[test]
+fn trn_15_notes_on_many_parts_are_joined_but_a_timeline_is_only_put_in_order() {
+    let mut writer = Pretend::new(4000, 3);
+    let joined = go(&mut writer, "recap", &script(900), &[]);
+    let last = writer.asked.last().unwrap();
+    assert!(last.contains("Join them into one set of notes"));
+    assert!(last.contains("notes 1") && last.contains("notes 2"));
+    assert_eq!(joined, format!("notes {}\n", writer.asked.len()));
+
+    let mut writer = Pretend::new(4000, 3);
+    let listed = go(&mut writer, "timeline", &script(900), &[]);
+    assert!(listed.starts_with("notes 1\nnotes 2\n"));
+    assert!(!writer.asked.iter().any(|a| a.contains("Join them")));
+}
+
+#[test]
+fn trn_15_an_answer_that_never_ends_is_kept_instead_of_failing() {
+    let mut writer = Pretend {
+        chatty: 0,
+        ..Pretend::new(8192, 3)
+    };
+    assert_eq!(go(&mut writer, "recap", &script(5), &[]), "half of\n");
+}
+
+#[test]
+fn trn_15_only_names_that_were_said_are_given_to_the_model() {
+    let names = ["Órisis the Red", "Kelvarra", "The Black Keep", "Black Rose"];
+    let names = names.map(String::from);
+    let found = names_in(
+        "Then orisis went to the black keep, and the rose died.",
+        &names,
+    );
+    assert_eq!(found, ["Órisis the Red", "The Black Keep"]);
+    let mut writer = Pretend::new(8192, 3);
+    let said = "[0:00:01] **Me:** Orisis is here.\n";
+    go(&mut writer, "recap", said, &["Órisis the Red", "Kelvarra"]);
+    assert!(writer.asked[0].contains("Spell these names exactly like this: Órisis the Red."));
+    assert!(!writer.asked[0].contains("Kelvarra"));
+}
+
+#[test]
+fn trn_15_an_empty_transcript_or_a_hopeless_model_is_refused_with_a_reason() {
+    let stop = Stop::default();
+    let mut writer = Pretend::new(8192, 3);
+    let empty = write_notes(&mut writer, "recap", "x", "\n\n", &[], &stop, &mut |_| ());
+    assert_eq!(empty.unwrap_err().code, ErrorCode::Validation);
+    let mut tiny = Pretend::new(100, 3);
+    let lines = script(50);
+    let failed = write_notes(&mut tiny, "recap", "x", &lines, &[], &stop, &mut |_| ());
+    assert_eq!(failed.unwrap_err().code, ErrorCode::Validation);
+    stop.now();
+    let stopped = write_notes(&mut writer, "recap", "x", &lines, &[], &stop, &mut |_| ());
+    assert_eq!(stopped.unwrap_err().code, ErrorCode::Stopped);
+}
+
+#[test]
+fn trn_08_edited_instructions_replace_the_ones_of_their_preset_only() {
+    let names: Vec<_> = PRESETS.iter().map(|(_, name, _)| *name).collect();
+    assert_eq!(names, ["Session Recap", "Short Summary", "Timeline"]);
+    let own = BTreeMap::from([
+        ("recap".to_string(), " Only the fights. ".to_string()),
+        ("short".to_string(), "  ".to_string()),
+    ]);
+    assert_eq!(instructions("recap", &own).unwrap(), "Only the fights.");
+    assert_eq!(instructions("short", &own).unwrap(), PRESETS[1].2);
+    assert_eq!(
+        instructions("timeline", &BTreeMap::new()).unwrap(),
+        PRESETS[2].2
+    );
+    assert!(instructions("poem", &own).is_err());
+}
+
+#[test]
+fn od_17_the_largest_fitting_text_model_of_ollama_is_used() {
+    let model = |name: &str, size: u64| json!({ "name": name, "size": size });
+    let tags = json!({ "models": [
+        model("tiny:1b", 1_000_000_000), model("qwen2.5:7b", 4_683_087_332),
+        model("huge:70b", 40_000_000_000u64), model("llava:7b", 5_000_000_000u64),
+        { "name": "reader:8b", "size": 6_000_000_000u64, "capabilities": ["embedding"] },
+    ]});
+    assert_eq!(pick(&tags).as_deref(), Some("qwen2.5:7b"));
+    assert_eq!(pick(&json!({ "models": [] })), None);
+}
+
+const TALE: &str = "[0:00:01] **Dana:** The dragon is sleeping on a mountain of gold coins.\n\n[0:00:08] **Me:** Orisis steals the silver crown and runs to the village of Fenwick.\n\n[0:00:15] **Dana:** The dragon wakes up. Who sent you, thief? It burns the bridge.\n";
+
+fn real(mut writer: Box<dyn Writer>) {
+    let mut long = script(60);
+    long.push_str(TALE);
+    let names = ["Orisis".to_string(), "Kelvarra".to_string()];
+    for (preset, text) in [("recap", TALE), ("timeline", long.as_str())] {
+        let asked = instructions(preset, &BTreeMap::new()).unwrap();
+        let stop = Stop::default();
+        let from = std::time::Instant::now();
+        let notes = write_notes(
+            &mut *writer,
+            preset,
+            &asked,
+            text,
+            &names,
+            &stop,
+            &mut |_| (),
+        )
+        .unwrap();
+        eprintln!("--- {preset} {:?}\n{notes}", from.elapsed());
+        assert!(notes.to_lowercase().contains("dragon") && notes.contains("Orisis"));
+        assert!(!notes.contains("Kelvarra"));
+    }
+}
+
+fn storage() -> PathBuf {
+    PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join("com.memlet.app/ai")
+}
+
+#[test]
+#[ignore = "needs Ollama with a text model"]
+fn od_17_the_real_ollama_writes_notes() {
+    let ai = Ai::new(Places::in_folder(&storage()));
+    let temp = std::env::temp_dir();
+    real(choose(&ai, &temp, &Stop::default()).unwrap());
+}
+
+#[test]
+#[ignore = "needs the downloaded runner and a model file in MEMLET_TEST_MODEL"]
+fn od_17_the_built_in_runner_writes_notes() {
+    let model = std::env::var("MEMLET_TEST_MODEL").unwrap();
+    let program = storage().join("engines/notes/llama-server.exe");
+    let temp = std::env::temp_dir();
+    let stop = Stop::default();
+    real(start_llama(&program, Path::new(&model), &temp, &stop).unwrap());
+}

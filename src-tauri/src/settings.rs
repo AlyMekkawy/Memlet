@@ -7,14 +7,17 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::ai::engine::{BACKENDS, ENGINES};
+use crate::ai::notes::PRESETS;
 use crate::commands::campaign::SettingsPatch;
 use crate::error::{AppError, ErrorCode};
 use crate::files::{failed, write_atomic};
 
 pub type Shortcuts = BTreeMap<String, Option<String>>;
 pub type Recordings = BTreeMap<String, PathBuf>;
+pub type Instructions = BTreeMap<String, String>;
 
 const MAX_RECENT: usize = 12;
+const MOST_INSTRUCTIONS: usize = 4000;
 
 const SHORTCUT_PAGES: [&str; 9] = [
     "Home", "Journal", "Entities", "Sessions", "Settings", "Map", "Search", "Import", "Recovery",
@@ -47,6 +50,8 @@ pub struct Settings {
     pub recordings: Recordings,
     pub engine: String,
     pub backend: String,
+    pub advanced: bool,
+    pub instructions: Instructions,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -66,6 +71,8 @@ impl Default for Settings {
             recordings: Recordings::new(),
             engine: ENGINES[0].into(),
             backend: BACKENDS[0].into(),
+            advanced: false,
+            instructions: Instructions::new(),
             window: None,
         }
     }
@@ -289,6 +296,14 @@ impl Settings {
                 "That speech engine or graphics backend can't be used.",
             ));
         }
+        if patch.instructions.iter().flatten().any(|(preset, text)| {
+            text.chars().count() > MOST_INSTRUCTIONS || !PRESETS.iter().any(|(id, ..)| id == preset)
+        }) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "These instructions can't be used. Keep them under 4,000 characters.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -318,6 +333,19 @@ impl Settings {
         }
         if let Some(backend) = patch.backend {
             self.backend = backend;
+        }
+        if let Some(advanced) = patch.advanced {
+            self.advanced = advanced;
+        }
+        for (preset, text) in patch.instructions.into_iter().flatten() {
+            let default = PRESETS
+                .iter()
+                .any(|(id, _, own)| *id == preset && *own == text);
+            if default || text.trim().is_empty() {
+                self.instructions.remove(&preset);
+            } else {
+                self.instructions.insert(preset, text);
+            }
         }
         if let Some(recordings) = patch.recordings {
             self.recordings.extend(recordings);

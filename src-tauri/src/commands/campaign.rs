@@ -14,7 +14,7 @@ use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
 use crate::recordings::{self, Recording};
 use crate::settings::{
-    EditorAppearance, NormalPlace, RecentCampaign, Recordings, Settings, Shortcuts,
+    EditorAppearance, Instructions, NormalPlace, RecentCampaign, Recordings, Settings, Shortcuts,
 };
 
 pub const CLOSE_WAIT: Duration = Duration::from_secs(2);
@@ -295,6 +295,8 @@ pub struct SettingsPatch {
     pub recordings: Option<Recordings>,
     pub engine: Option<String>,
     pub backend: Option<String>,
+    pub advanced: Option<bool>,
+    pub instructions: Option<Instructions>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
