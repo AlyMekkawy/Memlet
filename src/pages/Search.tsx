@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
-import type { Piece } from "../api/bindings/Piece";
 import type { SearchHit } from "../api/bindings/SearchHit";
 import type { PageKind } from "../api/bindings/PageKind";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
 import { searchEntries } from "../api/search";
 import { details, kindOf } from "../components/EntryRow";
+import Marked from "../components/Marked";
 import Paige from "../components/Paige";
+import { useEntities } from "../state/entities";
 import { arrows, useReloading } from "../state/entries";
 import type { Search as Asked } from "../state/places";
 
@@ -25,9 +26,37 @@ type Props = {
   search: Asked;
   onSearch: (search: Asked) => void;
   onOpen: (entry: EntrySummary, write: boolean, words: string) => void;
+  onOpenCard?: (entryId: string, write: boolean) => void;
 };
 
-export default function Search({ search, onSearch, onOpen }: Props) {
+function Cards({ words, onOpen }: { words: string; onOpen: (entryId: string, write: boolean) => void }) {
+  const { entities, types } = useEntities();
+  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = entities
+    .filter((e) => !e.deleted && wanted.length > 0 && wanted.every((word) => e.name.toLowerCase().includes(word)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    found.length > 0 && (
+      <aside className="threads-found" aria-label="Cards" onKeyDown={arrows}>
+        <h2 className="at-sechead" id="threads-found">
+          Cards that match
+        </h2>
+        <ul className="threads-tied" aria-labelledby="threads-found">
+          {found.map((e) => (
+            <li key={e.id}>
+              <button type="button" className="at-card" data-row={e.entryId} onClick={(click) => onOpen(e.entryId, click.detail === 0)}>
+                <span className="at-title">{e.name}</span>
+                <span className="at-meta">{types.find((t) => t.key === e.typeKey)?.name ?? e.typeKey}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )
+  );
+}
+
+export default function Search({ search, onSearch, onOpen, onOpenCard }: Props) {
   const [asked, setAsked] = useState(search);
   const [refused, setRefused] = useState("");
   const latest = useRef(search);
@@ -67,7 +96,7 @@ export default function Search({ search, onSearch, onOpen }: Props) {
     }
   }
 
-  return (
+  const page = (
     <section onKeyDown={arrows}>
       <h2 className="app-page-title">Search</h2>
       <div className="at-orn">
@@ -139,15 +168,11 @@ export default function Search({ search, onSearch, onOpen }: Props) {
       {problem && <Paige mood="worried" />}
     </section>
   );
-}
-
-const Marked = ({ pieces }: { pieces: Piece[] }) =>
-  pieces.map(({ text, hit }, n) =>
-    hit ? (
-      <mark key={n} className="at-mark">
-        {text}
-      </mark>
-    ) : (
-      text
-    ),
+  if (!onOpenCard) return page;
+  return (
+    <div className="threads-search">
+      {page}
+      <Cards words={search.words} onOpen={onOpenCard} />
+    </div>
   );
+}

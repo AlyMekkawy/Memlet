@@ -347,7 +347,7 @@ fn set_01_the_theme_survives_a_restart_and_an_unknown_one_becomes_the_book() {
         assert_eq!(Settings::load(&file).unwrap().theme, "book", "{old}");
     }
     let mut settings = Settings::default();
-    for theme in ["inkblot", "stub", "book"] {
+    for theme in ["inkblot", "stub", "threads", "book"] {
         settings.apply(patch(theme)).unwrap();
         settings.save(&file).unwrap();
         assert_eq!(Settings::load(&file).unwrap().theme, theme);

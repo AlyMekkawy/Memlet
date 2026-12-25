@@ -6,10 +6,12 @@ import { setZoom } from "../api/campaign";
 export const ZOOMS = [90, 100, 110, 125, 150];
 export const INKBLOT = "inkblot";
 export const STUB = "stub";
+export const THREADS = "threads";
 export const THEMES = [
   ["book", "Living Book"],
   [INKBLOT, "Inkblot"],
   [STUB, "Stub"],
+  [THREADS, "Loose Threads"],
 ] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;
 export const isStub = (settings: Settings | null) => settings?.theme === STUB;
+export const isThreads = (settings: Settings | null) => settings?.theme === THREADS;
 
 export function useTheme(settings: Settings | null) {
   const theme = settings?.theme;

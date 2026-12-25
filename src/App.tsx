@@ -17,6 +17,7 @@ import {
   saveEntry,
 } from "./api/entries";
 import { Ink } from "./components/Action";
+import { BarPlace } from "./components/Bar";
 import Drip from "./components/Drip";
 import Paige from "./components/Paige";
 import { Saving } from "./components/Status";
@@ -31,6 +32,7 @@ import SearchPage from "./pages/Search";
 import Sessions from "./pages/Sessions";
 import SettingsPage from "./pages/Settings";
 import StubHome from "./pages/StubHome";
+import ThreadsHome from "./pages/ThreadsHome";
 import Welcome from "./pages/Welcome";
 import { flushAll, onCloseFailed, onRenameRefused, stayed } from "./state/autosave";
 import { today } from "./state/dates";
@@ -54,7 +56,7 @@ import {
   useLanding,
   visit,
 } from "./state/places";
-import { DEFAULT_SETTINGS, isInk, isStub, onto, useTheme, useZoom } from "./state/settings";
+import { DEFAULT_SETTINGS, isInk, isStub, isThreads, onto, useTheme, useZoom } from "./state/settings";
 import { comboOf, NEW, shortcutsOf } from "./state/shortcuts";
 
 const RAIL = {
@@ -80,6 +82,7 @@ export default function App() {
   const [asked, setAsked] = useState(0);
   const [landing, setLanding] = useState<Landing>({ write: false });
   const [listed, setListed] = useState<Listed[]>([]);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
   const making = useRef(false);
   const unread = useRef(false);
@@ -92,6 +95,7 @@ export default function App() {
   const ready = campaign !== null && settings !== null;
   const ink = ready && isInk(settings);
   const stub = ready && isStub(settings);
+  const threads = ready && isThreads(settings);
   const shortcuts = shortcutsOf(settings?.shortcuts ?? {});
 
   useZoom(ready ? settings : null, change);
@@ -312,8 +316,17 @@ export default function App() {
               {stub && <span className="stub-back">Back</span>}
             </button>
           )}
-          <h1 className="app-title">{ink || stub ? campaign.name : "Memlet"}</h1>
-          {ready && <span className="app-campaign">{ink || stub ? place.page : <>{campaign.name} · {place.page}</>}</span>}
+          {threads && !focused && (
+            <nav className="threads-nav" aria-label="Pages">
+              {([...TABS, "Settings"] as const).map((page) => (
+                <button key={page} type="button" aria-current={markOf(page)} title={shortcuts[page] ?? undefined} onClick={() => openPage(page)}>
+                  {page}
+                </button>
+              ))}
+            </nav>
+          )}
+          <h1 className="app-title">{ink || stub || threads ? campaign.name : "Memlet"}</h1>
+          {ready && !threads && <span className="app-campaign">{ink || stub ? place.page : <>{campaign.name} · {place.page}</>}</span>}
           {ready && !focused && <Saving />}
           {message && (
             <>
@@ -376,8 +389,9 @@ export default function App() {
             </span>
           )}
         </header>)}
-        {!focused && !banded && !stub && <Drip />}
+        {!focused && !banded && !stub && !threads && <Drip />}
         <div className={focused ? "app-book app-focused" : "app-book"}>
+          <BarPlace value={bar}>
           <main ref={main} tabIndex={-1} data-scroll={spread || focused ? undefined : "main"} className={ready && spread ? "at-page app-page app-spread" : "at-page app-page"}>
             {!ready ? (
               <Welcome onOpened={opened} />
@@ -413,6 +427,14 @@ export default function App() {
                 onEntity={newEntity}
                 onPage={openPage}
               />
+            ) : place.page === "Home" && threads ? (
+              <ThreadsHome
+                campaign={campaign}
+                settings={settings}
+                onNew={() => void startSession()}
+                onOpen={openSummary}
+                onClosed={() => setCampaign(null)}
+              />
             ) : place.page === "Home" ? (
               <Home campaign={campaign} settings={settings} onNew={() => void startSession()} onOpen={openSummary} onClosed={() => setCampaign(null)} />
             ) : place.page === "Journal" ? (
@@ -428,6 +450,7 @@ export default function App() {
                 onOpenEntity={openEntity}
                 onOpenEntry={openSummary}
                 onFocusMode={focusMode}
+                onNew={() => void startNew()}
               />
             ) : place.page === "Entities" ? (
               <Entities
@@ -448,7 +471,15 @@ export default function App() {
               />
             ) : place.page === "Map" ? (
               <Suspense fallback={null}>
-                <MapPage kept={place.kept} keep={keep} mapId={place.mapId} onShow={(mapId) => void go({ page: "Map", mapId })} onOpenEntity={openEntity} />
+                <MapPage
+                  kept={place.kept}
+                  keep={keep}
+                  mapId={place.mapId}
+                  settings={settings}
+                  onShow={(mapId) => void go({ page: "Map", mapId })}
+                  onOpenEntity={openEntity}
+                  onOpenEntry={openSummary}
+                />
               </Suspense>
             ) : place.page === "Search" ? (
               <SearchPage
@@ -456,6 +487,7 @@ export default function App() {
                 search={place.search}
                 onSearch={(search) => setTrail((now) => ({ ...now, now: { ...now.now, search } }))}
                 onOpen={openSummary}
+                onOpenCard={threads ? openEntity : undefined}
               />
             ) : place.page === "Import" ? (
               <Import files={listed} onFiles={setListed} />
@@ -467,6 +499,7 @@ export default function App() {
               <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
             )}
           </main>
+          </BarPlace>
           {ink && !focused && (
             <nav className="app-dock" aria-label="Pages">
               {([...TABS, "Settings"] as const).map((page) => (
@@ -490,7 +523,7 @@ export default function App() {
               ))}
             </nav>
           )}
-          {ready && !focused && !ink && !stub && (
+          {ready && !focused && !ink && !stub && !threads && (
             <nav className="app-tabs" aria-label="Pages">
               {TABS.map((page) => (
                 <button
@@ -516,6 +549,7 @@ export default function App() {
             </nav>
           )}
         </div>
+        {threads && !focused && <footer className="threads-bar" ref={setBar} />}
       </div>
     </Ink>
   );

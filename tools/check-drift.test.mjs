@@ -15,6 +15,7 @@ test("allows colour literals in a theme's own stylesheet, but no other rule is l
   assert.deepEqual(codeViolations([{ path: 'src\\styles\\inkblot.css', text: css }]), []);
   assert.deepEqual(rules(codeViolations([{ path: 'src/styles/app.css', text: css }])), ['colour literal']);
   assert.deepEqual(codeViolations([{ path: 'src/styles/stub.css', text: css }]), []);
+  assert.deepEqual(codeViolations([{ path: 'src/styles/threads.css', text: css }]), []);
   assert.deepEqual(rules(codeViolations([{ path: 'src/styles/inkblot.css', text: '/* TODO */' }])), ['TODO']);
 });
 

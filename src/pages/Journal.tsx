@@ -12,7 +12,7 @@ import StubPage from "../components/StubPage";
 import { useEntities } from "../state/entities";
 import { arrows, byPlayDate, FIRST_STEP, useEntries } from "../state/entries";
 import { type Keeping, type Landing, useKeep } from "../state/places";
-import { isStub } from "../state/settings";
+import { isStub, isThreads } from "../state/settings";
 
 const GROUPS: [EntryType, string][] = [
   ["session", "Sessions"],
@@ -33,9 +33,10 @@ type Props = Keeping & {
   onOpenEntity: (id: string, write: boolean) => void;
   onOpenEntry: (entry: EntrySummary, write: boolean) => void;
   onFocusMode: () => void;
+  onNew: () => void;
 };
 
-export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onShow, onOpenEntity, onOpenEntry, onFocusMode }: Props) {
+export default function Journal({ kept, keep, entryId, fresh, settings, onSettings, landing, onShow, onOpenEntity, onOpenEntry, onFocusMode, onNew }: Props) {
   const { entries, ready, error } = useEntries();
   const known = useEntities();
   const [query, setQuery] = useState(kept.query ?? "");
@@ -181,6 +182,7 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
       onFocusMode={onFocusMode}
       onOpenEntity={onOpenEntity}
       onOpenEntry={onOpenEntry}
+      onNew={onNew}
     />
   ) : (
     ready &&
@@ -196,6 +198,14 @@ export default function Journal({ kept, keep, entryId, fresh, settings, onSettin
       <>
         {list}
         {entryId ? note : <StubPage>{note}</StubPage>}
+      </>
+    );
+  }
+  if (entryId && isThreads(settings)) {
+    return (
+      <>
+        {list}
+        {note}
       </>
     );
   }
