@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{ChildStdout, Command, Stdio};
 
 use serde::{Deserialize, Serialize};
+use windows_sys::Win32::Foundation::HMODULE;
 use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
 };
@@ -241,6 +242,15 @@ struct Library {
     free_stream: unsafe extern "C" fn(Handle),
 }
 
+fn function<F: Copy>(library: HMODULE, name: &str) -> Result<F, String> {
+    const { assert!(size_of::<F>() == size_of::<usize>()) };
+    let full = CString::new(format!("SherpaOnnx{name}")).map_err(|e| e.to_string())?;
+    match unsafe { GetProcAddress(library, full.as_ptr().cast()) } {
+        Some(found) => Ok(unsafe { std::mem::transmute_copy(&found) }),
+        None => Err(format!("{name} is missing")),
+    }
+}
+
 fn load(path: &Path) -> Result<Library, String> {
     let path: PathBuf = path.components().collect();
     let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -254,33 +264,22 @@ fn load(path: &Path) -> Result<Library, String> {
     if library.is_null() {
         return Err(std::io::Error::last_os_error().to_string());
     }
-    macro_rules! function {
-        ($name:literal) => {{
-            let name = concat!("SherpaOnnx", $name, "\0");
-            match unsafe { GetProcAddress(library, name.as_ptr()) } {
-                Some(found) => unsafe {
-                    std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(found)
-                },
-                None => return Err(format!("{} is missing", $name)),
-            }
-        }};
-    }
     Ok(Library {
-        create: function!("CreateOfflineSpeakerDiarization"),
-        process: function!("OfflineSpeakerDiarizationProcess"),
-        count: function!("OfflineSpeakerDiarizationResultGetNumSegments"),
-        segments: function!("OfflineSpeakerDiarizationResultSortByStartTime"),
-        free_segments: function!("OfflineSpeakerDiarizationDestroySegment"),
-        free_result: function!("OfflineSpeakerDiarizationDestroyResult"),
-        extractor: function!("CreateSpeakerEmbeddingExtractor"),
-        size: function!("SpeakerEmbeddingExtractorDim"),
-        stream: function!("SpeakerEmbeddingExtractorCreateStream"),
-        accept: function!("OnlineStreamAcceptWaveform"),
-        finished: function!("OnlineStreamInputFinished"),
-        is_ready: function!("SpeakerEmbeddingExtractorIsReady"),
-        print: function!("SpeakerEmbeddingExtractorComputeEmbedding"),
-        free_print: function!("SpeakerEmbeddingExtractorDestroyEmbedding"),
-        free_stream: function!("DestroyOnlineStream"),
+        create: function(library, "CreateOfflineSpeakerDiarization")?,
+        process: function(library, "OfflineSpeakerDiarizationProcess")?,
+        count: function(library, "OfflineSpeakerDiarizationResultGetNumSegments")?,
+        segments: function(library, "OfflineSpeakerDiarizationResultSortByStartTime")?,
+        free_segments: function(library, "OfflineSpeakerDiarizationDestroySegment")?,
+        free_result: function(library, "OfflineSpeakerDiarizationDestroyResult")?,
+        extractor: function(library, "CreateSpeakerEmbeddingExtractor")?,
+        size: function(library, "SpeakerEmbeddingExtractorDim")?,
+        stream: function(library, "SpeakerEmbeddingExtractorCreateStream")?,
+        accept: function(library, "OnlineStreamAcceptWaveform")?,
+        finished: function(library, "OnlineStreamInputFinished")?,
+        is_ready: function(library, "SpeakerEmbeddingExtractorIsReady")?,
+        print: function(library, "SpeakerEmbeddingExtractorComputeEmbedding")?,
+        free_print: function(library, "SpeakerEmbeddingExtractorDestroyEmbedding")?,
+        free_stream: function(library, "DestroyOnlineStream")?,
     })
 }
 
