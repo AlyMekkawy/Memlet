@@ -225,6 +225,7 @@
   .stub-scroll>.app-leaf{grid-area:1/1;margin:var(--space-5) 0 var(--space-3);padding:var(--space-1) var(--space-7);background:transparent}
   .stub-scroll .at-entry>.app-actions:first-child{margin-top:0}
   .stub-scroll .at-editor{margin-left:-20px}
+  .stub-scroll .cm-gutters{position:static!important}
   .stub-open>.stub-bar{grid-area:2/1;margin:0 var(--space-7) var(--space-6);background:var(--parchment)}
   .stub-open>.stub-bar .at-textlink{background:var(--stub-card)}
   .stub-open>.stub-bar .at-textlink:hover{background:var(--stub-hover)}
