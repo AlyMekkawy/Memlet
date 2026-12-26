@@ -161,9 +161,11 @@ impl AppState {
             cutoff: ask.cutoff.round() as i16,
             preset: ask.preset.clone(),
         };
-        let mut settings = Settings::load(&self.settings_file)?;
-        settings.asked.insert(campaign, asked);
-        settings.save(&self.settings_file)
+        self.rewrite_settings(|settings| {
+            settings.asked.insert(campaign, asked);
+            Ok(())
+        })?;
+        Ok(())
     }
 
     fn models(&self) -> Result<(Instructions, Box<Models>), AppError> {

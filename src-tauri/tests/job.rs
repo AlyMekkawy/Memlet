@@ -501,3 +501,23 @@ fn trn_04_the_answers_of_the_last_job_are_kept_for_its_campaign_without_the_micr
     desk.app.create_campaign(&parent, "Other").unwrap();
     assert_eq!(desk.jobs().asked, None);
 }
+
+#[test]
+fn trn_04_keeping_the_answers_never_loses_a_setting_changed_at_the_same_moment() {
+    let desk = Desk::new();
+    let ask = desk.ask();
+    std::thread::scope(|both| {
+        both.spawn(|| (0..40).for_each(|_| desk.app.remember(&ask).unwrap()));
+        for n in 0..40 {
+            let people = Some(vec![format!("Player {n}")]);
+            desk.app
+                .change_settings(SettingsPatch {
+                    people,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+    });
+    let kept = Settings::load(&desk.app.settings_file).unwrap();
+    assert_eq!(kept.people.len(), 40);
+}

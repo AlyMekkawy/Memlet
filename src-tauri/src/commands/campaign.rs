@@ -62,6 +62,7 @@ pub struct AppState {
     closing: Mutex<HashMap<String, CloseGate>>,
     normal: Mutex<NormalPlace>,
     opening: Mutex<()>,
+    saving: Mutex<()>,
 }
 
 impl AppState {
@@ -78,6 +79,7 @@ impl AppState {
             closing: Mutex::default(),
             normal: Mutex::default(),
             opening: Mutex::default(),
+            saving: Mutex::default(),
         }
     }
 
@@ -245,11 +247,23 @@ impl AppState {
         Ok(info)
     }
 
-    pub fn change_settings(&self, patch: SettingsPatch) -> Result<Settings, AppError> {
+    pub fn rewrite_settings<T>(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<T, AppError>,
+    ) -> Result<(Settings, T), AppError> {
+        let _held = self.saving.lock().unwrap_or_else(|e| e.into_inner());
         let mut settings = Settings::load(&self.settings_file)?;
-        let before = settings.ai;
-        settings.apply(patch)?;
+        let told = change(&mut settings)?;
         settings.save(&self.settings_file)?;
+        Ok((settings, told))
+    }
+
+    pub fn change_settings(&self, patch: SettingsPatch) -> Result<Settings, AppError> {
+        let (settings, before) = self.rewrite_settings(|settings| {
+            let before = settings.ai;
+            settings.apply(patch)?;
+            Ok(before)
+        })?;
         if !settings.ai {
             self.ai.stop_everything();
         }
@@ -266,10 +280,10 @@ impl AppState {
                 .query_row("SELECT id, name FROM campaigns", [], |r| {
                     Ok((r.get(0)?, r.get(1)?))
                 })?;
-        let recents_error = Settings::load(&self.settings_file)
-            .and_then(|mut settings| {
+        let recents_error = self
+            .rewrite_settings(|settings| {
                 settings.add_recent(&session.path, &name);
-                settings.save(&self.settings_file)
+                Ok(())
             })
             .err();
         Ok(CampaignInfo {
