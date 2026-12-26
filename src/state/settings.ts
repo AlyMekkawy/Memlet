@@ -28,7 +28,8 @@ export const DEFAULT_SETTINGS: Settings = {
   engine: "builtin",
   backend: "auto",
   advanced: false,
-  instructions: {}, people: [],
+  instructions: {},
+  people: [],
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;

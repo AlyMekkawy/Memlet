@@ -1193,6 +1193,9 @@ test("VER-01 the marker of the open version can be dragged, and goes to the near
   screen.getAllByRole("tab").forEach((tab, i) => (tab.getBoundingClientRect = () => new DOMRect(10 + i * 100, 0, 100, 40)));
   const send = (kind: "pointerMove" | "pointerDown" | "pointerUp" | "pointerCancel", x: number) => fireEvent[kind](mark, { clientX: x, pointerId: 1 });
   send("pointerMove", 200);
+  send("pointerUp", 245);
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => expect(mark.style.getPropertyValue("--x")).toBe(""));
   expect(mark.style.getPropertyValue("--x")).toBe("");
   send("pointerDown", 60);
   send("pointerMove", 245);

@@ -26,6 +26,7 @@ export default function VersionTabs({ id, tabs, now, onPick }: Props) {
   }
 
   function drop(e: PointerEvent<HTMLElement>) {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     e.currentTarget.style.removeProperty("--x");
     const away = tabs.map(({ kind }) => {
       const at = document.getElementById(tabId(id, kind))?.getBoundingClientRect();
