@@ -296,6 +296,57 @@ fn trn_22_trn_23_a_transcript_keeps_its_times_and_can_be_played_with_ai_off() {
 }
 
 #[test]
+fn trn_25_a_transcript_without_its_recording_is_connected_and_can_be_played() {
+    let desk = Desk::new();
+    desk.start(&Fake::default());
+    desk.ended();
+    let id = transcript_of(&desk);
+    let connect = |name: &str, mic, others| desk.app.connect_recording(&id, name, mic, others);
+    let timing = || desk.app.with_session(|s| s.timing(&id)).unwrap();
+    let exact = timing();
+    let refused = connect("talk.mkv", Some(1), 0).unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Validation);
+    assert_eq!(timing(), exact);
+
+    let entries = desk.campaign.path().join("entries");
+    fs::remove_file(entries.join(format!("{id}.json"))).unwrap();
+    let faces = std::collections::BTreeMap::from([("Me".to_string(), "3".to_string())]);
+    desk.app
+        .with_session(|s| s.set_faces(&id, faces.clone()))
+        .unwrap();
+    desk.app
+        .change_settings(SettingsPatch {
+            ai: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+    let before = snapshot(&entries);
+    for (name, mic, others) in [
+        ("../talk.mkv", Some(0), 1),
+        ("gone.mkv", Some(0), 1),
+        ("talk.mkv", None, 1),
+        ("talk.mkv", Some(1), 1),
+        ("talk.mkv", Some(0), 9),
+    ] {
+        assert!(connect(name, mic, others).is_err(), "{name} {mic:?}");
+    }
+    assert_eq!(snapshot(&entries), before);
+
+    connect("talk.mkv", Some(0), 1).unwrap();
+    let now = timing();
+    assert_eq!(now.recording.as_deref(), Some("talk.mkv"));
+    assert_eq!((now.size, now.faces), (exact.size, faces));
+    assert!((now.seconds - exact.seconds).abs() < 1.0);
+    assert_eq!((now.mic.unwrap().track, now.others.unwrap().track), (0, 1));
+    assert!(now.lines.is_empty());
+    let heard = [(0.0, 2.0)];
+    let wav = desk.app.sound(&id, 0.0, 2.0, &heard, &heard).unwrap();
+    assert_eq!(wav.len(), 44 + 2 * 2 * 16_000);
+    connect("talk.mkv", Some(1), 0).unwrap();
+    assert_eq!(timing().mic.unwrap().track, 1);
+}
+
+#[test]
 fn trn_06_trn_12_only_one_job_runs_and_the_app_can_be_used_meanwhile() {
     let desk = Desk::new();
     let fake = Fake {

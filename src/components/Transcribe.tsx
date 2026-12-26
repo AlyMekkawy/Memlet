@@ -14,10 +14,11 @@ import {
 } from "../api/ai";
 import { listRecordings, messageOf } from "../api/campaign";
 import { onReconcileFinished, showPage } from "../api/entries";
+import { connectRecording } from "../api/versions";
 import { doneOf, PARTS, sizeOf, useParts } from "../state/ai";
 import { dayIn, daysApart, playDay } from "../state/dates";
 import { useReloading } from "../state/entries";
-import { detailOf, lengthOf, listed, stoppedAt, useJobs } from "../state/jobs";
+import { clock, detailOf, lengthOf, listed, stoppedAt, useJobs } from "../state/jobs";
 import { rest } from "../state/places";
 import Action from "./Action";
 import PresetPick from "./PresetPick";
@@ -114,12 +115,9 @@ function Form({ entry, date, onClose }: Omit<Props, "open">) {
   const { value: found, error } = useReloading(listRecordings, NONE, onReconcileFinished);
   const { running, asked } = useJobs();
   const [picked, setPicked] = useState<string | null>(null);
-  const [marked, setMarked] = useState<number | null>(null);
-  const [other, setOther] = useState<number | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [moved, setMoved] = useState<number | null>(null);
   const [kind, setKind] = useState<string | null>(null);
-  const [heard, setHeard] = useState<number | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -131,11 +129,8 @@ function Form({ entry, date, onClose }: Omit<Props, "open">) {
   const recording = usable.find(({ name }) => name === picked) ?? ofDay(usable, date) ?? usable[0];
   const day = recording ? dayIn(recording.name) : "";
   const elsewhere = DAY.test(date) && day !== "" && daysApart(day, date) > NEAR;
-  const count = recording?.tracks ?? 0;
-  const tracks = Array.from({ length: count }, (_, n) => n);
-  const mic = marked !== null && marked < count && count > 1 ? marked : null;
-  const calls = tracks.filter((track) => track !== mic);
-  const others = calls.find((track) => track === other) ?? calls[0];
+  const tracks = useTracks(recording);
+  const { count, mic, others } = tracks;
   const people = typed ?? asked?.speakers.toString() ?? "";
   const cutoff = moved ?? asked?.cutoff ?? CUTOFF;
   const preset = kind ?? asked?.preset ?? "recap";
@@ -192,58 +187,14 @@ function Form({ entry, date, onClose }: Omit<Props, "open">) {
       {recording && (
         <>
           <div className="app-actions">
-            <label className="at-check-label">
-              Recording
-              <select
-                className="at-select"
-                name="recording"
-                value={recording.name}
-                onChange={(e) => {
-                  setPicked(e.currentTarget.value);
-                  setMarked(null);
-                  setOther(null);
-                  setHeard(null);
-                }}
-              >
-                {usable.map(({ name, seconds }) => (
-                  <option key={name} value={name}>
-                    {seconds === null ? name : `${name} (${lengthOf(seconds)})`}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Pick usable={usable} value={recording.name} onPick={setPicked} />
             {elsewhere && (
               <span className="at-meta app-status">
                 {`This recording is from ${playDay(day)}, the session is on ${playDay(date)}. Check that it is the right one.`}
               </span>
             )}
           </div>
-          {count > 1 && (
-            <fieldset className="app-tracks">
-              <legend className="at-meta">Which track is your microphone? Play them to find out.</legend>
-              {tracks.map((track) => (
-                <div key={`${recording.name} ${track}`} className="app-actions">
-                  <label className="at-check-label">
-                    <input type="radio" name="mic" className="at-check" checked={mic === track} onChange={() => setMarked(track)} />
-                    Track {track + 1}
-                  </label>
-                  <Listen recording={recording.name} track={track} heard={heard === track} onHear={setHeard} onProblem={setProblem} />
-                </div>
-              ))}
-              {count > 2 && (
-                <label className="at-check-label">
-                  The others are on
-                  <select className="at-select" name="others" value={others} onChange={(e) => setOther(Number(e.currentTarget.value))}>
-                    {calls.map((track) => (
-                      <option key={track} value={track}>
-                        Track {track + 1}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </fieldset>
-          )}
+          <Tracks key={recording.name} recording={recording.name} picked={tracks} onProblem={setProblem} />
           <div className="app-actions">
             <label className="at-check-label">
               {count > 1 ? "How many other people speak" : "How many people speak, you included"}
@@ -309,6 +260,167 @@ function Form({ entry, date, onClose }: Omit<Props, "open">) {
         )}
       </div>
     </section>
+  );
+}
+
+function Pick({ usable, value, onPick }: { usable: Recording[]; value: string; onPick: (name: string) => void }) {
+  return (
+    <label className="at-check-label">
+      Recording
+      <select className="at-select" name="recording" value={value} onChange={(e) => onPick(e.currentTarget.value)}>
+        {usable.map(({ name, seconds }) => (
+          <option key={name} value={name}>
+            {seconds === null ? name : `${name} (${lengthOf(seconds)})`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const UNMARKED = { name: "", mic: null as number | null, other: null as number | null };
+
+function useTracks(recording: Recording | undefined) {
+  const [marked, setMarked] = useState(UNMARKED);
+  const name = recording?.name ?? "";
+  const count = recording?.tracks ?? 0;
+  const now = marked.name === name ? marked : UNMARKED;
+  const mic = count > 1 && now.mic !== null && now.mic < count ? now.mic : null;
+  const calls = Array.from({ length: count }, (_, n) => n).filter((track) => track !== mic);
+  const others = calls.find((track) => track === now.other) ?? calls[0];
+  const mark = (part: { mic?: number; other?: number }) => setMarked({ ...now, ...part, name });
+  return { count, mic, calls, others, mark };
+}
+
+type Picked = { recording: string; picked: ReturnType<typeof useTracks>; onProblem: (problem: string) => void };
+
+function Tracks({ recording, picked, onProblem }: Picked) {
+  const { count, mic, calls, others, mark } = picked;
+  const [heard, setHeard] = useState<number | null>(null);
+  if (count < 2) return null;
+  return (
+    <fieldset className="app-tracks">
+      <legend className="at-meta">Which track is your microphone? Play them to find out.</legend>
+      {Array.from({ length: count }, (_, track) => (
+        <div key={track} className="app-actions">
+          <label className="at-check-label">
+            <input type="radio" name="mic" className="at-check" checked={mic === track} onChange={() => mark({ mic: track })} />
+            Track {track + 1}
+          </label>
+          <Listen recording={recording} track={track} heard={heard === track} onHear={setHeard} onProblem={onProblem} />
+        </div>
+      ))}
+      {count > 2 && (
+        <label className="at-check-label">
+          The others are on
+          <select className="at-select" name="others" value={others} onChange={(e) => mark({ other: Number(e.currentTarget.value) })}>
+            {calls.map((track) => (
+              <option key={track} value={track}>
+                Track {track + 1}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </fieldset>
+  );
+}
+
+const LONGER = 120;
+
+export function Connect({ id, connected, seconds }: { id: string; connected: boolean; seconds: number }) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    opener.current?.focus();
+  };
+  return (
+    <>
+      <p className="at-meta app-status app-places">
+        <span>
+          {connected
+            ? "This transcript's times are rough, because it was made before Memlet kept exact ones."
+            : "There is no sound for this transcript yet, because it was made before Memlet kept that. Choose its recording to play it."}
+        </span>
+        <Action ref={opener} icon="session" worded aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+          {connected ? "Change Recording" : "Choose Its Recording"}
+        </Action>
+      </p>
+      {open && <Connecting id={id} seconds={seconds} onClose={close} />}
+    </>
+  );
+}
+
+function Connecting({ id, seconds, onClose }: { id: string; seconds: number; onClose: () => void }) {
+  const { value: found, error } = useReloading(listRecordings, NONE, onReconcileFinished);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const usable = found?.filter(({ tracks }) => tracks) ?? [];
+  const away = (each: Recording) => Math.abs((each.seconds ?? Infinity) - seconds);
+  const recording = usable.find(({ name }) => name === picked) ?? [...usable].sort((a, b) => away(a) - away(b))[0];
+  const tracks = useTracks(recording);
+  const unlike = recording?.seconds != null && away(recording) > LONGER;
+
+  async function connect() {
+    setProblem("");
+    setBusy(true);
+    try {
+      await connectRecording(id, recording.name, tracks.mic, tracks.others);
+      onClose();
+    } catch (e) {
+      setProblem(messageOf(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="at-confirm app-transcribe"
+      aria-label="Choose the recording"
+      data-escape
+      onSubmit={(e) => {
+        e.preventDefault();
+        void connect();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      {error && <Status text={error} />}
+      {!found && !error && <p className="at-meta app-status">Looking for recordings…</p>}
+      {found && !recording && <Status text="There is no recording with sound in this campaign's recordings folder." />}
+      {recording && (
+        <>
+          <div className="app-actions">
+            <Pick usable={usable} value={recording.name} onPick={setPicked} />
+            {unlike && (
+              <span className="at-meta app-status">
+                {`This recording is much ${(recording.seconds ?? 0) > seconds ? "longer" : "shorter"} than this transcript, which ends at ${clock(seconds)}. Check that it is the right one.`}
+              </span>
+            )}
+          </div>
+          <Tracks key={recording.name} recording={recording.name} picked={tracks} onProblem={setProblem} />
+        </>
+      )}
+      {problem && <Status text={problem} />}
+      {busy && (
+        <p className="at-meta" role="status">
+          Listening to a few parts of the recording. A long one takes about half a minute.
+        </p>
+      )}
+      <div className="app-actions">
+        {recording && (
+          <Action icon="save" worded type="submit" disabled={busy || (tracks.count > 1 && tracks.mic === null)}>
+            {busy ? "Connecting…" : "Connect"}
+          </Action>
+        )}
+        <Action icon="close" worded onClick={onClose}>
+          Cancel
+        </Action>
+      </div>
+    </form>
   );
 }
 

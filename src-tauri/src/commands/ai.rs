@@ -67,6 +67,27 @@ fn job_id() -> Result<String, AppError> {
     Ok(now()?.replace(':', "-"))
 }
 
+pub(super) fn check_tracks(
+    recording: &Path,
+    mic: Option<usize>,
+    others: usize,
+) -> Result<(), AppError> {
+    let tracks = recordings::tracks(recording).unwrap_or(0);
+    if tracks == 0 {
+        return Err(refused(
+            "Memlet can't find any sound in this recording. Pick another one.",
+        ));
+    }
+    let marked = match mic {
+        Some(mic) => tracks > 1 && mic < tracks && mic != others,
+        None => tracks == 1,
+    };
+    if !marked || others >= tracks {
+        return Err(refused("Mark which track is your microphone first."));
+    }
+    Ok(())
+}
+
 impl AppState {
     pub fn plan(&self, ask: JobAsk) -> Result<Plan, AppError> {
         if Path::new(&ask.recording).file_name() != Some(ask.recording.as_ref()) {
@@ -74,19 +95,7 @@ impl AppState {
         }
         let recording = self.recordings_folder()?.join(&ask.recording);
         let seen = Seen::of(&recording)?;
-        let tracks = recordings::tracks(&recording).unwrap_or(0);
-        if tracks == 0 {
-            return Err(refused(
-                "Memlet can't find any sound in this recording. Pick another one.",
-            ));
-        }
-        let marked = match ask.mic {
-            Some(mic) => tracks > 1 && mic < tracks && mic != ask.others,
-            None => tracks == 1,
-        };
-        if !marked || ask.others >= tracks {
-            return Err(refused("Mark which track is your microphone first."));
-        }
+        check_tracks(&recording, ask.mic, ask.others)?;
         if !(1..=MOST_SPEAKERS).contains(&ask.speakers) {
             return Err(refused("Enter how many other people speak, from 1 to 20."));
         }
@@ -284,7 +293,6 @@ pub fn track_preview(
     recording: String,
     track: usize,
 ) -> Result<Response, AppError> {
-    state.with_ai()?;
     if Path::new(&recording).file_name() != Some(recording.as_ref()) {
         return Err(refused("Pick a recording from the list."));
     }

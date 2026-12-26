@@ -72,6 +72,7 @@ pub fn run() {
             entries::version_timing,
             entries::version_faces,
             entries::version_sound,
+            entries::version_connect,
             entries::entry_convert,
             entries::entry_delete,
             entries::entry_restore,

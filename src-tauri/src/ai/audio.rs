@@ -546,7 +546,7 @@ pub fn seconds(recording: &Path, track: usize) -> Result<Option<f64>, AppError> 
     Ok(length(&*media, track))
 }
 
-pub fn preview(recording: &Path, track: usize) -> Result<Vec<u8>, AppError> {
+fn loudest(recording: &Path, track: usize) -> Result<(f32, Vec<i16>), AppError> {
     let media = recordings::open(recording)?;
     let tracks = sounds(&*media);
     let about = tracks
@@ -566,10 +566,18 @@ pub fn preview(recording: &Path, track: usize) -> Result<Vec<u8>, AppError> {
             best = (level, found);
         }
     }
-    let (level, found) = best;
-    if found.is_empty() {
+    if best.1.is_empty() {
         return Err(unreadable("no sound was found"));
     }
+    Ok(best)
+}
+
+pub fn gain_of(recording: &Path, track: usize) -> Result<f32, AppError> {
+    Ok(gain_for(loudest(recording, track)?.0))
+}
+
+pub fn preview(recording: &Path, track: usize) -> Result<Vec<u8>, AppError> {
+    let (level, found) = loudest(recording, track)?;
     let gain = gain_for(level);
     let louder: Vec<i16> = found
         .into_iter()

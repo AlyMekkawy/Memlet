@@ -116,6 +116,27 @@ impl Session {
         Ok(())
     }
 
+    pub fn connect(&mut self, id: &str, found: Timing) -> Result<(), AppError> {
+        let transcript = self.transcript(id)?;
+        if !transcript.is_file() {
+            return Err(gone());
+        }
+        let now = self.timing(id)?;
+        if !now.lines.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "This transcript already knows its recording.",
+            ));
+        }
+        let timing = Timing {
+            faces: now.faces,
+            ..found
+        };
+        write_timing(&transcript, &timing)?;
+        self.images_changed = true;
+        Ok(())
+    }
+
     pub fn list_avatars(&self) -> Result<Vec<String>, AppError> {
         assets::avatars(&self.db, false)
     }

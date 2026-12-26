@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Timing } from "./api/bindings/Timing";
+import * as ai from "./api/ai";
 import * as campaignApi from "./api/campaign";
 import * as imagesApi from "./api/images";
 import * as versionsApi from "./api/versions";
@@ -14,8 +15,9 @@ vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
   getSettings: vi.fn(async () => ({ people: [] })),
   updateSettings: vi.fn(async () => null),
+  listRecordings: vi.fn(async () => []),
 }));
-vi.mock("./api/entries", () => ({ onEntryChanged: () => () => undefined }));
+vi.mock("./api/entries", () => ({ onEntryChanged: () => () => undefined, onReconcileFinished: () => () => undefined }));
 vi.mock("./api/images", () => ({
   listAvatars: vi.fn(async () => []),
   addAvatars: vi.fn(),
@@ -24,7 +26,7 @@ vi.mock("./api/images", () => ({
   imageUrl: (id: string) => `asset/${id}`,
   onImagesChanged: vi.fn(() => () => undefined),
 }));
-vi.mock("./api/versions", () => ({ getVersion: vi.fn(), saveVersion: vi.fn(), getTiming: vi.fn(), setFaces: vi.fn(async () => null), getSound: vi.fn() }));
+vi.mock("./api/versions", () => ({ getVersion: vi.fn(), saveVersion: vi.fn(), getTiming: vi.fn(), connectRecording: vi.fn(async () => null), setFaces: vi.fn(async () => null), getSound: vi.fn() }));
 const player = vi.hoisted(() => ({ play: vi.fn(), at: 0, stop: vi.fn() }));
 vi.mock("./state/player", () => ({ play: player.play }));
 
@@ -269,4 +271,44 @@ test("TRN-24 an own picture is removed after you confirm, and nobody keeps it", 
   expect(screen.getAllByRole("button", { name: /^Remove your own picture/ }).length).toBe(1);
   fireEvent.click(button("Save"));
   await waitFor(() => expect(v.setFaces).toHaveBeenCalledWith(expect.anything(), { Noor: "1", Aly: "2", Dana: "3" }));
+});
+
+test("TRN-25 a transcript without sound is connected to the recording that is as long, and then plays", async () => {
+  v.getTiming.mockResolvedValue({ recording: null, seconds: 0, lines: [], faces: {} });
+  c.listRecordings.mockResolvedValue([
+    { name: "new.mkv", tracks: 2, seconds: 9000 },
+    { name: "broken.mkv", tracks: null, seconds: null },
+    { name: "same.mkv", tracks: 2, seconds: 30 },
+  ]);
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Choose Its Recording" }));
+  const form = screen.getByRole("form", { name: "Choose the recording" });
+  const pick = await within(form).findByLabelText<HTMLSelectElement>("Recording");
+  expect(pick.value).toBe("same.mkv");
+  expect(pick.options.length).toBe(2);
+  const connect = within(form).getByRole<HTMLButtonElement>("button", { name: "Connect" });
+  expect(connect.disabled).toBe(true);
+  fireEvent.change(pick, { target: { value: "new.mkv" } });
+  expect(within(form).getByText(/much longer than this transcript/)).toBeTruthy();
+  fireEvent.change(pick, { target: { value: "same.mkv" } });
+  expect(within(form).queryByText(/than this transcript/)).toBeNull();
+  fireEvent.click(within(form).getByRole("radio", { name: "Track 2" }));
+  v.getTiming.mockResolvedValue({ recording: "same.mkv", seconds: 30, lines: [], faces: {} });
+  fireEvent.submit(form);
+  await waitFor(() => expect(v.connectRecording).toHaveBeenCalledExactlyOnceWith(`e-job_${id}.transcript`, "same.mkv", 1, 0));
+  await act(async () => i.onImagesChanged.mock.calls.forEach(([run]) => run()));
+  fireEvent.click(await screen.findByRole("button", { name: "Play" }));
+  expect(player.play).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("form", { name: "Choose the recording" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Change Recording" })).toBeTruthy();
+  expect(ai.startJob).not.toHaveBeenCalled();
+});
+
+test("TRN-23 the time on the timeline has its own play button", async () => {
+  await open();
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "PageDown" });
+  fireEvent.click(button("Play from 0:10"));
+  expect(player.play.mock.calls[0][0]).toBe(10);
+  fireEvent.click(button("Pause at 0:10"));
+  expect(player.stop).toHaveBeenCalled();
 });

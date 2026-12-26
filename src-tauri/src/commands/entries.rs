@@ -4,10 +4,11 @@ use std::path::Path;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State};
 
+use super::ai::check_tracks;
 use super::campaign::{AppState, EntryChanged, reconcile_and_tell};
-use crate::ai::audio::mix;
+use crate::ai::audio::{gain_of, mix, seconds};
 use crate::campaign::save::{EntryFull, EntryPatch, EntrySaved};
-use crate::campaign::timing::Timing;
+use crate::campaign::timing::{Timing, Track};
 use crate::campaign::versions::{Version, VersionText};
 use crate::error::{AppError, ErrorCode};
 use crate::store::entries::{EntrySummary, EntryType};
@@ -122,7 +123,52 @@ pub fn version_sound(
     Ok(Response::new(state.sound(&id, from, to, &mic, &others)?))
 }
 
+#[tauri::command(async)]
+pub fn version_connect(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    recording: String,
+    mic: Option<usize>,
+    others: usize,
+) -> Result<(), AppError> {
+    state.connect_recording(&id, &recording, mic, others)?;
+    state.changing(&app, |_| Ok(()))
+}
+
 impl AppState {
+    pub fn connect_recording(
+        &self,
+        id: &str,
+        recording: &str,
+        mic: Option<usize>,
+        others: usize,
+    ) -> Result<(), AppError> {
+        if Path::new(recording).file_name() != Some(recording.as_ref()) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "Pick a recording from the list.",
+            ));
+        }
+        let file = self.recordings_folder()?.join(recording);
+        check_tracks(&file, mic, others)?;
+        let heard = |track| -> Result<Track, AppError> {
+            Ok(Track {
+                track,
+                gain: gain_of(&file, track)?,
+            })
+        };
+        let found = Timing {
+            recording: Some(recording.into()),
+            size: file.metadata()?.len(),
+            seconds: seconds(&file, others)?.unwrap_or_default(),
+            mic: mic.map(heard).transpose()?,
+            others: Some(heard(others)?),
+            ..Default::default()
+        };
+        self.with_session(|s| s.connect(id, found))
+    }
+
     pub fn sound(
         &self,
         id: &str,

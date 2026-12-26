@@ -267,6 +267,9 @@ select.at-stamp{field-sizing:content}
 .at-head{inset-inline:0;height:2px;margin-top:-1px;background:var(--oxblood);cursor:grab}
 .at-head:active{cursor:grabbing}
 .at-head span{position:absolute;left:0;top:-10px;padding:2px 5px;border-radius:3px;background:var(--oxblood);color:var(--parchment);font-weight:700;font-variant-numeric:tabular-nums}
+.at-head button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-2px 1px -2px -5px;padding:0;border:0;background:transparent;color:inherit;vertical-align:middle}
+.at-head button svg{width:11px;height:11px;fill:currentColor}
+.at-head button:hover{opacity:.8}
 .at-head[data-edge=top] span{top:0}
 .at-head[data-edge=bottom] span{top:auto;bottom:0}
 .at-strip{flex:none;width:26px;display:flex;flex-direction:column}

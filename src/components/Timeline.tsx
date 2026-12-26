@@ -13,6 +13,7 @@ import { play, type Sound } from "../state/player";
 import { currentOf, eyeOf, type Line, linesOf, nearest, overlapsOf, stretchOf, windowAt } from "../state/timeline";
 import Avatar, { faceOf, faceUrl } from "./Avatar";
 import Status from "./Status";
+import { Connect } from "./Transcribe";
 
 type Props = {
   id: string;
@@ -53,6 +54,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
   const lines = useMemo(() => linesOf(typed, spans ?? []), [typed, spans]);
   const people = useMemo(() => [...new Set(lines.map(({ who }) => who))], [lines]);
   const whole = useMemo(() => lines.reduce((most, { end }) => Math.max(most, end), timing?.seconds ?? 0), [lines, timing?.seconds]);
+  const said = lines[lines.length - 1]?.end ?? 0;
   const both = useMemo(() => overlapsOf(lines), [lines]);
   const [on, setOn] = useState(settings.timeline);
   const [at, setAt] = useState(() => places.get(id) ?? 0);
@@ -341,6 +343,11 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
   const spot = (start: number, end = start): CSSProperties => ({ top: share(start - from, long), height: share(end - start, long) });
   const ticks = Array.from({ length: Math.ceil(long / 10) + 1 }, (_, n) => (Math.ceil(from / 10) + n) * 10).filter((s) => s < from + long && s <= whole);
   const word = playing ? "Pause" : "Play";
+  const sign = (
+    <svg viewBox="0 0 14 14" aria-hidden="true">
+      <path d={playing ? "M2 1h3.500v12H2zM8.500 1H12v12H8.500z" : "M2 1l11 6L2 13z"} />
+    </svg>
+  );
   if (people.length === 0) return children;
 
   return (
@@ -351,9 +358,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
             <>
               {timing?.recording && (
                 <button type="button" className="at-play" onClick={toggle}>
-                  <svg viewBox="0 0 14 14" aria-hidden="true">
-                    <path d={playing ? "M2 1h3.500v12H2zM8.500 1H12v12H8.500z" : "M2 1l11 6L2 13z"} />
-                  </svg>
+                  {sign}
                   {word}
                 </button>
               )}
@@ -422,11 +427,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
         )}
         {problem && <Status text={problem} onDismiss={() => setProblem("")} />}
       </div>
-      {on && timing && !timing.recording && (
-        <p className="at-meta app-status">
-          There is no sound for this transcript, and its times are rough. Memlet keeps both for the ones it makes from now on.
-        </p>
-      )}
+      {on && timing && timing.lines.length === 0 && <Connect id={id} connected={timing.recording !== null} seconds={said} />}
       <div className="at-spoken-row">
         <div className="at-spoken-text">
           {children}
@@ -489,7 +490,14 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
                     </div>
                   )}
                   <div className="at-head" data-edge={at - from < NEAR ? "top" : from + long - at < NEAR ? "bottom" : undefined} style={{ top: share(at - from, long) }}>
-                    <span>{say(at)}</span>
+                    <span>
+                      {timing?.recording && (
+                        <button type="button" aria-label={`${playing ? "Pause at" : "Play from"} ${say(at)}`} onPointerDown={(e) => e.stopPropagation()} onClick={toggle}>
+                          {sign}
+                        </button>
+                      )}
+                      {say(at)}
+                    </span>
                   </div>
                 </div>
               </div>
