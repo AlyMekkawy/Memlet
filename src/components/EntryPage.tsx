@@ -81,6 +81,8 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressed = useRef(false);
   const named = useRef("");
+  const [transcribing, setTranscribing] = useState(false);
+  const opener = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -156,8 +158,24 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     }
   }
 
+  const able = settings.ai && layout !== "focus" && loaded !== null && !loaded.entry.deleted;
+  const transcribe = able && (
+    <Action
+      icon="session"
+      worded={!ink}
+      title="Transcribe a session recording"
+      aria-expanded={transcribing}
+      onClick={(e) => {
+        opener.current = e.currentTarget;
+        setTranscribing(!transcribing);
+      }}
+    >
+      Transcribe
+    </Action>
+  );
   const buttons = (
     <>
+      {transcribe}
       <button type="button" className="at-textlink" title="Focus Mode" onClick={onFocusMode}>
         <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
           <path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" />
@@ -281,11 +299,11 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     </select>
   );
   const deleted = entry.deleted && <span className="at-meta">Deleted</span>;
-  const tools = onFocusMode && (
+  const views = onFocusMode && (
     <>
       <button
         type="button"
-        className="at-iconbtn app-new"
+        className="at-iconbtn"
         aria-label="Pop Out"
         title="Open in its own window"
         onClick={() => void act(() => popOut(id))}
@@ -306,6 +324,12 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
         </svg>
       </button>
     </>
+  );
+  const tools = (transcribe || views) && (
+    <div className="app-tools app-new">
+      {transcribe}
+      {views}
+    </div>
   );
   const heading = (
     <>
@@ -416,17 +440,25 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       />
     );
   const writing = (
-    <>
-      {settings.ai && !entry.deleted && !bare && <Transcribe key={entry.id} entry={entry.id} />}
-      <Versions
-        key={`${entry.id} versions`}
-        id={entry.id}
-        ai={settings.ai && !entry.deleted}
-        style={appearanceStyle(settings.editor)}
-        own={{ loaded, landing, onChange: write }}
-        edit={editing}
-      />
-    </>
+    <Versions
+      key={entry.id}
+      id={entry.id}
+      ai={settings.ai && !entry.deleted}
+      style={appearanceStyle(settings.editor)}
+      own={{ loaded, landing, onChange: write }}
+      edit={editing}
+    >
+      {able && (
+        <Transcribe
+          entry={entry.id}
+          open={transcribing}
+          onClose={() => {
+            setTranscribing(false);
+            opener.current?.focus();
+          }}
+        />
+      )}
+    </Versions>
   );
   const moods = <MoodPicker label="Mood" value={reflection.mood} onChange={(mood) => reflect({ mood })} />;
   const reflecting = (

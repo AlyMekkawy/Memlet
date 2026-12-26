@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Job } from "../api/bindings/Job";
 import type { Jobs } from "../api/bindings/Jobs";
 import type { Preset } from "../api/bindings/Preset";
+import type { Unfinished } from "../api/bindings/Unfinished";
 import { listJobs, listPresets, onJobsChanged, stopJob } from "../api/ai";
 import { closeHeard, closePopouts } from "../api/entries";
 import { saveThenClose } from "./autosave";
@@ -19,20 +20,45 @@ export function usePresets() {
   return presets;
 }
 
-const STEPS: Record<Job["step"], string> = {
-  reading: "Reading the recording",
-  transcribing: "Transcribing",
-  notes: "Writing the AI notes",
+const STEPS: Record<Job["step"], [string, string]> = {
+  reading: ["step 1 of 3", "reading"],
+  transcribing: ["step 2 of 3", "transcribing"],
+  notes: ["last step", "writing the AI notes"],
 };
 
-export const stepOf = ({ step, done, using }: Job) =>
-  `${STEPS[step]}, ${Math.floor(done * 100)}%${using ? `, using ${using}` : ""}`;
+export const phaseOf = ({ step }: Job) => STEPS[step].join(", ");
+
+export const percentOf = ({ done }: Job) => `${Math.floor(done * 100)}%`;
+
+const ENOUGH = 0.02;
+let pace = { step: "", from: 0, began: 0, done: 0, left: "" };
+
+export function leftOf({ id, step, done }: Job, now = Date.now()) {
+  if (pace.step !== `${id} ${step}`) pace = { step: `${id} ${step}`, from: done, began: now, done, left: "" };
+  if (done === pace.done || done - pace.from < ENOUGH) return pace.left;
+  const minutes = Math.round(((1 - done) * (now - pace.began)) / (done - pace.from) / 60_000);
+  const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  pace = { ...pace, done, left: `${minutes < 1 ? "less than a minute" : `about ${time}`} left in this step` };
+  return pace.left;
+}
+
+export function detailOf(job: Job) {
+  const [step, doing] = STEPS[job.step];
+  const what = job.step === "notes" || !job.recording ? doing : `${doing} ${job.recording}`;
+  const all = [step, what, percentOf(job), leftOf(job), job.using && `using ${job.using}`].filter(Boolean).join(", ");
+  return all[0].toUpperCase() + all.slice(1);
+}
 
 export const clock = (seconds: number) => {
   const s = Math.floor(seconds);
   const two = (n: number) => String(n % 60).padStart(2, "0");
   return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60))}:${two(s)}`;
 };
+
+export const stoppedAt = ({ written, recording, reached }: Unfinished) =>
+  written
+    ? "The transcript is done, the AI notes are not."
+    : `Transcribing ${recording} stopped at ${clock(reached)} in the recording.`;
 
 const watchers = new Set<() => void>();
 

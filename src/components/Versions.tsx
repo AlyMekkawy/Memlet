@@ -25,12 +25,12 @@ const TABS: [VersionKind, string][] = [
 
 export type Page = { loaded: Shown; landing?: Landing; onChange: (text: string) => void; onFind?: (query: string) => void };
 type Look = { style?: CSSProperties; edit: (page: Page) => ReactNode };
-type Props = Look & { id: string; ai: boolean; own: Page };
+type Props = Look & { id: string; ai: boolean; own: Page; children?: ReactNode };
 type Place = { name: string; id: string | null; count: number };
 
 const nameOf = ({ kind, made }: Version) => `${TABS.find(([each]) => each === kind)?.[1]}, ${localTime(made)}`;
 
-export default function Versions({ id, ai, style, edit, own }: Props) {
+export default function Versions({ id, ai, style, edit, own, children }: Props) {
   const read = useCallback(() => listVersions(id), [id]);
   const { value: versions, error } = useReloading(read, NONE, onReconcileFinished);
   const [picked, setPicked] = useState(() => (own.landing?.words || own.landing?.made ? null : (reading.get(id) ?? null)));
@@ -131,6 +131,7 @@ export default function Versions({ id, ai, style, edit, own }: Props) {
           )}
         </div>
       )}
+      {children}
       {places.length > 0 && (
         <p className="at-meta app-status" role="status">
           Also found in:{" "}

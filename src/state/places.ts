@@ -103,6 +103,9 @@ const INPUTS = ["keydown", "pointerdown", "wheel"];
 export const SHOWN = ".at-writing:not([hidden])";
 export const ENTRIES = ".app-focus-main, .at-leaf-right";
 
+export const rest = (from: Element) =>
+  (from.closest<HTMLElement>('[tabindex="-1"]') ?? document.querySelector("main"))?.focus({ preventScroll: true });
+
 export function scrolls(main: HTMLElement | null): Kept {
   const parts = [...(main?.parentElement?.querySelectorAll<HTMLElement>("[data-scroll]") ?? [])];
   const text = main?.querySelector(ENTRIES)?.querySelector(".cm-content");

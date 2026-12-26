@@ -30,7 +30,11 @@ input[type=search]::-webkit-search-cancel-button{appearance:none;width:14px;heig
 .at-select{font:700 13px var(--font-ui)}
 .at-cover .at-field{height:var(--size-icon-button);border-bottom-color:var(--gold-line);color:var(--cover-ink);font:400 13px var(--font-ui)}
 .at-cover .at-field::placeholder{font-style:normal;color:var(--cover-muted)}
-.at-progress{width:160px;height:8px;accent-color:var(--oxblood)}
+.at-progress{appearance:none;width:160px;height:8px;border:1px solid var(--field-line);border-radius:var(--radius-control);overflow:hidden}
+.at-progress::-webkit-progress-bar{background:transparent}
+.at-progress::-webkit-progress-value{background:var(--oxblood)}
+.at-cover .at-progress{border-color:var(--cover-muted)}
+.at-cover .at-progress::-webkit-progress-value{background:var(--gold-bright)}
 .at-range{width:160px;accent-color:var(--oxblood)}
 .at-few{width:4.5em}
 .at-check{appearance:none;width:14px;height:14px;margin:0;border:1.5px solid var(--ink-soft);border-radius:2px;background:transparent}

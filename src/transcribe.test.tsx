@@ -12,6 +12,7 @@ vi.mock("./api/entries", () => ({ onReconcileFinished: vi.fn(() => () => undefin
 
 const { listRecordings } = vi.mocked(await import("./api/campaign"));
 const a = vi.mocked(ai);
+const closed = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -21,8 +22,7 @@ afterEach(cleanup);
 
 async function openForm(...recordings: Recording[]) {
   listRecordings.mockResolvedValue(recordings);
-  render(<Transcribe entry="e" />);
-  fireEvent.click(screen.getByRole("button", { name: "Transcribe Recording" }));
+  render(<Transcribe entry="e" open onClose={closed} />);
   await screen.findByLabelText("Recording");
 }
 const start = () => screen.getByRole<HTMLButtonElement>("button", { name: "Start Transcribing" });
@@ -43,7 +43,7 @@ test("TRN-17 a two-track recording starts only once the microphone and the speak
   await waitFor(() =>
     expect(a.startJob).toHaveBeenCalledExactlyOnceWith({ entry: "e", recording: "four.mkv", mic: 1, others: 0, speakers: 4, cutoff: -48, preset: "short" }),
   );
-  await screen.findByRole("button", { name: "Transcribe Recording" });
+  await waitFor(() => expect(closed).toHaveBeenCalledOnce());
 });
 
 test("TRN-17 a one-track recording needs no microphone, and a third track asks who is on the call", async () => {
@@ -94,8 +94,7 @@ test("TRN-21 missing files are offered with their size, and nothing starts or do
 
 test("TRN-04 the reason is shown when there is no folder or the job can't start", async () => {
   listRecordings.mockRejectedValue({ message: "This campaign has no recordings folder yet." });
-  render(<Transcribe entry="e" />);
-  fireEvent.click(screen.getByRole("button", { name: "Transcribe Recording" }));
+  render(<Transcribe entry="e" open onClose={closed} />);
   expect(await screen.findByText(/no recordings folder yet/)).toBeTruthy();
   cleanup();
   a.startJob.mockRejectedValueOnce({ message: "Another job is still running." });

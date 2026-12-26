@@ -335,6 +335,7 @@ export default function App() {
           <h1 className="app-title">{ink || stub || threads ? campaign.name : "Memlet"}</h1>
           {ready && !threads && <span className="app-campaign">{ink || stub ? place.page : <>{campaign.name} · {place.page}</>}</span>}
           {ready && !focused && <Saving />}
+          {!focused && <JobBar onOpen={openId} />}
           {message && (
             <>
               <span className="app-campaign app-status" role="alert">
@@ -395,7 +396,6 @@ export default function App() {
               <Paige />
             </span>
           )}
-          {!focused && <JobBar onOpen={openId} />}
         </header>)}
         {focused && <JobBar quiet onOpen={openId} />}
         {!focused && !banded && !stub && !threads && <Drip />}

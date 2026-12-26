@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PartKind } from "../api/bindings/PartKind";
 import type { Recording } from "../api/bindings/Recording";
-import { downloadParts, jobNeeds, onPartsChanged, previewTrack, startJob, stopDownload } from "../api/ai";
+import {
+  continueJob,
+  discardJob,
+  downloadParts,
+  jobNeeds,
+  onPartsChanged,
+  previewTrack,
+  startJob,
+  stopDownload,
+  stopJob,
+} from "../api/ai";
 import { listRecordings, messageOf } from "../api/campaign";
 import { onReconcileFinished } from "../api/entries";
 import { doneOf, PARTS, sizeOf, useParts } from "../state/ai";
 import { useReloading } from "../state/entries";
+import { detailOf, stoppedAt, useJobs } from "../state/jobs";
+import { rest } from "../state/places";
 import Action from "./Action";
 import PresetPick from "./PresetPick";
 import Status from "./Status";
@@ -13,15 +25,69 @@ import Status from "./Status";
 const MOST = 20;
 const CUTOFF = -55;
 
-export default function Transcribe({ entry }: { entry: string }) {
-  const [open, setOpen] = useState(false);
-  if (open) return <Form entry={entry} onClose={() => setOpen(false)} />;
+type Props = { entry: string; open: boolean; onClose: () => void };
+
+export default function Transcribe({ entry, open, onClose }: Props) {
   return (
-    <div className="app-actions">
-      <Action icon="session" worded onClick={() => setOpen(true)}>
-        Transcribe Recording
-      </Action>
-    </div>
+    <>
+      <Work entry={entry} />
+      {open && <Form entry={entry} onClose={onClose} />}
+    </>
+  );
+}
+
+function Work({ entry }: { entry: string }) {
+  const { running, ended, unfinished } = useJobs();
+  const [doubted, setDoubted] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const run = (work: Promise<unknown>, from: Element) => {
+    rest(from);
+    setProblem("");
+    work.catch((e) => setProblem(messageOf(e)));
+  };
+
+  return (
+    <>
+      {running?.entry === entry && (
+        <div className="app-actions app-work">
+          <span className="at-meta">{detailOf(running)}</span>
+          <progress className="at-progress" aria-label="Progress of this entry's job" value={running.done} />
+          <Action icon="close" worded onClick={(e) => run(stopJob(), e.currentTarget)}>
+            Stop Transcribing
+          </Action>
+        </div>
+      )}
+      {unfinished
+        .filter((left) => left.entry === entry)
+        .map((left) => {
+          const failed = ended?.id === left.id ? ended.problem : null;
+          const doubt = doubted === left.id;
+          return (
+            <div key={left.id} className="app-actions app-work">
+              <span className="at-meta">
+                {failed && `${failed.message} `}
+                {stoppedAt(left)}
+                {running && " You can continue it when the running job is done."}
+              </span>
+              {!running && (
+                <>
+                  <Action
+                    icon={doubt ? "delete" : "next"}
+                    worded
+                    onClick={(e) => run(doubt ? discardJob(left.id) : continueJob(left.id), e.currentTarget)}
+                  >
+                    {doubt ? "Discard for Good" : failed ? "Try Again" : "Continue"}
+                  </Action>
+                  <Action icon="close" worded onClick={() => setDoubted(doubt ? null : left.id)}>
+                    {doubt ? "Keep" : "Discard"}
+                  </Action>
+                </>
+              )}
+            </div>
+          );
+        })}
+      {problem && <Status text={problem} />}
+    </>
   );
 }
 
