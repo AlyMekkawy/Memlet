@@ -214,7 +214,29 @@ test("TRN-08 the full instructions show only with Advanced on, can be edited, an
   fireEvent.change(screen.getByLabelText("Instructions of"), { target: { value: "0" } });
   expect(text.value).toBe("Only the fights.");
   fireEvent.click(restore);
+  expect(text.value).toBe("Only the fights.");
+  fireEvent.click(screen.getByRole("button", { name: "Keep Mine" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restore Default" }));
+  fireEvent.click(screen.getByRole("button", { name: "Replace My Text" }));
   await waitFor(() => expect(text.value).toBe("Write a recap."));
+  fireEvent.change(text, { target: { value: " " } });
+  expect(screen.getByText("Left empty, this goes back to the default text.")).toBeTruthy();
+  fireEvent.change(text, { target: { value: "a".repeat(3900) } });
+  expect(screen.getByText("3,900 of 4,000 characters")).toBeTruthy();
+});
+
+test("TRN-21 what a job needs comes first, and what only some cards need comes with the engine", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(true, part("whisper", { ready: true }), part("notes"), part("cuda"), part("names")));
+  vi.mocked(ai.jobNeeds).mockResolvedValueOnce(["notes"]);
+  await openSettings();
+  await within(await screen.findByRole("listitem", { name: "Notes model" })).findByRole("button");
+  const order = [...document.querySelectorAll('h4, li[aria-label], select, [type="checkbox"]')].map((el) => el.getAttribute("aria-label") ?? el.textContent);
+  const at = (name: string) => order.findIndex((each) => each?.startsWith(name));
+  expect(at("Notes model")).toBeLessThan(at("Speech model"));
+  expect(at("Speech model")).toBeLessThan(at("Instructions"));
+  expect(at("Instructions")).toBeLessThan(at("How recordings are read"));
+  expect(at("How recordings are read")).toBeLessThan(at("CUDA files"));
 });
 
 test("TRN-15 the notes model is not offered when Ollama already has a text model", async () => {

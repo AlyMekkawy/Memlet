@@ -81,11 +81,29 @@ export default function AiSettings({ settings, onSettings }: Props) {
     );
   };
 
+  const optional = (part: Part) => part.kind === "cuda" || part.kind === "names";
+  const waiting = (part: Part) => !part.ready && !(part.kind === "notes" && ollama);
+  const needed = found?.parts.filter((part) => !optional(part)) ?? [];
+  const sorted = [...needed.filter(waiting), ...needed.filter((part) => !waiting(part))];
+
   return (
     <>
       {(problem || error) && <Status text={problem || error} />}
+      {!found && !error && <p className="at-meta app-status">Looking for the AI files…</p>}
       {found && (
         <>
+          <h4 className="app-form-title">Files for transcription</h4>
+          <ul className="app-list at-files">{sorted.map(row)}</ul>
+          <div className="app-actions">
+            <span className="at-meta">Models are kept in {found.folder}</span>
+            <Action icon="folder" worded onClick={() => void run(revealModels)}>
+              Show Models Folder
+            </Action>
+          </div>
+          <h4 className="app-form-title">Instructions for the AI notes</h4>
+          <Instructions settings={settings} onSettings={onSettings} />
+          <h4 className="app-form-title">How recordings are read</h4>
+          <p className="at-meta">Memlet picks the fastest way by itself. Change this only when a job is slow, fails, or gets many names wrong.</p>
           <div className="app-actions">
             <label className="at-check-label">
               Speech engine
@@ -96,7 +114,7 @@ export default function AiSettings({ settings, onSettings }: Props) {
                 </option>
               </select>
             </label>
-            {why && <span className="at-meta">{why}</span>}
+            <span className="at-meta">{why || "Built-in works on every computer. Best names is better at the names in your campaign."}</span>
           </div>
           <div className="app-actions">
             <label className="at-check-label">
@@ -114,16 +132,11 @@ export default function AiSettings({ settings, onSettings }: Props) {
                 ))}
               </select>
             </label>
-            {cuda && settings.engine !== "names" && <span className="at-meta">{cuda}</span>}
+            {settings.engine !== "names" && (
+              <span className="at-meta">{cuda || "What does the work: your graphics card, or the processor (CPU), which is much slower."}</span>
+            )}
           </div>
-          <Instructions settings={settings} onSettings={onSettings} />
-          <ul className="app-list at-files">{found.parts.filter(({ kind }) => found.nvidia || (kind !== "cuda" && kind !== "names")).map(row)}</ul>
-          <div className="app-actions">
-            <span className="at-meta">Models are kept in {found.folder}</span>
-            <Action icon="folder" worded onClick={() => void run(revealModels)}>
-              Show Models Folder
-            </Action>
-          </div>
+          {found.nvidia && <ul className="app-list at-files">{found.parts.filter(optional).map(row)}</ul>}
         </>
       )}
     </>
