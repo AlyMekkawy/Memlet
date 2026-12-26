@@ -52,6 +52,27 @@ export function linesOf(text: string, spans: Span[]): Line[] {
   return lines;
 }
 
+const WORDS = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+
+export function statsOf(text: string, spans: Span[]) {
+  const lines = linesOf(text, spans);
+  const rows = text.split("\n");
+  const people = new Map<string, { who: string; words: number; seconds: number; lines: number; longest: number; over: number }>();
+  for (const { row, who, start, end, over } of lines) {
+    const now = people.get(who) ?? { who, words: 0, seconds: 0, lines: 0, longest: 0, over: 0 };
+    const said = SPOKEN.exec(rows[row].trimEnd())?.[5] ?? "";
+    people.set(who, {
+      who,
+      words: now.words + (said.match(WORDS)?.length ?? 0),
+      seconds: now.seconds + end - start,
+      lines: now.lines + 1,
+      longest: Math.max(now.longest, end - start),
+      over: now.over + (over.length > 0 ? 1 : 0),
+    });
+  }
+  return { rough: spans.length === 0, speakers: [...people.values()].sort((a, b) => b.seconds - a.seconds) };
+}
+
 const inOrder = (lines: Line[]) => [...lines].sort((a, b) => a.start - b.start);
 
 export function overlapsOf(lines: Line[]): Times[] {

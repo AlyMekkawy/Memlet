@@ -312,3 +312,26 @@ test("TRN-23 the time on the timeline has its own play button", async () => {
   fireEvent.click(button("Pause at 0:10"));
   expect(player.stop).toHaveBeenCalled();
 });
+
+test("TRN-26 statistics are shown only when asked for, and say when they are estimates", async () => {
+  await open();
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.click(button("Statistics"));
+  const table = screen.getByRole("table", { name: "Statistics" });
+  const cells = () => within(table).getAllByRole("row").map((row) => [...row.children].map((cell) => cell.textContent));
+  expect(cells()).toEqual([
+    ["Speaker", "Words", "Speaking", "Words a minute", "Lines", "Longest", "Talked over others"],
+    ["Noor", "3", "0:05 (45%)", "36", "1", "0:05", "0"],
+    ["Dana", "2", "0:04 (36%)", "30", "1", "0:04", "0"],
+    ["Me", "2", "0:02 (18%)", "60", "1", "0:02", "1"],
+    ["Everyone", "7", "0:11", "38", "3", "0:05", "1"],
+  ]);
+  fireEvent.click(button("Statistics"));
+  expect(screen.queryByRole("table")).toBeNull();
+  cleanup();
+  v.getTiming.mockResolvedValue({ recording: null, seconds: 0, lines: [], faces: {} });
+  await open({ timeline: false });
+  fireEvent.click(button("Statistics"));
+  expect(screen.getByText(/Speaking times are estimated/)).toBeTruthy();
+  expect(screen.getAllByRole("columnheader").map((each) => each.textContent)).toEqual(["Speaker", "Words", "Speaking", "Lines"]);
+});

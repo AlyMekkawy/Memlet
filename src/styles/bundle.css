@@ -282,6 +282,13 @@ select.at-stamp{field-sizing:content}
 .app-speakers .app-speaker{flex:none}
 .app-speakers li .at-field{min-width:0}
 .app-speakers .app-quote{flex-basis:100%}
+.at-stats{max-width:100%;margin:var(--space-3) 0 var(--space-4);overflow-x:auto}
+.at-stats table{border-collapse:collapse;font:400 14px/1.4 var(--font-ui);font-variant-numeric:tabular-nums}
+.at-stats :is(th,td){padding:var(--space-1) var(--space-2);border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+.at-stats :is(th,td):first-child{padding-left:0;text-align:left}
+.at-stats thead th{color:var(--muted);font-weight:400;font-size:13px;vertical-align:bottom;white-space:normal}
+.at-stats .at-avatar{margin-right:var(--space-2)}
+.at-stats tr:last-child>*{border-bottom:0;font-weight:700}
 .at-face-now,.at-faces button:has(.at-avatar){display:inline-flex;padding:3px;border:2px solid transparent;border-radius:var(--radius-stamp);background:transparent}
 .at-face-now{border-color:var(--field-line)}
 .at-face-now .at-avatar{width:32px;height:32px}

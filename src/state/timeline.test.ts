@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Span } from "../api/bindings/Span";
-import { currentOf, eyeOf, linesOf, nearest, overlapsOf, stretchOf, windowAt } from "./timeline";
+import { currentOf, eyeOf, linesOf, nearest, overlapsOf, statsOf, stretchOf, windowAt } from "./timeline";
 
 const span = (start: number, end: number, mic = false): Span => ({ start, end, mic });
 const TEXT = [
@@ -104,4 +104,18 @@ test("TRN-23 deleting one of two lines from the same second leaves the other its
     ["Noor", 49, false],
     ["Aly", 49.4, true],
   ]);
+});
+
+test("TRN-26 words, speaking time and talking over others are counted for each speaker", () => {
+  const all = statsOf(TEXT, SPANS);
+  expect(all.rough).toBe(false);
+  expect(all.speakers).toEqual([
+    { who: "Noor", words: 10, seconds: 13, lines: 2, longest: 8, over: 0 },
+    { who: "Me", words: 3, seconds: 3.5, lines: 1, longest: 3.5, over: 1 },
+    { who: "Dana", words: 5, seconds: 3, lines: 1, longest: 3, over: 1 },
+  ]);
+  const odd = statsOf("[0:00:01] **Zoë:** It's a well-known café - 12 of them…\n[0:00:09] **Zoë:** …\n", []);
+  expect(odd.rough).toBe(true);
+  expect(odd.speakers.map(({ words, lines }) => [words, lines])).toEqual([[7, 2]]);
+  expect(statsOf("", []).speakers).toEqual([]);
 });

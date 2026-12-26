@@ -18,6 +18,7 @@ import type { Landing } from "../state/places";
 import Action from "./Action";
 import PresetPick from "./PresetPick";
 import Speakers from "./Speakers";
+import Statistics from "./Statistics";
 import Status, { Confirm } from "./Status";
 import Timeline from "./Timeline";
 import type { Look, Page } from "./Versions";
@@ -44,6 +45,7 @@ export default function Generated({ version, versions, ai, settings, style, edit
   const [conflict, setConflict] = useState("");
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [counting, setCounting] = useState(false);
   const [added, setAdded] = useState("");
   const [stale, setStale] = useState<string[]>([]);
   const [renames, setRenames] = useState(0);
@@ -221,6 +223,9 @@ export default function Generated({ version, versions, ai, settings, style, edit
                 onFind={(time) => onPick(id, { write: false, words: `[${time}]`, exact: true })}
               />
             )}
+            <Action icon="list" worded aria-expanded={counting} onClick={() => setCounting(!counting)}>
+              Statistics
+            </Action>
           </>
         )}
         {results}
@@ -241,6 +246,7 @@ export default function Generated({ version, versions, ai, settings, style, edit
           {`Delete ${kind === "notes" ? "these AI notes" : "this transcript"}${which}? Memlet won't show ${kind === "notes" ? "them" : "it"} again, but the file stays in the campaign's entries folder.`}
         </Confirm>
       )}
+      {counting && <Statistics text={typed} timing={timing} theme={settings.theme} />}
       {asking && (
         <Rewrite
           scripts={scripts}
