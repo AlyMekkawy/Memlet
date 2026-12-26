@@ -216,6 +216,7 @@ test("MAP-01 the Map tab sits between Entities and Sessions and Ctrl+M opens it"
 
 test("MAP-09 right-drag pans without repainting the map, and letting go doesn't open the menu", async () => {
   const svg = await openMap();
+  await waitFor(() => expect(svg.textContent).toContain("HARBOR"));
   const seen = repaints(svg);
   const before = await world();
   fireEvent.pointerDown(svg, { button: 2, clientX: 500, clientY: 300 });
@@ -231,6 +232,7 @@ test("MAP-09 right-drag pans without repainting the map, and letting go doesn't 
 
 test("MAP-09 the wheel zooms towards the pointer and the map is redrawn once, after the zoom settles", async () => {
   const svg = await openMap();
+  await waitFor(() => expect(svg.textContent).toContain("HARBOR"));
   const seen = repaints(svg);
   const before = await world();
   for (let i = 0; i < 4; i++) expect(fireEvent.wheel(svg, { deltaY: 100, clientX: 300, clientY: 200 })).toBe(false);
@@ -298,6 +300,7 @@ test("MAP-12 keys choose tools and open the panels, but not while typing", async
   key("e");
   key("r");
   const elements = await screen.findByRole("listbox");
+  await within(elements).findByRole("option", { name: /Harbor/ });
   expect(within(elements).getAllByRole("option").map((row) => row.textContent)).toEqual([
     "● Harbormarker, landmark, linked",
     "∿ (unnamed)line, road",
@@ -338,7 +341,7 @@ test("MAP-13 a place links to an entity from the picker, and Ctrl+click opens it
   press("Choose link…");
   const picker = within(screen.getByRole("dialog", { name: "Choose a link" }));
   fireEvent.change(picker.getByRole("searchbox"), { target: { value: "ela" } });
-  fireEvent.click(picker.getByRole("button", { name: /^Elara/ }));
+  fireEvent.click(await picker.findByRole("button", { name: /^Elara/ }));
   await click(400, 400, drawn("r"), { ctrlKey: true });
   expect(await screen.findByText("Elara's page")).toBeTruthy();
   expect(entriesApi.getEntry).toHaveBeenCalledWith("p-Elara");
