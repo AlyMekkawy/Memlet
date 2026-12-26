@@ -253,6 +253,14 @@ test("TRN-15 the notes model is not offered when Ollama already has a text model
   expect(await within(other).findByRole("button", { name: /^Download/ })).toBeTruthy();
 });
 
+test("TRN-15 a failed look for a text model on this computer is said, not hidden", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("notes")));
+  vi.mocked(ai.jobNeeds).mockRejectedValueOnce({ code: "IO", message: "Ollama did not answer.", detail: null });
+  await openSettings();
+  expect(await screen.findByText("Ollama did not answer.")).toBeTruthy();
+});
+
 test("TRN-09 while AI is off nothing asks for models", async () => {
   await openSettings();
   expect(screen.queryByText(/Models are kept in/)).toBeNull();

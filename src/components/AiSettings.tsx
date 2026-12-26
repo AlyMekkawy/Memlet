@@ -25,7 +25,7 @@ export default function AiSettings({ settings, onSettings }: Props) {
   const busy = found?.parts.some((part) => part.getting) ?? false;
 
   useEffect(() => {
-    jobNeeds(1).then((needs) => setOllama(!needs.includes("notes")), () => undefined);
+    jobNeeds(1).then((needs) => setOllama(!needs.includes("notes")), (e: unknown) => setProblem(messageOf(e)));
   }, []);
 
   async function run(work: () => Promise<unknown>) {
