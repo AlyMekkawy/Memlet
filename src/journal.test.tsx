@@ -1179,6 +1179,35 @@ test("VER-01 the arrow keys go through the tabs, and the open one names its text
   expect(panel.querySelector(".cm-content")).toBeTruthy();
 });
 
+test("VER-01 the marker of the open version can be dragged, and goes to the nearest name when let go", async () => {
+  add("Ruins", "session", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "draft" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  await screen.findByRole("tab", { name: "Your Notes" });
+  const row = screen.getByRole("tablist", { name: "Versions" });
+  const mark = row.querySelector<HTMLElement>(".at-tabs-mark")!;
+  expect(mark.getAttribute("aria-hidden")).toBe("true");
+  const held = new Set<number>();
+  Object.assign(mark, { setPointerCapture: (n: number) => held.add(n), hasPointerCapture: (n: number) => held.has(n) });
+  row.getBoundingClientRect = () => new DOMRect(10, 0, 300, 40);
+  screen.getAllByRole("tab").forEach((tab, i) => (tab.getBoundingClientRect = () => new DOMRect(10 + i * 100, 0, 100, 40)));
+  const send = (kind: "pointerMove" | "pointerDown" | "pointerUp" | "pointerCancel", x: number) => fireEvent[kind](mark, { clientX: x, pointerId: 1 });
+  send("pointerMove", 200);
+  expect(mark.style.getPropertyValue("--x")).toBe("");
+  send("pointerDown", 60);
+  send("pointerMove", 245);
+  expect(mark.style.getPropertyValue("--x")).toBe("235px");
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  send("pointerUp", 245);
+  expect(mark.style.getPropertyValue("--x")).toBe("");
+  await showsText("draft");
+  send("pointerDown", 245);
+  send("pointerMove", 60);
+  send("pointerCancel", 60);
+  expect(mark.style.getPropertyValue("--x")).toBe("");
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+});
+
 test("VER-01 what belongs to your own notes is hidden while another version is open", async () => {
   add("Ruins", "session", {}, "mine");
   addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);

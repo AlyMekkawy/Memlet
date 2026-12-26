@@ -1,4 +1,5 @@
 :root[data-theme="threads"]{
+  --tabs:48px;
   --threads-card:#ffe7a3;
   --threads-card-hover:#fff0c4;
   --threads-card-dim:#c3b88f;
@@ -122,6 +123,15 @@
   :is(.at-entry,.threads-sheet) .at-confirm{border:1px solid var(--rule);box-shadow:none}
   :is(.at-entry,.threads-sheet) .at-confirm::before{content:none}
   .threads-sheet:has(>.at-tabs)>.threads-tools>h2{visibility:hidden}
+  .at-tabs{gap:0;border-top:3px solid var(--threads-slip);font:600 14px/1.3 var(--font-body)}
+  .at-tabs button{padding:var(--space-2) var(--space-4) var(--space-3);transition:transform .2s}
+  .at-tabs button::before{inset:0;border-left:2px dashed var(--parchment);background:var(--threads-slip);clip-path:none}
+  .at-tabs button:first-child::before{border-left:0}
+  .at-tabs button:hover::before{bottom:0}
+  .at-tabs [data-missing]::before,.at-tabs [data-missing]:hover::before{bottom:0;border:1px dashed var(--field-line);background:transparent}
+  .at-tabs button:hover{transform:translateY(2px)}
+  .at-tabs button[aria-selected=true]{z-index:1;color:var(--ink);transform:translateY(6px) rotate(-2deg)}
+  .at-tabs [aria-selected=true]::before,.at-tabs [aria-selected=true]:hover::before{border-left:0;background:var(--threads-card);box-shadow:var(--shadow-card)}
   .at-map{position:relative;border:0;background:var(--parchment);box-shadow:var(--shadow-sheet)}
   .at-mood{width:32px;height:32px;border:2px solid transparent;border-radius:50%}
   .at-mood[aria-pressed=true]{border-color:var(--ink);background:var(--threads-string);color:var(--cover-ink)}

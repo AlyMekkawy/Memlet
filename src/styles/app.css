@@ -52,9 +52,10 @@ html,body,#root{height:100%}
 .app-transcribe .at-range{height:24px}
 .app-caveat p{margin:var(--space-1) 0 0}
 :is(.app-transcribe,.app-version) button:disabled{opacity:.7;cursor:default}
-.at-tabs{--tabs:44px;position:sticky;top:0;z-index:2;container-type:scroll-state;flex:none;align-items:center;min-height:var(--tabs);margin:var(--space-3) 0 0;background:var(--parchment)}
+:root{--tabs:50px}
+.at-tabs{position:sticky;top:0;z-index:2;container-type:scroll-state;flex:none;min-height:var(--tabs);margin:var(--space-3) 0 0;background:var(--parchment)}
 @container scroll-state(stuck:top){.at-tabs::before{content:"";position:absolute;inset:auto 0 100%;height:var(--space-8);background:inherit}}
-.at-tabs~* .cm-panels-top{top:44px!important}
+.at-tabs~* .cm-panels-top{top:var(--tabs)!important}
 .app-version{display:contents}
 .app-tools-row{margin:var(--space-2) 0;gap:var(--space-2) var(--space-4)}
 .app-caveat summary{cursor:pointer}
