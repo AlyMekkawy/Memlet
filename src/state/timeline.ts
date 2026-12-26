@@ -18,14 +18,29 @@ export function linesOf(text: string, spans: Span[]): Line[] {
     const second = Math.floor(span.start);
     known.set(second, [...(known.get(second) ?? []), span]);
   }
-  const lines = text.split("\n").flatMap((each, row): Line[] => {
+  const said = text.split("\n").flatMap((each, row) => {
     const found = SPOKEN.exec(each.trimEnd());
     if (!found) return [];
-    const [, hours, minutes, seconds, who, said] = found;
-    const at = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
-    const span = known.get(at)?.shift();
-    const guess = { start: at, end: at + Math.max(1, Math.round(said.trim().length / LETTERS)), mic: who === ME };
-    return [{ row, who, exact: span !== undefined, over: [], ...(span ?? guess) }];
+    const [, hours, minutes, seconds, who, words] = found;
+    return [{ row, who, words: words.trim(), at: Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds) }];
+  });
+  const counts = new Map<number, number>();
+  said.forEach(({ at }) => counts.set(at, (counts.get(at) ?? 0) + 1));
+  const whole = new Set([...known].flatMap(([at, each]) => (each.length === counts.get(at) ? [at] : [])));
+  const onMic = new Map<string, boolean>();
+  const lines = said.map(({ row, who, words, at }): Line => {
+    const span = whole.has(at) ? known.get(at)?.shift() : undefined;
+    if (span) onMic.set(who, span.mic);
+    const guess = { start: at, end: at + Math.max(1, Math.round(words.length / LETTERS)), mic: who === ME };
+    return { row, who, exact: span !== undefined, over: [], ...(span ?? guess) };
+  });
+  said.forEach(({ at }, n) => {
+    const line = lines[n];
+    if (line.exact) return;
+    line.mic = onMic.get(line.who) ?? line.mic;
+    const rest = known.get(at) ?? [];
+    const fits = rest.findIndex(({ mic }) => mic === line.mic);
+    if (fits >= 0) Object.assign(line, rest.splice(fits, 1)[0], { exact: true });
   });
   let open: Line[] = [];
   for (const line of inOrder(lines)) {

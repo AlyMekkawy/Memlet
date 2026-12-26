@@ -93,3 +93,15 @@ test("TRN-22 the line that plays stops below the controls, however little room t
   expect(eyeOf(800, 100)).toBe(240);
   expect(eyeOf(500, 170)).toBe(182);
 });
+
+test("TRN-23 deleting one of two lines from the same second leaves the other its own track", () => {
+  const spans = [span(1, 4, true), span(5, 8), span(49, 51), span(49.4, 52, true)];
+  const before = "[0:00:01] **Aly:** Hi.\n\n[0:00:05] **Noor:** Hi.\n";
+  const of = (text: string) => linesOf(before + text, spans).slice(2).map(({ who, start, mic }) => [who, start, mic]);
+  expect(of("[0:00:49] **Aly:** Yes.")).toEqual([["Aly", 49.4, true]]);
+  expect(of("[0:00:49] **Noor:** No.")).toEqual([["Noor", 49, false]]);
+  expect(of("[0:00:49] **Noor:** No.\n[0:00:49] **Aly:** Yes.")).toEqual([
+    ["Noor", 49, false],
+    ["Aly", 49.4, true],
+  ]);
+});
