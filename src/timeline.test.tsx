@@ -9,6 +9,7 @@ import * as versionsApi from "./api/versions";
 import { DRAWN_FACES, faceUrl } from "./components/Avatar";
 import Generated from "./components/Generated";
 import Editor from "./editor/Editor";
+import type { Landing } from "./state/places";
 import { DEFAULT_SETTINGS } from "./state/settings";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
@@ -37,6 +38,7 @@ const c = vi.mocked(campaignApi);
 const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) };
 Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => rect;
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { value: 800, configurable: true });
 
 const TEXT = "[0:00:01] **Noor:** A dog barks.\n\n[0:00:03] **Me:** The dog.\n\n[0:00:20] **Dana:** A cat.\n";
 const TIMING: Timing = {
@@ -65,7 +67,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-async function open(part: Partial<typeof DEFAULT_SETTINGS> = {}) {
+async function open(part: Partial<typeof DEFAULT_SETTINGS> = {}, landing?: Landing) {
   const version = { id: `e-job_${id}.transcript`, kind: "transcript" as const, made: "2026-12-24T20:00:00.000Z" };
   const nothing = () => undefined;
   render(
@@ -79,27 +81,36 @@ async function open(part: Partial<typeof DEFAULT_SETTINGS> = {}) {
       onAdd={nothing}
       onPick={nothing}
       onDeleted={nothing}
+      landing={landing}
     />,
+    { container: document.body.appendChild(Object.assign(document.createElement("div"), { style: "overflow-y: auto" })) },
   );
   await waitFor(() => expect(document.querySelector(".cm-line")?.textContent).toContain("Noor"));
   if (part.timeline !== false) await screen.findByRole("slider");
 }
 const rows = () => [...document.querySelectorAll(".cm-line")].map((each) => each.textContent).filter(Boolean);
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
-const tick = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
+const choose = (name: string) => {
+  if (!screen.queryByRole("region", { name: "Options" })) fireEvent.click(button("Options"));
+  fireEvent.click(button(name));
+};
+const tick = (name: string) => {
+  if (!screen.queryByRole("region", { name: "Options" })) fireEvent.click(button("Options"));
+  fireEvent.click(screen.getByRole("checkbox", { name }));
+};
 const place = () => Number(screen.getByRole("slider").getAttribute("aria-valuenow"));
 
 test("TRN-22 a line says who it talks over, and one switch turns everything off and is remembered", async () => {
   await open();
   await waitFor(() => expect(rows()).toEqual(["[0:00:01] Noor: A dog barks.", "[0:00:03] Me over Noor: The dog.", "[0:00:20] Dana: A cat."]));
   expect(document.querySelectorAll(".cm-line .at-avatar").length).toBe(3);
-  fireEvent.click(button("Turn Timeline Off"));
+  tick("Timeline");
   expect(c.updateSettings).toHaveBeenCalledExactlyOnceWith({ timeline: false });
   await waitFor(() => expect(rows()[1]).toBe("[0:00:03] Me: The dog."));
   expect(document.querySelector(".cm-line .at-avatar")).toBeNull();
   expect(screen.queryByRole("slider")).toBeNull();
   expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
-  fireEvent.click(button("Turn Timeline On"));
+  tick("Timeline");
   expect(await screen.findByRole("slider")).toBeTruthy();
   cleanup();
   await open({ timeline: false });
@@ -110,15 +121,14 @@ test("TRN-22 speakers are hidden and shown again, alone or together", async () =
   await open();
   tick("Noor");
   await waitFor(() => expect(rows()).toEqual(["[0:00:03] Me over Noor: The dog.", "[0:00:20] Dana: A cat."]));
-  expect(screen.getByText("Show everyone to change the text.")).toBeTruthy();
   fireEvent.click(button("Only Dana"));
   await waitFor(() => expect(rows()).toEqual(["[0:00:20] Dana: A cat."]));
   tick("Dana");
   await waitFor(() => expect(rows().length).toBe(3));
   fireEvent.click(button("Only Dana"));
-  fireEvent.click(button("Everyone"));
+  fireEvent.click(button("Show Everyone"));
   await waitFor(() => expect(rows().length).toBe(3));
-  expect(screen.queryByRole("button", { name: "Everyone" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show Everyone" })).toBeNull();
 });
 
 test("TRN-23 playing moves the time and marks what is said, and only the people shown are heard", async () => {
@@ -157,7 +167,7 @@ test("TRN-23 why something can't be played is said", async () => {
   id += 1;
   v.getTiming.mockResolvedValue({ recording: null, seconds: 0, lines: [], faces: {} });
   await open();
-  expect(await screen.findByText(/There is no sound for this transcript/)).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Choose Its Recording" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
   expect(rows()[1]).toBe("[0:00:03] Me: The dog.");
 });
@@ -215,7 +225,7 @@ test("TRN-24 avatars are chosen per speaker, follow a new name and belong to thi
   await waitFor(() => expect(faces()[2]).toBe("asset/own-1"));
   expect(faces().slice(0, 2)).toEqual([faceUrl("1", "inkblot"), faceUrl("2", "inkblot")]);
   expect(new Set(["book", "inkblot", "stub", "threads"].flatMap((theme) => DRAWN_FACES.map((face) => faceUrl(face, theme)))).size).toBe(40);
-  fireEvent.click(button("Names and Avatars"));
+  choose("Names and Avatars");
   const form = screen.getByRole("form", { name: "Speakers" });
   expect(within(form).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   fireEvent.click(within(form).getByRole("button", { name: "Avatar of Noor: Black Cat" }));
@@ -231,7 +241,7 @@ test("TRN-24 avatars are chosen per speaker, follow a new name and belong to thi
 test("TRN-24 an own picture is added and used, and a wrong file is named", async () => {
   await open();
   i.addAvatars.mockResolvedValue({ added: ["own-2"], refused: [{ name: "a.txt", reason: "It isn't a picture." }] });
-  fireEvent.click(button("Names and Avatars"));
+  choose("Names and Avatars");
   fireEvent.click(await screen.findByRole("button", { name: "Avatar of Me: Key" }));
   fireEvent.click(button("Add Your Own…"));
   expect(await screen.findByText(/“a.txt” wasn't added. It isn't a picture./)).toBeTruthy();
@@ -246,7 +256,7 @@ test("TRN-24 an own picture is removed after you confirm, and nobody keeps it", 
   v.getTiming.mockResolvedValue({ ...TIMING, faces: { Dana: "own-1" } });
   i.listAvatars.mockResolvedValue(["own-1", "own-2"]);
   await open();
-  fireEvent.click(button("Names and Avatars"));
+  choose("Names and Avatars");
   fireEvent.click(await screen.findByRole("button", { name: "Avatar of Me: Key" }));
   fireEvent.click(button("your own picture 1"));
   fireEvent.change(screen.getByLabelText("New name for Me"), { target: { value: "Aly" } });
@@ -283,6 +293,7 @@ test("TRN-25 a transcript without sound is connected to the recording that is as
   await open();
   fireEvent.click(await screen.findByRole("button", { name: "Choose Its Recording" }));
   const form = screen.getByRole("form", { name: "Choose the recording" });
+  expect(form.textContent).toContain("There is no sound for this transcript yet");
   const pick = await within(form).findByLabelText<HTMLSelectElement>("Recording");
   expect(pick.value).toBe("same.mkv");
   expect(pick.options.length).toBe(2);
@@ -300,7 +311,8 @@ test("TRN-25 a transcript without sound is connected to the recording that is as
   fireEvent.click(await screen.findByRole("button", { name: "Play" }));
   expect(player.play).toHaveBeenCalledOnce();
   expect(screen.queryByRole("form", { name: "Choose the recording" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Change Recording" })).toBeTruthy();
+  choose("Change Recording");
+  expect(screen.getByRole("form", { name: "Choose the recording" }).textContent).toContain("times are rough");
   expect(ai.startJob).not.toHaveBeenCalled();
 });
 
@@ -316,7 +328,7 @@ test("TRN-23 the time on the timeline has its own play button", async () => {
 test("TRN-26 statistics are shown only when asked for, and say when they are estimates", async () => {
   await open();
   expect(screen.queryByRole("table")).toBeNull();
-  fireEvent.click(button("Statistics"));
+  choose("Statistics");
   const table = screen.getByRole("table", { name: "Statistics" });
   const cells = () => within(table).getAllByRole("row").map((row) => [...row.children].map((cell) => cell.textContent));
   expect(cells()).toEqual([
@@ -326,12 +338,109 @@ test("TRN-26 statistics are shown only when asked for, and say when they are est
     ["Me", "2", "0:02 (18%)", "60", "1", "0:02", "1"],
     ["Everyone", "7", "0:11", "38", "3", "0:05", "1"],
   ]);
-  fireEvent.click(button("Statistics"));
+  fireEvent.keyDown(table, { key: "Escape" });
   expect(screen.queryByRole("table")).toBeNull();
+  expect(document.activeElement).toBe(button("Options"));
   cleanup();
   v.getTiming.mockResolvedValue({ recording: null, seconds: 0, lines: [], faces: {} });
   await open({ timeline: false });
-  fireEvent.click(button("Statistics"));
+  choose("Statistics");
   expect(screen.getByText(/Speaking times are estimated/)).toBeTruthy();
   expect(screen.getAllByRole("columnheader").map((each) => each.textContent)).toEqual(["Speaker", "Words", "Speaking", "Lines"]);
+});
+
+test("TRN-22 one row stays, and what it offers opens one at a time", async () => {
+  await open();
+  const bar = button("Options").closest(".at-player") as HTMLElement;
+  const names = () => within(bar).getAllByRole("button").map((each) => each.textContent);
+  expect(names()).toEqual(["Play", "Options"]);
+  expect(within(bar).queryByRole("checkbox")).toBeNull();
+  fireEvent.click(button("Options"));
+  expect(names()).toEqual(["Play", "Options", "Names and Avatars", "Statistics", "Delete This Transcript"]);
+  expect(within(bar).getAllByRole("checkbox").length).toBe(5);
+  fireEvent.pointerDown(document.body);
+  expect(names()).toEqual(["Play", "Options"]);
+  choose("Statistics");
+  expect(screen.queryByRole("region", { name: "Options" })).toBeNull();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole("table")).toBeNull();
+  choose("Names and Avatars");
+  fireEvent.pointerDown(document.body);
+  fireEvent.keyDown(screen.getByRole("form", { name: "Speakers" }), { key: "Escape" });
+  expect(names()).toEqual(["Play", "Options"]);
+  expect(document.activeElement).toBe(button("Options"));
+});
+
+const NOW = 100_000;
+function page(top: number) {
+  const box = button("Options").closest("[style*=overflow]") as HTMLElement;
+  const bar = button("Options").closest(".at-player") as HTMLElement;
+  vi.spyOn(bar, "getBoundingClientRect").mockImplementation(() => ({ ...rect, top }));
+  Object.defineProperty(box, "clientHeight", { value: 500, configurable: true });
+  const by = vi.fn();
+  Object.assign(box, { scrollBy: by });
+  return { box, by, jumps: vi.spyOn(EditorView, "scrollIntoView") };
+}
+
+test("TRN-23 no button moves the page while the text is still below it", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(NOW);
+  await open();
+  const { by, jumps } = page(300);
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "PageDown" });
+  expect(jumps).toHaveBeenCalledOnce();
+  jumps.mockClear();
+  tick("Noor");
+  tick("Noor");
+  fireEvent.click(button("Only Dana"));
+  fireEvent.click(button("Show Everyone"));
+  tick("Move Together");
+  tick("Move Together");
+  fireEvent.click(button("Play"));
+  fireEvent.click(button("Pause"));
+  expect(jumps).not.toHaveBeenCalled();
+  expect(by).not.toHaveBeenCalled();
+  page(0);
+  tick("Noor");
+  expect(jumps).toHaveBeenCalled();
+  vi.restoreAllMocks();
+});
+
+test("TRN-23 while it plays, the page waits for you to stop using it before it goes to a line out of sight", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(NOW);
+  const where = vi.spyOn(EditorView.prototype, "coordsAtPos").mockReturnValue({ ...rect, top: 200, bottom: 220 });
+  await open();
+  const { box, jumps } = page(100);
+  const says = async (at: number) => {
+    player.at = at;
+    await waitFor(() => expect(place()).toBe(at));
+  };
+  fireEvent.click(button("Play"));
+  now.mockReturnValue(NOW + 9000);
+  await says(4);
+  expect(jumps).not.toHaveBeenCalled();
+  where.mockReturnValue({ ...rect, top: 900, bottom: 920 });
+  fireEvent.pointerMove(box);
+  now.mockReturnValue(NOW + 9500);
+  await says(20);
+  expect(jumps).not.toHaveBeenCalled();
+  await says(4);
+  expect(jumps).not.toHaveBeenCalled();
+  now.mockReturnValue(NOW + 19000);
+  await says(21);
+  await waitFor(() => expect(jumps).toHaveBeenCalled());
+  vi.restoreAllMocks();
+});
+
+test("TRN-22 opening a transcript again keeps its place without moving the page", async () => {
+  const jumps = vi.spyOn(EditorView, "scrollIntoView");
+  await open();
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "End" });
+  cleanup();
+  jumps.mockClear();
+  await open();
+  expect(place()).toBe(60);
+  expect(jumps).not.toHaveBeenCalled();
+  fireEvent.click(button("Bring Text to 1:00"));
+  expect(jumps).toHaveBeenCalledOnce();
+  vi.restoreAllMocks();
 });

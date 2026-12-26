@@ -1328,6 +1328,7 @@ test("TRN-04 TRN-09 an entry offers transcription only while AI is on, and not w
 const SPOKEN = "[0:00:01] **Speaker 1:** I open it.\n\n[0:00:05] **Me:** Speaker 1 dies.\n\n[0:00:09] **Speaker 2:** No.\n\n[0:00:12] **Speaker 1:** Ow.\n";
 
 async function nameThem(names: Record<string, string>) {
+  fireEvent.click(screen.getByRole("button", { name: "Options" }));
   fireEvent.click(screen.getByRole("button", { name: "Names and Avatars" }));
   for (const [who, value] of Object.entries(names)) {
     fireEvent.change(await screen.findByLabelText(`New name for ${who}`), { target: { value } });
@@ -1342,7 +1343,9 @@ test("TRN-13 speakers get new names with one save, after what was typed is saved
   await openEntry("Ruins");
   fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
   await showsText(SPOKEN);
+  fireEvent.click(screen.getByRole("button", { name: "Options" }));
   expect(screen.getByText(/labels can be wrong/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Options" }));
   typeText(shownText() as EditorView, SPOKEN.replace("Ow", "Ouch"));
   await nameThem({ "Speaker 1": " Speaker 2*: ", "Speaker 2": "Dana" });
   const swapped = SPOKEN.replace("Ow", "Ouch").split("**Speaker 2:**").join("**Dana:**").split("**Speaker 1:**").join("**Speaker 2:**");
@@ -1351,7 +1354,7 @@ test("TRN-13 speakers get new names with one save, after what was typed is saved
   expect(v.saveVersion.mock.lastCall?.slice(0, 2)).toEqual(["t1", swapped]);
   expect(c.updateSettings).toHaveBeenLastCalledWith({ people: ["Speaker 2", "Dana"] });
   expect(screen.queryByRole("form", { name: "Speakers" })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Names and Avatars" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Options" }));
 });
 
 test("TRN-13 each speaker is told apart by how much and what they say, and can be found in the text", async () => {
@@ -1360,7 +1363,8 @@ test("TRN-13 each speaker is told apart by how much and what they say, and can b
   addVersions({ t1: `${SPOKEN}\n[0:01:20] **Speaker 1:** ${long}\n` }, [["t1", "transcript", NIGHT]]);
   await openEntry("Ruins");
   fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Names and Avatars" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Options" }));
+  fireEvent.click(screen.getByRole("button", { name: "Names and Avatars" }));
   const one = (await screen.findByLabelText("New name for Speaker 1")).closest("li") as HTMLElement;
   expect(one.textContent).toContain("3 lines");
   expect(one.textContent).toContain(long);
@@ -1511,6 +1515,7 @@ test("VER-02 a transcript or set of AI notes is deleted after you confirm, also 
   expect(await screen.findByText(/^There are no AI notes yet\./)).toBeTruthy();
   fireEvent.click(versionTab("Raw Transcript"));
   await showsText(SPOKEN);
+  press("Options");
   press("Delete This Transcript");
   press("Delete");
   await showsText("mine");

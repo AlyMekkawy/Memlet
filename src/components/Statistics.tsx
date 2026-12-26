@@ -27,7 +27,7 @@ export default function Statistics({ text, timing, theme }: Props) {
     },
   ];
   return (
-    <div className="at-stats" role="region" aria-label="Statistics of this transcript" tabIndex={0}>
+    <div className="at-stats">
       <table aria-label="Statistics">
         <thead>
           <tr>

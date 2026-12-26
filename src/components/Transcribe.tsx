@@ -328,31 +328,7 @@ function Tracks({ recording, picked, onProblem }: Picked) {
 
 const LONGER = 120;
 
-export function Connect({ id, connected, seconds }: { id: string; connected: boolean; seconds: number }) {
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    opener.current?.focus();
-  };
-  return (
-    <>
-      <p className="at-meta app-status app-places">
-        <span>
-          {connected
-            ? "This transcript's times are rough, because it was made before Memlet kept exact ones."
-            : "There is no sound for this transcript yet, because it was made before Memlet kept that. Choose its recording to play it."}
-        </span>
-        <Action ref={opener} icon="session" worded aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
-          {connected ? "Change Recording" : "Choose Its Recording"}
-        </Action>
-      </p>
-      {open && <Connecting id={id} seconds={seconds} onClose={close} />}
-    </>
-  );
-}
-
-function Connecting({ id, seconds, onClose }: { id: string; seconds: number; onClose: () => void }) {
+export function Connect({ id, connected, seconds, onClose }: { id: string; connected: boolean; seconds: number; onClose: () => void }) {
   const { value: found, error } = useReloading(listRecordings, NONE, onReconcileFinished);
   const [picked, setPicked] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
@@ -377,7 +353,7 @@ function Connecting({ id, seconds, onClose }: { id: string; seconds: number; onC
 
   return (
     <form
-      className="at-confirm app-transcribe"
+      className="app-transcribe"
       aria-label="Choose the recording"
       data-escape
       onSubmit={(e) => {
@@ -388,6 +364,11 @@ function Connecting({ id, seconds, onClose }: { id: string; seconds: number; onC
         if (e.key === "Escape") onClose();
       }}
     >
+      <p className="at-meta app-status">
+        {connected
+          ? "This transcript's times are rough, because it was made before Memlet kept exact ones."
+          : "There is no sound for this transcript yet, because it was made before Memlet kept that. Choose its recording to play it."}
+      </p>
       {error && <Status text={error} />}
       {!found && !error && <p className="at-meta app-status">Looking for recordings…</p>}
       {found && !recording && <Status text="There is no recording with sound in this campaign's recordings folder." />}

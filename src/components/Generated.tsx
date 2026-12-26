@@ -20,7 +20,7 @@ import PresetPick from "./PresetPick";
 import Speakers from "./Speakers";
 import Statistics from "./Statistics";
 import Status, { Confirm } from "./Status";
-import Timeline from "./Timeline";
+import Timeline, { type Tool } from "./Timeline";
 import type { Look, Page } from "./Versions";
 
 type Props = Look &
@@ -45,7 +45,6 @@ export default function Generated({ version, versions, ai, settings, style, edit
   const [conflict, setConflict] = useState("");
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [counting, setCounting] = useState(false);
   const [added, setAdded] = useState("");
   const [stale, setStale] = useState<string[]>([]);
   const [renames, setRenames] = useState(0);
@@ -142,7 +141,6 @@ export default function Generated({ version, versions, ai, settings, style, edit
 
   async function remove() {
     setNotice("");
-    setDeleting(false);
     try {
       await buffer.current?.flush();
       await deleteVersion(id);
@@ -178,6 +176,13 @@ export default function Generated({ version, versions, ai, settings, style, edit
     </label>
   );
 
+  const more = (
+    <>
+      {results}
+      <Caveat said="Speaker labels can be wrong">For example when two people talk at once, or when one voice is split in two.</Caveat>
+    </>
+  );
+
   const writing = (
     <div ref={pane} className="at-writing" style={style} onBlur={() => void buffer.current?.flush().catch(() => undefined)}>
       {shown &&
@@ -193,60 +198,74 @@ export default function Generated({ version, versions, ai, settings, style, edit
     </div>
   );
 
+  const sure = (onNo: () => void) => (
+    <Confirm
+      label={erase}
+      action="Delete"
+      onYes={() => {
+        onNo();
+        void remove();
+      }}
+      onNo={onNo}
+    >
+      {`Delete ${kind === "notes" ? "these AI notes" : "this transcript"}${which}? Memlet won't show ${kind === "notes" ? "them" : "it"} again, but the file stays in the campaign's entries folder.`}
+    </Confirm>
+  );
+
+  const tools: Tool[] = [
+    {
+      label: "Names and Avatars",
+      icon: "name",
+      body: (close) => (
+        <Speakers
+          text={shown?.text ?? ""}
+          theme={settings.theme}
+          faces={timing?.faces ?? {}}
+          avatars={avatars}
+          onSave={(names, faces) => void rename(names, faces)}
+          onFind={(time) => onPick(id, { write: false, words: `[${time}]`, exact: true })}
+          onClose={close}
+        />
+      ),
+    },
+    {
+      label: "Statistics",
+      icon: "list",
+      body: () => <Statistics text={typed} timing={timing} theme={settings.theme} />,
+    },
+    { label: erase, icon: "delete", body: sure },
+  ];
+
   return (
     <>
-      <div className="app-actions app-tools-row">
-        {kind === "notes" ? (
-          <>
-            <Caveat said="AI draft: check it before you rely on it">
-              It can miss things or get them wrong, more so in a long session.
-            </Caveat>
-            <Action icon="import" worded onClick={add}>
-              Copy to Your Notes
-            </Action>
-            {ai && source && (
-              <Action ref={writer} icon="edit" worded aria-expanded={asking} onClick={() => setAsking(!asking)}>
-                Write New AI Notes
+      {(kind === "notes" || (!shown && notice)) && (
+        <div className="app-actions app-tools-row">
+          {kind === "notes" && (
+            <>
+              <Caveat said="AI draft: check it before you rely on it">
+                It can miss things or get them wrong, more so in a long session.
+              </Caveat>
+              <Action icon="import" worded onClick={add}>
+                Copy to Your Notes
               </Action>
-            )}
-          </>
-        ) : (
-          <>
-            <Caveat said="Speaker labels can be wrong">For example when two people talk at once, or when one voice is split in two.</Caveat>
-            {shown && (
-              <Speakers
-                text={shown.text}
-                theme={settings.theme}
-                faces={timing?.faces ?? {}}
-                avatars={avatars}
-                onSave={(names, faces) => void rename(names, faces)}
-                onFind={(time) => onPick(id, { write: false, words: `[${time}]`, exact: true })}
-              />
-            )}
-            <Action icon="list" worded aria-expanded={counting} onClick={() => setCounting(!counting)}>
-              Statistics
-            </Action>
-          </>
-        )}
-        {results}
-        <Action ref={remover} icon="delete" worded aria-expanded={deleting} onClick={() => setDeleting(!deleting)}>
-          {erase}
-        </Action>
-      </div>
-      {deleting && (
-        <Confirm
-          label={erase}
-          action="Delete"
-          onYes={() => void remove()}
-          onNo={() => {
-            setDeleting(false);
-            remover.current?.focus();
-          }}
-        >
-          {`Delete ${kind === "notes" ? "these AI notes" : "this transcript"}${which}? Memlet won't show ${kind === "notes" ? "them" : "it"} again, but the file stays in the campaign's entries folder.`}
-        </Confirm>
+              {ai && source && (
+                <Action ref={writer} icon="edit" worded aria-expanded={asking} onClick={() => setAsking(!asking)}>
+                  Write New AI Notes
+                </Action>
+              )}
+            </>
+          )}
+          {results}
+          <Action ref={remover} icon="delete" worded aria-expanded={deleting} onClick={() => setDeleting(!deleting)}>
+            {erase}
+          </Action>
+        </div>
       )}
-      {counting && <Statistics text={typed} timing={timing} theme={settings.theme} />}
+      {deleting &&
+        sure(() => {
+          setDeleting(false);
+          remover.current?.focus();
+        })}
       {asking && (
         <Rewrite
           scripts={scripts}
@@ -283,7 +302,7 @@ export default function Generated({ version, versions, ai, settings, style, edit
       {!shown && !notice && <p className="at-meta app-status">Loading…</p>}
       {untimed && <Status text={untimed} />}
       {kind === "transcript" && shown ? (
-        <Timeline id={id} loaded={shown} text={typed} timing={timing} settings={settings} landing={landing} pane={pane}>
+        <Timeline id={id} loaded={shown} text={typed} timing={timing} settings={settings} landing={landing} pane={pane} tools={tools} more={more}>
           {writing}
         </Timeline>
       ) : (

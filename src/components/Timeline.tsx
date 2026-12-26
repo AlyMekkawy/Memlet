@@ -1,6 +1,6 @@
 import { StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { type CSSProperties, type PointerEvent, type ReactNode, type RefObject, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type PointerEvent, type ReactNode, type RefObject, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Settings } from "../api/bindings/Settings";
 import type { Timing } from "../api/bindings/Timing";
 import { messageOf, updateSettings } from "../api/campaign";
@@ -11,10 +11,12 @@ import { clock, listed } from "../state/jobs";
 import type { Landing } from "../state/places";
 import { play, type Sound } from "../state/player";
 import { currentOf, eyeOf, type Line, linesOf, nearest, overlapsOf, stretchOf, windowAt } from "../state/timeline";
+import Action from "./Action";
 import Avatar, { faceOf, faceUrl } from "./Avatar";
 import Status from "./Status";
 import { Connect } from "./Transcribe";
 
+export type Tool = { label: string; icon: ComponentProps<typeof Action>["icon"]; body: (close: () => void) => ReactNode };
 type Props = {
   id: string;
   loaded: Shown;
@@ -23,19 +25,25 @@ type Props = {
   settings: Settings;
   landing?: Landing;
   pane: RefObject<HTMLDivElement | null>;
+  tools: Tool[];
+  more: ReactNode;
   children: ReactNode;
 };
 
 const PER_SECOND = 9;
 const LEAST_TALL = 180;
+const LEAST_SHEET = 100;
+const BEST_SHEET = 300;
 const LANES_FROM = 500;
-const NAMES_FROM = 600;
 const FAR = 12;
 const NEAR = 2;
 const SETTLE = 200;
+const CALM = 2000;
+const MENU = "Options";
 const EDGE = 12;
 const KEYS: Partial<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity };
 const INPUTS = ["wheel", "pointerdown", "keydown", "touchmove"];
+const USES = [...INPUTS, "pointermove"];
 const places = new Map<string, number>();
 const everyone: ReadonlySet<string> = new Set();
 const share = (part: number, of: number) => `${((part / Math.max(of, 1)) * 100).toFixed(3)}%`;
@@ -47,7 +55,7 @@ function scrollerOf(from: Element | null) {
   return null;
 }
 
-export default function Timeline({ id, loaded, text, timing, settings, landing, pane, children }: Props) {
+export default function Timeline({ id, loaded, text, timing, settings, landing, pane, tools, more, children }: Props) {
   const { theme } = settings;
   const spans = timing?.lines;
   const typed = useDeferredValue(text);
@@ -60,24 +68,28 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
   const [at, setAt] = useState(() => places.get(id) ?? 0);
   const [playing, setPlaying] = useState(false);
   const [linked, setLinked] = useState(true);
-  const [away, setAway] = useState(false);
+  const [away, setAway] = useState(() => at > 0 && settings.timeline && !landing);
+  const [panel, setPanel] = useState<string | null>(null);
   const [hidden, setHidden] = useState(everyone);
   const [skip, setSkip] = useState(true);
   const [put, setPut] = useState<number | null>(null);
   const [read, setRead] = useState(0);
   const [chase, setChase] = useState(0);
   const [from, setFrom] = useState(0);
-  const [size, setSize] = useState({ bar: 0, covered: 0, tall: 500, wide: true, tight: false });
+  const [size, setSize] = useState({ bar: 0, covered: 0, room: 500, wide: true });
   const [problem, setProblem] = useState("");
   const wrap = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLDivElement>(null);
   const sound = useRef<Sound | null>(null);
   const later = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const touched = useRef({ user: 0, own: 0 });
+  const touched = useRef({ user: 0, own: 0, used: 0 });
   const held = useRef({ top: 0, height: 1 });
 
-  const long = Math.max(20, Math.min(size.tall / PER_SECOND, whole));
+  const tall = Math.max(LEAST_TALL, size.room);
+  const long = Math.max(20, Math.min(tall / PER_SECOND, whole));
   const shown = (who: string) => !hidden.has(who);
   const filtered = people.some((who) => hidden.has(who));
   const face = (who: string) => faceOf(timing?.faces ?? {}, people, who);
@@ -85,7 +97,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
   const near = nearest(lines, at, shown);
   const current = on ? currentOf(lines, at, shown).map((n) => lines[n].row) : [];
   const apart = on && (!linked || away);
-  const lost = apart && lines.length > 0 && (away || Math.abs(lines[near].start - read) > FAR);
+  const lost = apart && lines.length > 0 && ((away && playing) || Math.abs(lines[near].start - read) > FAR);
   const view = () => (pane.current && EditorView.findFromDOM(pane.current)) ?? null;
 
   const metas = useMemo(
@@ -143,7 +155,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
       setPlaying(false);
     } else {
       start(at);
-      if (linked) setChase((times) => times + 1);
+      settle();
     }
   }
 
@@ -159,7 +171,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
 
   function show(next: ReadonlySet<string>) {
     setHidden(people.every((who) => next.has(who)) ? everyone : next);
-    if (linked && !away) setChase((times) => times + 1);
+    if (!away) settle();
     again();
   }
 
@@ -183,6 +195,42 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
     if (linked) seek(line.start, true);
   }
 
+  function stuck() {
+    const box = scrollerOf(wrap.current);
+    if (!box || !bar.current) return false;
+    return bar.current.getBoundingClientRect().top - box.getBoundingClientRect().top <= size.covered - size.bar + 1;
+  }
+
+  function settle(moves = linked) {
+    if (moves && stuck()) setChase((times) => times + 1);
+  }
+
+  function covered() {
+    const box = scrollerOf(wrap.current);
+    const under = sheet.current?.getBoundingClientRect().bottom ?? 0;
+    return Math.max(size.covered, box ? under - box.getBoundingClientRect().top : 0);
+  }
+
+  function keepUp() {
+    if (stuck()) {
+      follow(true);
+      return;
+    }
+    const editor = view();
+    const line = lines[near];
+    const box = scrollerOf(wrap.current);
+    if (!editor || !box || !line || line.row >= editor.state.doc.lines) return;
+    const place = editor.coordsAtPos(editor.state.doc.line(line.row + 1).from);
+    const { top } = box.getBoundingClientRect();
+    if (place && place.top >= top && place.bottom <= top + box.clientHeight) return;
+    if (panel === null && performance.now() - touched.current.used > CALM) follow(true);
+  }
+
+  function close() {
+    setPanel(null);
+    opener.current?.focus({ preventScroll: true });
+  }
+
   function follow(smooth: boolean) {
     const editor = view();
     const line = lines[near];
@@ -202,7 +250,7 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
         return;
       }
     }
-    editor.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: eye }) });
+    editor.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: Math.max(0, eye - covered()) }) });
   }
 
   function scrolled(box: HTMLElement) {
@@ -217,11 +265,11 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
     setRead(line.start);
     if (!on || !linked) return;
     if (playing) setAway(true);
-    else setAt(line.start);
+    else if (!away) setAt(line.start);
   }
 
-  const act = useRef({ start, playFrom, putAt, lineAt, follow, scrolled, seek, at });
-  useLayoutEffect(() => void (act.current = { start, playFrom, putAt, lineAt, follow, scrolled, seek, at }));
+  const act = useRef({ start, playFrom, putAt, lineAt, follow, keepUp, covered, scrolled, seek, at });
+  useLayoutEffect(() => void (act.current = { start, playFrom, putAt, lineAt, follow, keepUp, covered, scrolled, seek, at }));
 
   useEffect(() => setOn(settings.timeline), [settings.timeline]);
   useEffect(() => void places.set(id, at), [id, at]);
@@ -241,7 +289,8 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
         onPlay: (row: number) => act.current.playFrom(act.current.lineAt(row)),
         onPut: (row: number) => act.current.putAt(row),
       };
-      editor.dispatch({ effects: StateEffect.appendConfig.of(spoken(handlers)) });
+      const margins = EditorView.scrollMargins.of(() => ({ top: act.current.covered() }));
+      editor.dispatch({ effects: StateEffect.appendConfig.of([spoken(handlers), margins]) });
     }
     editor.dispatch({ effects: setSpoken.of(on ? metas : []) });
   }, [looks, on, loaded]);
@@ -255,12 +304,20 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
   }, [chase]);
 
   useEffect(() => {
-    if (playing && on && linked && !away) act.current.follow(true);
+    if (playing && on && linked && !away) act.current.keepUp();
   }, [near, playing]);
 
   useEffect(() => {
-    if (act.current.at > 0 && settings.timeline && !landing) act.current.follow(false);
-  }, []);
+    const part = sheet.current;
+    if (part && panel !== MENU && !part.contains(document.activeElement)) part.focus({ preventScroll: true });
+    if (panel === null) return;
+    const outside = (e: globalThis.PointerEvent) => {
+      if (sheet.current?.querySelector("form")) return;
+      if (!(e.target instanceof Node && bar.current?.contains(e.target))) setPanel(null);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [panel]);
 
   useEffect(() => {
     if (!playing) return;
@@ -283,11 +340,12 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
       const covered = (Number.parseFloat(getComputedStyle(box).paddingTop) || 0) + tabs + rows.offsetHeight;
       const { bottom } = rows.getBoundingClientRect();
       const top = Math.max(bottom, box.getBoundingClientRect().top + covered);
-      const tall = Math.max(LEAST_TALL, Math.round(box.getBoundingClientRect().top + box.clientHeight - top - EDGE * 2));
-      const next = { bar: rows.offsetHeight, covered, tall, wide: all.clientWidth >= LANES_FROM, tight: all.clientWidth < NAMES_FROM };
+      const room = Math.round(box.getBoundingClientRect().top + box.clientHeight - top - EDGE * 2);
+      const next = { bar: rows.offsetHeight, covered, room, wide: all.clientWidth >= LANES_FROM };
       setSize((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
     };
     const user = () => (touched.current.user = performance.now());
+    const used = () => (touched.current.used = performance.now());
     const move = () => {
       measure();
       act.current.scrolled(box);
@@ -295,11 +353,13 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
     const sized = new ResizeObserver(measure);
     [box, rows, all].forEach((part) => sized.observe(part));
     INPUTS.forEach((type) => box.addEventListener(type, user, { passive: true, capture: true }));
+    USES.forEach((type) => box.addEventListener(type, used, { passive: true, capture: true }));
     box.addEventListener("scroll", move, { passive: true });
     measure();
     return () => {
       sized.disconnect();
       INPUTS.forEach((type) => box.removeEventListener(type, user, true));
+      USES.forEach((type) => box.removeEventListener(type, used, true));
       box.removeEventListener("scroll", move);
     };
   }, [on]);
@@ -348,13 +408,22 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
       <path d={playing ? "M2 1h3.500v12H2zM8.500 1H12v12H8.500z" : "M2 1l11 6L2 13z"} />
     </svg>
   );
-  if (people.length === 0) return children;
+  const spoke = people.length > 0;
+  const rough = timing !== null && timing.lines.length === 0;
+  const recording: Tool = {
+    label: timing?.recording ? "Change Recording" : "Choose Its Recording",
+    icon: "session",
+    body: (done) => <Connect id={id} connected={timing?.recording != null} seconds={said} onClose={done} />,
+  };
+  const offered = [...tools.slice(0, -1), ...(spoke && rough && timing.recording ? [recording] : []), ...tools.slice(-1)];
+  const opened = panel === null || panel === MENU ? undefined : [recording, ...tools].find(({ label }) => label === panel);
+  const toggled = (name: string) => (panel === name ? close() : setPanel(name));
 
   return (
     <div ref={wrap} className="at-spoken" style={{ "--bar": `${size.bar}px` } as CSSProperties}>
       <div ref={bar} className="at-player">
         <div className="app-actions">
-          {on && (
+          {on && spoke && (
             <>
               {timing?.recording && (
                 <button type="button" className="at-play" onClick={toggle}>
@@ -362,72 +431,114 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
                   {word}
                 </button>
               )}
+              {timing && !timing.recording && (
+                <button type="button" className="at-play" aria-expanded={panel === recording.label} onClick={() => toggled(recording.label)}>
+                  {recording.label}
+                </button>
+              )}
               <span className="at-meta at-clock">
-                <b>{say(at)}</b> of {say(whole)}
+                <b>{say(at)}</b>
+                {size.wide && ` of ${say(whole)}`}
               </span>
-              <label className="at-check-label">
-                <input
-                  type="checkbox"
-                  checked={linked}
-                  onChange={() => {
-                    setLinked(!linked);
-                    setAway(false);
-                    if (!linked) setChase((times) => times + 1);
-                  }}
-                />
-                Move Together
-              </label>
+              {filtered && (
+                <button type="button" className="at-textlink" title="Show everyone to change the text" onClick={() => show(everyone)}>
+                  Show Everyone
+                </button>
+              )}
             </>
           )}
-          <button
-            type="button"
-            className="at-textlink"
-            onClick={() => {
-              silence();
-              setPlaying(false);
-              setAway(false);
-              setOn(!on);
-              void updateSettings({ timeline: !on }).catch(() => undefined);
+          <Action ref={opener} icon="list" worded className="at-options" aria-expanded={panel === MENU} onClick={() => toggled(MENU)}>
+            {MENU}
+          </Action>
+        </div>
+        {(panel === MENU || opened) && (
+          <div
+            ref={sheet}
+            className="at-panel"
+            data-menu={panel === MENU || undefined}
+            style={{ maxHeight: Math.max(LEAST_SHEET, Math.min(size.room, Math.max(BEST_SHEET, size.room * 0.75))) }}
+            role="region"
+            aria-label={panel ?? undefined}
+            tabIndex={-1}
+            data-escape
+            onKeyDown={(e) => {
+              if (e.key === "Escape") close();
             }}
           >
-            {`${size.wide ? "Turn Timeline" : "Timeline"} ${on ? "Off" : "On"}`}
-          </button>
-        </div>
-        {on && (
-          <div className="app-actions at-people" role="group" aria-label="Show and hear">
-            {people.map((who) => (
-              <label key={who} className="at-check-label">
-                <input type="checkbox" checked={shown(who)} onChange={() => flip(who)} />
-                <Avatar face={face(who)} theme={theme} />
-                {who}
-              </label>
-            ))}
-            {filtered && (
+            {opened?.body(close)}
+            {panel === MENU && (
               <>
-                <button type="button" className="at-textlink" onClick={() => show(everyone)}>
-                  Everyone
-                </button>
-                {timing?.recording && (
-                  <label className="at-check-label">
-                    <input
-                      type="checkbox"
-                      checked={skip}
-                      onChange={() => {
-                        setSkip(!skip);
-                        again();
-                      }}
-                    />
-                    Skip the Others
-                  </label>
+                <div>
+                  {offered.map(({ label, icon }) => (
+                    <Action key={label} icon={icon} worded onClick={() => setPanel(label)}>
+                      {label}
+                    </Action>
+                  ))}
+                </div>
+                {on && spoke && (
+                  <div className="at-people" role="group" aria-label="Show and hear">
+                    <p className="at-meta">Show and hear</p>
+                    {people.map((who) => (
+                      <label key={who} className="at-check-label">
+                        <input type="checkbox" checked={shown(who)} onChange={() => flip(who)} />
+                        <Avatar face={face(who)} theme={theme} />
+                        {who}
+                      </label>
+                    ))}
+                    {filtered && timing?.recording && (
+                      <label className="at-check-label">
+                        <input
+                          type="checkbox"
+                          checked={skip}
+                          onChange={() => {
+                            setSkip(!skip);
+                            again();
+                          }}
+                        />
+                        Skip the Others
+                      </label>
+                    )}
+                  </div>
                 )}
-                <span className="at-meta">Show everyone to change the text.</span>
+                <div>
+                  {spoke && (
+                    <label className="at-check-label">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => {
+                          silence();
+                          setPlaying(false);
+                          setAway(false);
+                          setOn(!on);
+                          void updateSettings({ timeline: !on }).catch(() => undefined);
+                        }}
+                      />
+                      Timeline
+                    </label>
+                  )}
+                  {spoke && on && (
+                    <label className="at-check-label">
+                      <input
+                        type="checkbox"
+                        checked={linked}
+                        onChange={() => {
+                          setLinked(!linked);
+                          setAway(false);
+                          settle(!linked);
+                        }}
+                      />
+                      Move Together
+                    </label>
+                  )}
+                  {more}
+                </div>
               </>
             )}
           </div>
         )}
         {problem && <Status text={problem} onDismiss={() => setProblem("")} />}
       </div>
-      {on && timing && timing.lines.length === 0 && <Connect id={id} connected={timing.recording !== null} seconds={said} />}
       <div className="at-spoken-row">
         <div className="at-spoken-text">
           {children}
@@ -440,14 +551,14 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
                 setChase((times) => times + 1);
               }}
             >
-              {away ? "Back to What’s Playing" : `Bring Text to ${say(at)}`}
+              {away && playing ? "Back to What’s Playing" : `Bring Text to ${say(at)}`}
             </button>
           )}
         </div>
-        {on && (
-          <div ref={side} className="at-side" style={{ "--people": people.length, height: size.tall } as CSSProperties}>
+        {on && spoke && (
+          <div ref={side} className="at-side" style={{ "--people": people.length, height: tall } as CSSProperties}>
             {size.wide && (
-              <div className="at-lanes" data-tight={size.tight || undefined}>
+              <div className="at-lanes">
                 <div className="at-lane-names">
                   {people.map((who) => (
                     <button
@@ -460,7 +571,6 @@ export default function Timeline({ id, loaded, text, timing, settings, landing, 
                       onClick={() => solo(who)}
                     >
                       <Avatar face={face(who)} theme={theme} />
-                      <span>{who}</span>
                     </button>
                   ))}
                 </div>
