@@ -1278,3 +1278,39 @@ test("TRN-15 AI notes are shown as a draft, and new ones are written from the sa
   await waitFor(() => expect(ai.startNotes).toHaveBeenCalledExactlyOnceWith("t1", "short"));
   expect(v.saveVersion).toHaveBeenLastCalledWith("t1", "typed", 0);
 });
+
+test("TRN-04 Open on a finished job shows the text it made, also in the entry that is already open", async () => {
+  settings.ai = true;
+  const [old, script, notes] = ["Ruins-job_1.notes", "Ruins-job_2.transcript", "Ruins-job_2.notes"];
+  add("Ruins", "note", {}, "mine");
+  add("Zoo", "note", { updatedAt: "2026-12-09T10:00:00.000Z" }, "animals");
+  const list: [string, "transcript" | "notes", string][] = [[notes, "notes", NEXT], [script, "transcript", NEXT], [old, "notes", NIGHT]];
+  addVersions({ [old]: "old", [script]: SPOKEN, [notes]: "fresh" }, list);
+  const ended = { id: "2", entry: "Ruins", title: "Ruins", problem: null };
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended, unfinished: [] });
+  await openEntry("Ruins");
+  await screen.findAllByRole("tab");
+  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  await showsText("fresh");
+  cleanup();
+
+  addVersions({ [old]: "old", [script]: SPOKEN }, list.slice(1));
+  await openEntry("Zoo");
+  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  await showsText(SPOKEN);
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended: null, unfinished: [] });
+});
+
+test("VER-01 the version you were reading is still open when you come back", async () => {
+  add("Ruins", "note", {}, "a dragon");
+  add("Zoo", "note", { updatedAt: "2026-12-09T10:00:00.000Z" }, "animals");
+  addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  const go = async (name: RegExp) => fireEvent.click(await leaf("Entries").findByRole("button", { name }));
+  await go(/^Zoo/);
+  await showsText("animals");
+  await go(/^Ruins/);
+  await showsText("draft");
+});

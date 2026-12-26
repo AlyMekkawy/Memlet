@@ -10,7 +10,7 @@ import { EntryBuffer, flushAll, stayed } from "../state/autosave";
 import { localTime } from "../state/dates";
 import { useReloading } from "../state/entries";
 import { renamed } from "../state/jobs";
-import type { Landing } from "../state/places";
+import { type Landing, reading } from "../state/places";
 import Action from "./Action";
 import PresetPick from "./PresetPick";
 import Speakers from "./Speakers";
@@ -33,7 +33,7 @@ const nameOf = ({ kind, made }: Version) => `${TABS.find(([each]) => each === ki
 export default function Versions({ id, ai, style, edit, own }: Props) {
   const read = useCallback(() => listVersions(id), [id]);
   const { value: versions, error } = useReloading(read, NONE, onReconcileFinished);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState(() => (own.landing?.words || own.landing?.made ? null : (reading.get(id) ?? null)));
   const [jump, setJump] = useState<{ to: string | null; landing: Landing; after?: Landing } | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const typed = useRef(own.loaded.text);
@@ -50,13 +50,20 @@ export default function Versions({ id, ai, style, edit, own }: Props) {
       setPlaces([]);
       setJump(landing ? { to: version, landing } : null);
       setPicked(version);
+      reading.set(id, version);
     }, stayed);
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     const { landing } = own;
+    const made = landing?.made && versions.filter((version) => version.id.includes(`-job_${landing.made}.`));
     const notes = versions.find((version) => version.kind === "notes");
-    if (!landing?.words || !notes || landed.current === landing) return;
+    if (!landing || landed.current === landing) return;
+    if (made && made.length > 0) {
+      landed.current = landing;
+      show((made.find(({ kind }) => kind === "notes") ?? made[0]).id);
+    }
+    if (!landing.words || !notes) return;
     landed.current = landing;
     const words = landing.words;
     void Promise.all([getVersion(notes.id), import("../editor/find")]).then(([{ text }, { matchesOf }]) => {

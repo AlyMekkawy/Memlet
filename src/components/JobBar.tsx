@@ -5,7 +5,7 @@ import { continueJob, discardJob, stopJob } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { clock, closeAnyway, onCloseAsked, stepOf, useJobs } from "../state/jobs";
 
-type Props = { quiet?: boolean; onOpen: (entry: string) => void };
+type Props = { quiet?: boolean; onOpen: (entry: string, job?: string) => void };
 
 export default function JobBar({ quiet, onOpen }: Props) {
   const { running, ended, unfinished } = useJobs();
@@ -79,7 +79,7 @@ export default function JobBar({ quiet, onOpen }: Props) {
             className="at-btn"
             onClick={() => {
               setAway(told.id);
-              onOpen(told.entry);
+              onOpen(told.entry, told.id);
             }}
           >
             Open

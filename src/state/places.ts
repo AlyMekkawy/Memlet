@@ -44,8 +44,9 @@ export type Place = {
   kept: Kept;
 };
 type Trail = { now: Place; past: Place[] };
-export type Landing = { write: boolean; back?: string | null; words?: string; exact?: boolean };
+export type Landing = { write: boolean; back?: string | null; words?: string; exact?: boolean; made?: string };
 export const cursors = new Map<string, { anchor: number; head: number }>();
+export const reading = new Map<string, string | null>();
 
 const MAX_PAST = 50;
 

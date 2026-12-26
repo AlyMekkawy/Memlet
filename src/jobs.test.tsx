@@ -68,7 +68,7 @@ test("TRN-04 the end of a job is told with a way to open the entry, and can be p
   const ended = { id: "j", entry: "e", title: "Session 4", problem: null };
   const onOpen = await showBar({ ended });
   fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-  expect(onOpen).toHaveBeenCalledExactlyOnceWith("e");
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith("e", "j");
   expect(screen.queryByRole("region")).toBeNull();
   cleanup();
   await showBar({ ended: { ...ended, problem: { code: "HELPER", message: "The text model stopped.", detail: null } } });

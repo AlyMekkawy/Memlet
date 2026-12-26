@@ -50,6 +50,7 @@ import {
   type Panes,
   type Place,
   put,
+  reading,
   scrolls,
   START,
   TABS,
@@ -158,6 +159,7 @@ export default function App() {
     setTrail(START);
     setLanding({ write: false });
     cursors.clear();
+    reading.clear();
     blank.current = null;
     panes.current = ALONE;
     setListed([]);
@@ -197,8 +199,8 @@ export default function App() {
   const goBack = () =>
     void move(back, { write: trail.past[trail.past.length - 1]?.kept.writing ?? false, back: open(place) });
 
-  const go = (next: Partial<Place>, write = false, words?: string) =>
-    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words });
+  const go = (next: Partial<Place>, write = false, words?: string, made?: string) =>
+    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words, made });
 
   function learn(next: Settings) {
     unread.current = false;
@@ -221,11 +223,11 @@ export default function App() {
   }
 
   const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);
-  const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string) =>
-    void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words);
+  const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string, made?: string) =>
+    void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words, made);
 
-  const openId = (id: string) => {
-    if (ready) getEntry(id).then(({ entry }) => openSummary(entry), (e) => setNotice(messageOf(e)));
+  const openId = (id: string, made?: string) => {
+    if (ready) getEntry(id).then(({ entry }) => openSummary(entry, false, undefined, made), (e) => setNotice(messageOf(e)));
   };
 
   async function make(create: () => Promise<EntryFull>, fresh: boolean) {
