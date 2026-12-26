@@ -9,12 +9,23 @@ import { LONGEST_NAME } from "./convert";
 import { matching, nameIn, type Target, targetOf } from "./links";
 import { toMap, useReturn, walk } from "./Menus";
 
-const TERRAINS: Terrain[] = ["land", "water", "forest", "mountain", "desert", "urban", "none"];
-const LINES: LineKind[] = ["river", "road", "coast", "border", "path"];
+export const TERRAINS: Terrain[] = ["land", "water", "forest", "mountain", "desert", "urban", "none"];
+export const LINES: LineKind[] = ["river", "road", "coast", "border", "path"];
 const ICONS: MarkerIcon[] = ["city", "town", "fort", "dungeon", "ruin", "camp", "landmark", "danger", "port"];
 const SIGNS = { marker: "●", line: "∿", region: "■" };
 
-const kindOf = (e: MapElement) => (e.kind === "marker" ? e.icon : e.kind === "line" ? e.line : e.terrain);
+const titled = (kind: string) => (kind === "none" ? "Outline only" : kind[0].toUpperCase() + kind.slice(1));
+const kindOf = (e: MapElement) => {
+  if (e.kind === "line") return titled(e.line);
+  if (e.kind === "marker") return `${titled(e.icon)} marker`;
+  return e.terrain === "none" ? titled(e.terrain) : `${titled(e.terrain)} region`;
+};
+export const Options = ({ of }: { of: string[] }) =>
+  of.map((option) => (
+    <option key={option} value={option}>
+      {titled(option)}
+    </option>
+  ));
 
 type Props = { editor: MapEditor; state: EditorState; targets: Target[] };
 
@@ -77,7 +88,7 @@ export function Elements({ editor, state, targets, onShow }: Props & { onShow: (
           >
             {SIGNS[e.kind]} {nameOf(e) || "(unnamed)"}
             <span className="map-meta">
-              {e.kind}, {kindOf(e)}
+              {kindOf(e)}
               {e.link && ("unresolvedKey" in e.link ? ", link not found" : ", linked")}
             </span>
           </button>
@@ -98,9 +109,7 @@ function Choice<T extends string>({ id, label, value, options, onPick }: Pick<T>
         {label}
       </label>
       <select id={id} className="map-input" value={value} onChange={(e) => onPick(e.currentTarget.value as T)}>
-        {options.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
+        <Options of={options} />
       </select>
     </>
   );
@@ -134,7 +143,8 @@ function removed(editor: MapEditor) {
 
 type PropertyProps = Props & { onOpen: (id: string) => void; imageUrl: (id: string) => string; onPicture: (id: string) => void };
 
-export function Properties({ editor, state, targets, imageUrl, onPicture, onOpen }: PropertyProps) {
+export function Properties({ onImport, ...rest }: PropertyProps & { onImport: () => void }) {
+  const { editor, state, targets, imageUrl, onPicture, onOpen } = rest;
   const { map, selected } = state;
   const one = selected.length === 1 ? map.elements.find((e) => e.id === selected[0]) : undefined;
   if (selected.length > 1)
@@ -175,7 +185,14 @@ export function Properties({ editor, state, targets, imageUrl, onPicture, onOpen
             </button>
           </>
         ) : (
-          <div className="map-small">None. Use the map menu to import one.</div>
+          <>
+            <div className="map-small">None.</div>
+            <div className="map-buttons">
+              <button type="button" className="map-btn" onClick={onImport}>
+                Import…
+              </button>
+            </div>
+          </>
         )}
         <div className="map-small map-after">Autosaves after every change. No Save button.</div>
       </>
@@ -193,7 +210,7 @@ function One({ editor, element: e, targets, imageUrl, onPicture, onOpen }: OnePr
   const percent = Math.round((image?.scale ?? 1) * 100);
   return (
     <>
-      <h2>{e.kind[0].toUpperCase() + e.kind.slice(1)}</h2>
+      <h2>{titled(e.kind)}</h2>
       <label className="map-label" htmlFor="map-name">
         Name
       </label>

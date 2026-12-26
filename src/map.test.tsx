@@ -307,9 +307,9 @@ test("MAP-12 keys choose tools and open the panels, but not while typing", async
   const elements = await screen.findByRole("listbox");
   await within(elements).findByRole("option", { name: /Harbor/ });
   expect(within(elements).getAllByRole("option").map((row) => row.textContent)).toEqual([
-    "● Harbormarker, landmark, linked",
-    "∿ (unnamed)line, road",
-    "■ Valeregion, land",
+    "● HarborLandmark marker, linked",
+    "∿ (unnamed)Road",
+    "■ ValeLand region",
   ]);
   const name = screen.getByLabelText("Name");
   fireEvent.change(name, { target: { value: "Green Vale" } });
@@ -551,7 +551,7 @@ test("MAP-12 the list walks with arrow keys, and Delete removes the row that has
   expect(rows()[1].getAttribute("aria-selected")).toBe("true");
   rows()[2].focus();
   tapped("Delete");
-  expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("Harbor"), expect.stringContaining("line")]);
+  expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("Harbor"), expect.stringContaining("Road")]);
   expect(focused()).toBe(rows()[1]);
 });
 
@@ -739,4 +739,65 @@ test("MAP-12 in a narrow window only one panel is open, and a panel behind the l
   expect([open("ELEMENTS (E)"), open("PROPERTIES (R)")]).toEqual(["false", "true"]);
   key("e");
   expect([open("ELEMENTS (E)"), open("PROPERTIES (R)")]).toEqual(["true", "false"]);
+});
+
+test("MAP-10 what a drawn shape will be is chosen before drawing it", async () => {
+  await openMap();
+  expect(screen.queryByLabelText("Draws")).toBeNull();
+  key("p");
+  const draws = () => screen.getByLabelText<HTMLSelectElement>("Draws");
+  expect(draws().value).toBe("land");
+  fireEvent.change(draws(), { target: { value: "forest" } });
+  for (const [x, y] of [[1000, 200], [1300, 200], [1300, 500]]) await click(x, y);
+  tapped("Enter");
+  press("Draw as line");
+  expect(draws().value).toBe("road");
+  for (const [x, y] of [[1000, 700], [1300, 700]]) await click(x, y);
+  tapped("Enter");
+  key("f");
+  expect(draws().value).toBe("river");
+  fireEvent.change(draws(), { target: { value: "border" } });
+  key("p");
+  expect(draws().value).toBe("border");
+  await waitFor(() => expect(last()?.[1].elements.slice(3)).toMatchObject([{ kind: "region", terrain: "forest" }, { kind: "line", line: "road" }]));
+});
+
+test("MAP-15 an empty map says how to begin, until something is on it", async () => {
+  maps = [];
+  await openMap();
+  const start = () => screen.queryByRole("group", { name: "Start this map" });
+  press("Import a picture…");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  press("Cancel");
+  press("Draw land");
+  expect(button("Pen tool").getAttribute("aria-pressed")).toBe("true");
+  expect(focused()).toBe(await sheet());
+  expect(start()).toBeNull();
+  tapped("Escape");
+  expect(start()).toBeTruthy();
+  press("Marker tool");
+  await click(500, 500);
+  expect(start()).toBeNull();
+});
+
+test("MAP-15 every new map gets its own name", async () => {
+  maps = [map("a", "New Map"), map("b", "new map 2")];
+  await openMap();
+  press("Map menu");
+  real(screen.getByRole("menuitem", { name: "New blank map" }));
+  expect(await screen.findByRole("button", { name: "New Map 3" })).toBeTruthy();
+  press("Marker tool");
+  await click(500, 500);
+  await waitFor(() => expect(m.createMap).toHaveBeenCalledWith("New Map 3", expect.anything()));
+});
+
+test("MAP-12 Properties of the map can import a picture, and Help names every way to move, draw and open", async () => {
+  await openMap();
+  key("r");
+  press("Import…");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  press("Cancel");
+  press("Help");
+  const help = document.querySelector(".map-help")?.textContent ?? "";
+  for (const word of ["Space", "Alt", "Shift", "corner", "Double-click", "Shift+F10", "Enter", "Ctrl+Z", "wheel"]) expect(help).toContain(word);
 });

@@ -15,13 +15,15 @@ import { flushSync } from "react-dom";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import type { MapElement } from "../api/bindings/MapElement";
 import { type Kept, useKeep } from "../state/places";
-import { type Pointer, pointsOf, type MapEditor, type Tool } from "./editor";
+import { lineOf, type Pointer, pointsOf, type MapEditor, type Tool } from "./editor";
 import { boxOf, type Point } from "./geometry";
 import { nameIn, type Target, targetOf } from "./links";
-import { ContextMenu, HELP, type Item, itemsFor, Menu, Popup } from "./Menus";
+import { ContextMenu, Help, type Item, itemsFor, Menu, Popup, toMap } from "./Menus";
 import Overlay from "./Overlay";
 import { PACKS } from "./pack";
-import { Elements, LinkPicker, Properties } from "./Panels";
+import type { LineKind } from "../api/bindings/LineKind";
+import type { Terrain } from "../api/bindings/Terrain";
+import { Elements, LINES, LinkPicker, Options, Properties, TERRAINS } from "./Panels";
 import { renderMap } from "./render";
 
 const SPARE = 300;
@@ -49,7 +51,8 @@ type Props = {
   status: string;
   banner: ReactNode;
   names: (close: () => void) => ReactNode;
-  menu: Item[];
+  onImport: () => void;
+  onBlank: () => void;
   imageUrl: (id: string) => string;
   onPicture: (id: string) => void;
   onOpen: (entry: EntrySummary) => void;
@@ -125,7 +128,7 @@ const typing = (at: Element) =>
   at instanceof HTMLSelectElement;
 
 export default function MapView(props: Props) {
-  const { editor, targets, kept, keep, fits, name, status, banner, names, menu, imageUrl, onPicture, onOpen, children } = props;
+  const { editor, targets, kept, keep, fits, name, status, banner, names, onImport, onBlank, imageUrl, onPicture, onOpen, children } = props;
   const state = useSyncExternalStore(editor.watch, editor.read);
   const { map, tool, shape, pen, selected } = state;
   const pack = PACKS[map.style];
@@ -500,15 +503,38 @@ export default function MapView(props: Props) {
           {status}
         </span>
         <ToolButton art="map" tip="Map: import, new" label="Map menu" expanded={popup === "map"} onClick={() => toggle("map")} />
-        <ToolButton art="help" tip="Help and things to try" label="Help" expanded={popup === "help"} onClick={() => toggle("help")} />
+        <ToolButton art="help" tip="Help" label="Help" expanded={popup === "help"} onClick={() => toggle("help")} />
       </div>
       {popup === "names" && <Popup className="map-popup map-pop">{names(() => setPopup(null))}</Popup>}
-      {popup === "map" && <Menu className="map-popup" label="Map menu" items={menu} onClose={() => setPopup(null)} />}
-      {popup === "help" && <Popup className="map-popup map-help map-pop">{HELP}</Popup>}
+      {popup === "map" && <Menu className="map-popup" label="Map menu" items={[{ label: "Import a picture or SVG…", run: onImport }, { label: "New blank map", run: onBlank }]} onClose={() => setPopup(null)} />}
+      {popup === "help" && <Popup className="map-popup map-help map-pop"><Help /></Popup>}
 
       {banner && (
         <div className="map-banner" role="status">
           {banner}
+        </div>
+      )}
+
+      {tool === "select" && map.elements.length === 0 && !map.background.image && (
+        <div className="map-float map-start" role="group" aria-label="Start this map">
+          <h2>Nothing here yet</h2>
+          <div className="map-buttons">
+            <button
+              type="button"
+              className="map-btn map-btn-on"
+              onClick={() => {
+                editor.setShape("region");
+                editor.draws({ terrain: "land" });
+                editor.setTool("pen");
+                toMap();
+              }}
+            >
+              Draw land
+            </button>
+            <button type="button" className="map-btn" onClick={onImport}>
+              Import a picture…
+            </button>
+          </div>
         </div>
       )}
 
@@ -532,6 +558,20 @@ export default function MapView(props: Props) {
             state.toast?.text
           )}
         </div>
+        {drawing && (
+          <label className="map-float map-draws">
+            Draws
+            {shape === "region" ? (
+              <select className="map-input" value={state.terrain} onChange={(e) => editor.draws({ terrain: e.currentTarget.value as Terrain })}>
+                <Options of={TERRAINS} />
+              </select>
+            ) : (
+              <select className="map-input" value={lineOf(state)} onChange={(e) => editor.draws({ line: e.currentTarget.value as LineKind })}>
+                <Options of={LINES} />
+              </select>
+            )}
+          </label>
+        )}
         <div className="map-hint">{hints[tool]}</div>
       </div>
 
@@ -539,7 +579,7 @@ export default function MapView(props: Props) {
         <Elements editor={editor} state={state} targets={targets} onShow={reveal} />
       </aside>
       <aside className="map-panel map-right" data-open={right} inert={!right || state.linking !== null} aria-label="Properties" id="map-properties">
-        <Properties editor={editor} state={state} targets={targets} imageUrl={imageUrl} onPicture={onPicture} onOpen={openLinked} />
+        <Properties editor={editor} state={state} targets={targets} imageUrl={imageUrl} onPicture={onPicture} onOpen={openLinked} onImport={onImport} />
       </aside>
       <button type="button" className="map-tab map-tab-left" data-open={left} aria-expanded={left} aria-controls="map-elements" onClick={() => openLeft(!left)}>
         ELEMENTS (E)

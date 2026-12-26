@@ -131,25 +131,42 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   return <Menu box={box} className="map-context" label="Actions" items={items} onClose={onClose} />;
 }
 
-export const HELP = (
+const HELP: Record<string, string[]> = {
+  "Look around": [
+    "Turn the wheel, or press + and −, to zoom. 0 shows everything.",
+    "Drag land, right-drag or hold Space and drag to move the view.",
+    "With nothing selected, the arrow keys move it too.",
+  ],
+  Draw: [
+    "Pen (P): click points. Click the first one or press Enter to finish.",
+    "Freehand (F): press and drag. Marker (M): click, then choose its link.",
+    "Points snap to each other. Hold Alt to stop that.",
+  ],
+  Change: [
+    "Click to select, then drag to move, or use the arrow keys.",
+    "Drag a corner to reshape. Double-click an edge to add one, Delete removes it.",
+    "Shift+click, or drag over the sea, to select several.",
+    "Ctrl+C, X, V and D copy, cut, paste and duplicate. Ctrl+Z undoes, Ctrl+Shift+Z redoes.",
+  ],
+  Open: [
+    "Ctrl+click a place, or select it and press Enter, to open its page.",
+    "Right-click or Shift+F10 shows everything you can do with it.",
+    "E lists everything on the map. R shows the properties of what you selected.",
+  ],
+};
+
+export const Help = () => (
   <>
-    <h2>Try this</h2>
-    <ul>
-      <li>
-        <b>Pen (P):</b> click points, click the first one to close.
-      </li>
-      <li>
-        <b>Draw as Line</b> + Freehand (F): draw a river.
-      </li>
-      <li>
-        <b>Marker (M):</b> click, pick a link.
-      </li>
-      <li>
-        <b>Right-click</b> an item for its menu. <b>Right-drag</b> or middle-drag pans.
-      </li>
-      <li>Elements (E) and Properties (R) slide in from the edges.</li>
-      <li>Ctrl+click a linked item. Ctrl+C / V / D copy, paste, duplicate.</li>
-      <li>Map menu: import a picture.</li>
-    </ul>
+    <h2>Help</h2>
+    {Object.entries(HELP).map(([title, lines]) => (
+      <section key={title}>
+        <h3>{title}</h3>
+        <ul>
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
+    ))}
   </>
 );

@@ -1,6 +1,8 @@
 import type { MapDocument } from "../api/bindings/MapDocument";
 import type { MapElement } from "../api/bindings/MapElement";
 import type { Background } from "../api/bindings/Background";
+import type { LineKind } from "../api/bindings/LineKind";
+import type { Terrain } from "../api/bindings/Terrain";
 import { boxOf, distance, nearestOn, type Point, simplified } from "./geometry";
 
 export type Tool = "select" | "pen" | "freehand" | "marker";
@@ -16,6 +18,8 @@ export type EditorState = {
   future: MapDocument[];
   tool: Tool;
   shape: Shape;
+  terrain: Terrain;
+  line: LineKind | null;
   selected: string[];
   corner: Corner | null;
   pen: Point[] | null;
@@ -39,6 +43,7 @@ const round = (n: number) => Number(n.toFixed(1));
 const rounded = ([x, y]: Point): Point => [round(x), round(y)];
 const fewest = (kind: Shape) => (kind === "region" ? 3 : 2);
 export const canBlend = (e: MapElement) => e.kind === "region" && e.terrain !== "water" && e.terrain !== "none";
+export const lineOf = ({ line, tool }: Pick<EditorState, "line" | "tool">): LineKind => line ?? (tool === "freehand" ? "river" : "road");
 export const pointsOf = (e: MapElement): Point[] => (e.kind === "marker" ? [[e.x, e.y]] : e.points);
 
 function moved(e: MapElement, dx: number, dy: number): MapElement {
@@ -71,6 +76,8 @@ export class MapEditor {
       future: history?.future ?? [],
       tool: "select",
       shape: "region",
+      terrain: "land",
+      line: null,
       selected: [],
       corner: null,
       pen: null,
@@ -166,6 +173,9 @@ export class MapEditor {
   setShape(shape: Shape) {
     this.set({ shape, pen: null });
   }
+  draws(kind: Partial<Pick<EditorState, "terrain" | "line">>) {
+    this.set(kind);
+  }
   select(selected: string[]) {
     this.set({ selected, corner: null });
   }
@@ -206,11 +216,13 @@ export class MapEditor {
     this.add({ kind: "marker", id, name: "", icon: "landmark", x, y, image: null, link: null }, { linking: id, tool: "select" });
   }
 
-  private addShape(points: Point[], smooth: boolean, line: "river" | "road") {
+  private addShape(points: Point[], smooth: boolean) {
+    const { shape, terrain } = this.state;
+    const line = lineOf(this.state);
     const base = { id: newId(this.elements), name: "", smooth, link: null, points: points.map(rounded) };
     const done = { pen: null, snap: null };
-    if (this.state.shape === "line") this.add({ kind: "line", line, ...base }, done);
-    else this.add({ kind: "region", terrain: "land", blend: true, ...base }, done);
+    if (shape === "line") this.add({ kind: "line", line, ...base }, done);
+    else this.add({ kind: "region", terrain, blend: true, ...base }, done);
   }
 
   press(p: Pointer) {
@@ -301,14 +313,14 @@ export class MapEditor {
       if (points.length >= 2 && distance(points[0], points[points.length - 1]) < ENDS_MEET / zoom) points = points.slice(0, -1);
       if (points.length < 3) return this.say("Needs at least 3 points for a region.");
     }
-    this.addShape(points, true, "river");
+    this.addShape(points, true);
   }
 
   finishPen() {
     const { pen, shape } = this.state;
     if (!pen) return;
     if (pen.length < fewest(shape)) return this.say(`Needs at least ${fewest(shape)} points.`);
-    this.addShape(pen, false, "road");
+    this.addShape(pen, false);
   }
 
   unpen() {

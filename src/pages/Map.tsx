@@ -31,7 +31,13 @@ import { useEntries, useReloading } from "../state/entries";
 import type { Kept, Keeping } from "../state/places";
 
 const NONE: MapSummary[] = [];
-const NEW_NAME = "New Map";
+function newName(maps: MapSummary[]) {
+  const taken = maps.map((m) => m.name.toLowerCase());
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? "New Map" : `New Map ${n}`;
+    if (!taken.includes(name.toLowerCase())) return name;
+  }
+}
 export const NEW_MAP = "new";
 
 const HISTORY = new Map<string, { version: string; document: MapDocument; editor: MapEditor }>();
@@ -147,7 +153,7 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
           HISTORY.set(id, { version, document, editor });
           return;
         }
-        const made = await createMap(NEW_NAME, document);
+        const made = await createMap(newName(await listMaps()), document);
         [id, version] = [made.map.id, made.version];
         HISTORY.set(id, { version: made.version, document, editor });
         onMade(id);
@@ -237,7 +243,7 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
       kept={kept}
       keep={keep}
       fits={fits}
-      name={map?.name ?? NEW_NAME}
+      name={map?.name ?? newName(maps)}
       status={status}
       banner={banner}
       names={(close) => (
@@ -251,10 +257,8 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
           onClose={close}
         />
       )}
-      menu={[
-        { label: "Import a picture or SVG…", run: () => setImporting(true) },
-        { label: "New blank map", run: onBlank },
-      ]}
+      onImport={() => setImporting(true)}
+      onBlank={onBlank}
       imageUrl={imageUrl}
       onPicture={(id) => void picture(id)}
       onOpen={onOpenEntry}
