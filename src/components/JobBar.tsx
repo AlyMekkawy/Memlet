@@ -14,14 +14,18 @@ export default function JobBar({ quiet, onOpen }: Props) {
   const [doubted, setDoubted] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
 
+  const idle = running === null;
   useEffect(() => onCloseAsked(() => setAsked(true)), []);
+  useEffect(() => {
+    if (idle) setAsked(false);
+  }, [idle]);
 
   function run(work: Promise<unknown>) {
     setProblem("");
     work.catch((e) => setProblem(messageOf(e)));
   }
 
-  if (asked && running) return <Closing job={running} onStay={() => setAsked(false)} />;
+  if (asked && running) return <Closing job={running} alone={quiet} onStay={() => setAsked(false)} />;
   const told = ended && ended.id !== away ? ended : null;
   if (quiet || !(running || told || unfinished.length > 0)) return null;
 
@@ -95,17 +99,28 @@ export default function JobBar({ quiet, onOpen }: Props) {
   );
 }
 
-function Closing({ job, onStay }: { job: Job; onStay: () => void }) {
+function Closing({ job, alone, onStay }: { job: Job; alone?: boolean; onStay: () => void }) {
   const stay = useRef<HTMLButtonElement>(null);
-  useEffect(() => stay.current?.focus(), []);
+  const leave = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const before = document.activeElement;
+    stay.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
   return (
     <section
-      className="app-job"
+      className={alone ? "app-job at-cover" : "app-job"}
       role="alertdialog"
+      aria-modal="true"
       aria-label="A job is still running"
       aria-describedby="job-details"
       onKeyDown={(e) => {
         if (e.key === "Escape") onStay();
+        if (e.key !== "Tab") return;
+        e.preventDefault();
+        (document.activeElement === stay.current ? leave : stay).current?.focus();
       }}
     >
       <div className="app-job-row">
@@ -114,11 +129,11 @@ function Closing({ job, onStay }: { job: Job; onStay: () => void }) {
           {job.recording && ` (${job.recording})`}: {stepOf(job)}. If you close Memlet the job stops, and you can continue it later.
         </span>
         <span className="app-job-row">
-          <button type="button" className="at-btn" onClick={() => void closeAnyway()}>
-            Close Anyway
-          </button>
           <button type="button" className="at-btn" ref={stay} onClick={onStay}>
             Keep Open
+          </button>
+          <button type="button" className="at-btn" ref={leave} onClick={() => void closeAnyway()}>
+            Close Anyway
           </button>
         </span>
       </div>

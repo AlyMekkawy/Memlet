@@ -37,6 +37,10 @@ const showBar = async (part: Partial<Jobs>) => {
   await waitFor(() => expect(a.listJobs).toHaveBeenCalled());
   return onOpen;
 };
+const tellJobs = async (part: Partial<Jobs>) => {
+  a.listJobs.mockResolvedValue(jobs(part));
+  await act(async () => a.onJobsChanged.mock.calls.forEach(([run]) => run()));
+};
 
 test("TRN-06 a running job shows its step, how far it is and what it uses, and can be stopped", async () => {
   await showBar({ running: job });
@@ -97,4 +101,42 @@ test("TRN-07 with no job, or when the jobs can't be read, the window just closes
   a.listJobs.mockRejectedValue({ message: "no" });
   await act(closeMain);
   expect(entries.closeWindow).toHaveBeenCalledTimes(2);
+});
+
+test("TRN-07 a warning that was not answered is gone once its job has ended", async () => {
+  await showBar({ running: job });
+  await screen.findByRole("region");
+  await act(closeMain);
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
+  await tellJobs({});
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await tellJobs({ running: { ...job, id: "next" } });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("TRN-07 the warning keeps the keyboard, offers the safe answer first, and gives the keyboard back", async () => {
+  await showBar({ running: job });
+  const before = document.body.appendChild(document.createElement("input"));
+  await screen.findByRole("region");
+  before.focus();
+  await act(closeMain);
+  const asked = screen.getByRole("alertdialog");
+  const [stay, close] = within(asked).getAllByRole("button");
+  expect([stay.textContent, close.textContent]).toEqual(["Keep Open", "Close Anyway"]);
+  expect(fireEvent.keyDown(stay, { key: "Tab" })).toBe(false);
+  expect(document.activeElement).toBe(close);
+  fireEvent.keyDown(close, { key: "Tab" });
+  expect(document.activeElement).toBe(stay);
+  fireEvent.keyDown(stay, { key: "Escape" });
+  expect(document.activeElement).toBe(before);
+  before.remove();
+});
+
+test("TRN-07 in Focus Mode the warning lies on the cover, not on the page", async () => {
+  a.listJobs.mockResolvedValue(jobs({ running: job }));
+  render(<JobBar quiet onOpen={vi.fn()} />);
+  await waitFor(() => expect(a.listJobs).toHaveBeenCalled());
+  expect(screen.queryByRole("region")).toBeNull();
+  await act(closeMain);
+  expect((await screen.findByRole("alertdialog")).classList.contains("at-cover")).toBe(true);
 });
