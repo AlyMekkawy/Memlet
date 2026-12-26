@@ -18,6 +18,7 @@ export type Region = {
   transform: string | undefined;
   name: string;
   entity: string | null;
+  styled: boolean;
 };
 export type Overlay = { viewBox: string | null; regions: Region[] };
 
@@ -73,6 +74,7 @@ export function readOverlay(text: string): Overlay | null {
           readable(element.id) ||
           `Region ${regions.length + 1}`,
         entity: element.getAttribute("data-entity")?.trim().toLowerCase() || null,
+        styled: ["style", "class", "fill", "stroke"].some((name) => element.hasAttribute(name)),
       });
     }
   };
