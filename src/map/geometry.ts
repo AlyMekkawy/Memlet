@@ -36,6 +36,24 @@ export function boxOf(points: Point[]): Box {
   return box;
 }
 
+export function simplified(points: Point[], within: number): Point[] {
+  const keep = new Set([0, points.length - 1]);
+  const split = (from: number, to: number) => {
+    let worst = 0;
+    let at = -1;
+    for (let i = from + 1; i < to; i++) {
+      const { away } = nearestOn(points[i], points[from], points[to]);
+      if (away > worst) [worst, at] = [away, i];
+    }
+    if (worst <= within) return;
+    keep.add(at);
+    split(from, at);
+    split(at, to);
+  };
+  split(0, points.length - 1);
+  return points.filter((_, i) => keep.has(i));
+}
+
 export function labelPoint(shape: Point[]): Point {
   const { x0, y0, x1, y1 } = boxOf(shape);
   const middle: Point = [(x0 + x1) / 2, (y0 + y1) / 2];
