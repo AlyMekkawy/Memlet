@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use super::Session;
 use super::import::{Failed, Outcome};
+use super::map_document::LostMap;
 use super::reconcile::{Stamp, hash};
 use crate::error::{AppError, DAMAGED as BROKEN, ErrorCode};
 use crate::files::read_text;
@@ -60,6 +61,7 @@ pub struct Findings {
     pub overlays: Vec<LostFile>,
     pub damage: Vec<String>,
     pub duplicates: Vec<SameImages>,
+    pub maps: Vec<LostMap>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -271,6 +273,7 @@ pub enum Repair {
     Missing,
     Links,
     Images,
+    Maps,
 }
 
 impl Session {
@@ -309,6 +312,7 @@ impl Session {
             ..Default::default()
         };
         self.look_at_links(&mut found)?;
+        found.maps = self.lost_maps()?;
         let mut uses = uses(&self.db)?;
         let assets = told(
             &self.db,
@@ -551,6 +555,7 @@ impl Session {
                 let fixed = match kind {
                     Repair::Unlisted => self.adopt(id),
                     Repair::Missing => self.recreate(id),
+                    Repair::Maps => self.restore_map(id),
                     _ => self.create_linked(id, &found.links),
                 };
                 match fixed {

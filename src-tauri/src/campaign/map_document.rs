@@ -93,6 +93,14 @@ pub struct MarkerImage {
     pub scale: f64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct LostMap {
+    pub id: String,
+    pub names: Vec<String>,
+    pub parts: usize,
+}
+
 type Point = (f64, f64);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -149,6 +157,12 @@ fn near(n: f64) -> bool {
 }
 
 impl MapElement {
+    fn name(&self) -> &str {
+        match self {
+            Self::Region { name, .. } | Self::Line { name, .. } | Self::Marker { name, .. } => name,
+        }
+    }
+
     fn valid<'a>(&'a self, ids: &mut HashSet<&'a str>) -> bool {
         let (id, name, fits) = match self {
             Self::Region {
@@ -266,7 +280,30 @@ impl Session {
         Ok(version_of(&text))
     }
 
+    pub(super) fn lost_maps(&self) -> Result<Vec<LostMap>, AppError> {
+        let known: HashSet<String> = maps::list(&self.db)?.into_iter().map(|m| m.id).collect();
+        let mut lost = Vec::new();
+        for (id, text) in self.drawings()? {
+            let drawing = serde_json::from_str::<MapDocument>(&text).ok();
+            let Some(drawing) = drawing.filter(|d| d.valid() && !known.contains(&id)) else {
+                continue;
+            };
+            let names = drawing.elements.iter().map(MapElement::name);
+            lost.push(LostMap {
+                id,
+                names: names.filter(|n| !n.is_empty()).map(Into::into).collect(),
+                parts: drawing.elements.len(),
+            });
+        }
+        lost.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(lost)
+    }
+
     pub(super) fn drawing_texts(&self) -> std::io::Result<Vec<String>> {
+        Ok(self.drawings()?.into_iter().map(|(_, text)| text).collect())
+    }
+
+    fn drawings(&self) -> std::io::Result<Vec<(String, String)>> {
         let mut texts = Vec::new();
         let folder = match fs::read_dir(self.path.join("map")) {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(texts),
@@ -275,7 +312,9 @@ impl Session {
         for item in folder {
             let path = item?.path();
             if path.extension().is_some_and(|ext| ext == "json") {
-                texts.push(String::from_utf8_lossy(&fs::read(&path)?).into_owned());
+                let id = path.file_stem().unwrap_or_default().to_string_lossy();
+                let text = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
+                texts.push((id.into_owned(), text));
             }
         }
         Ok(texts)

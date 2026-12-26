@@ -328,19 +328,38 @@ impl Session {
         Ok(id)
     }
 
-    pub fn create_map(&mut self, name: &str, document: &MapDocument) -> Result<MadeMap, AppError> {
+    fn add_drawn_map(&mut self, id: &str, name: &str) -> Result<(), AppError> {
         let image = Image {
             bytes: BLANK.into(),
             ext: "png",
             mime: "image/png",
         };
         let known = self.identical(&image)?.into_iter().next();
-        let id = uuid::Uuid::new_v4().to_string();
         let now = now()?;
         self.keep_image(known, &image, "maps", |tx, image| {
-            maps::insert(tx, &id, name, image, &now)?;
-            maps::rename(tx, &id, name)
-        })?;
+            maps::insert(tx, id, name, image, &now)?;
+            maps::rename(tx, id, name)
+        })
+    }
+
+    pub(super) fn restore_map(&mut self, id: &str) -> Result<(), AppError> {
+        if !self.lost_maps()?.iter().any(|map| map.id == id) {
+            return Err(AppError::new(
+                ErrorCode::NotFound,
+                "This map isn't waiting to be brought back any more.",
+            ));
+        }
+        let taken: Vec<String> = self.list_maps()?.into_iter().map(|m| m.name).collect();
+        let name = std::iter::once("Restored Map".to_string())
+            .chain((2..).map(|n| format!("Restored Map {n}")))
+            .find(|name| !taken.contains(name))
+            .unwrap_or_default();
+        self.add_drawn_map(id, &name)
+    }
+
+    pub fn create_map(&mut self, name: &str, document: &MapDocument) -> Result<MadeMap, AppError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.add_drawn_map(&id, name)?;
         let version = self.save_map_document(&id, document, None);
         if version.is_err() {
             maps::delete(&self.db, &id)?;

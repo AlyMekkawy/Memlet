@@ -396,7 +396,7 @@ test("MAP-15 MAP-01 removing a map asks first, says the files stay, and shows th
   key("Delete");
   press("Surface");
   press("Remove…");
-  expect(screen.getByText("Remove this map? Its files stay in the campaign folder.")).toBeTruthy();
+  expect(screen.getByText("Remove this map? Recovery, on the Settings page, can bring back what you drew.")).toBeTruthy();
   expect(m.removeMap).not.toHaveBeenCalled();
   m.removeMap.mockImplementation(async (id) => {
     expect(last()[1].elements).toHaveLength(2);

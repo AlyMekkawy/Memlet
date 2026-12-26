@@ -71,7 +71,7 @@ export default function Names({ map, maps, onShow, onBlank, rename, remove, onCl
         </form>
       ) : removing ? (
         <div>
-          <div>Remove this map? Its files stay in the campaign folder.</div>
+          <div>Remove this map? Recovery, on the Settings page, can bring back what you drew.</div>
           <div className="map-buttons">
             <button
               type="button"

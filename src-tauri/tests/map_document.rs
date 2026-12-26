@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use common::{Campaign, png};
 use memlet_lib::campaign::images::read_map_file;
 use memlet_lib::campaign::map_document::MapDocument;
+use memlet_lib::campaign::recovery::Repair;
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::error::ErrorCode;
 use serde_json::{Value, json};
@@ -238,4 +239,35 @@ fn map_17_only_a_picture_or_a_sound_svg_can_be_looked_at() {
     ] {
         assert!(read(name, bytes).is_err(), "{name}");
     }
+}
+
+#[test]
+fn map_18_a_removed_map_is_listed_in_recovery_and_comes_back_with_its_drawing() {
+    let campaign = Campaign::copy();
+    let (mut session, map, file) = setup(&campaign);
+    let version = session
+        .save_map_document(&map, &document(sample()), None)
+        .unwrap();
+    assert!(session.scan().unwrap().maps.is_empty());
+    session.remove_map(&map).unwrap();
+    let folder = file.parent().unwrap();
+    fs::write(folder.join("broken.json"), "{").unwrap();
+    let found = session.scan().unwrap().maps;
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].id.as_str(), found[0].parts), (map.as_str(), 3));
+    assert_eq!(found[0].names, ["Elara's Reach", "Elara"]);
+    session.take_images_changed();
+    let ids = [map.clone(), "broken".into(), "nothing".into()];
+    let outcome = session.repair(Repair::Maps, &ids).unwrap();
+    assert_eq!((outcome.done, outcome.failed.len()), (1, 2));
+    assert!(session.take_images_changed());
+    let back = session.list_maps().unwrap().remove(0);
+    assert_eq!((back.id, back.name), (map.clone(), "Restored Map".into()));
+    let saved = session.map_document(&map).unwrap().unwrap();
+    assert_eq!(saved.version, version);
+    assert!(session.scan().unwrap().maps.is_empty());
+    let again = session.create_map("Second", &document(sample())).unwrap();
+    session.remove_map(&again.map.id).unwrap();
+    session.repair(Repair::Maps, &[again.map.id]).unwrap();
+    assert_eq!(session.list_maps().unwrap()[1].name, "Restored Map 2");
 }
