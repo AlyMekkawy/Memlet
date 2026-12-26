@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use common::{Campaign, png};
+use memlet_lib::campaign::images::read_map_file;
 use memlet_lib::campaign::map_document::MapDocument;
 use memlet_lib::campaign::{Session, open};
 use memlet_lib::error::ErrorCode;
@@ -163,4 +164,78 @@ fn map_07_recovery_keeps_a_picture_that_a_drawing_uses() {
         .unwrap();
     assert!(session.scan().unwrap().duplicates.is_empty());
     assert!(second.exists());
+}
+
+#[test]
+fn map_15_a_blank_map_is_made_from_its_first_drawing() {
+    let campaign = Campaign::copy();
+    let (mut session, _, _) = setup(&campaign);
+    let made = session
+        .create_map(" New Map ", &document(sample()))
+        .unwrap();
+    assert_eq!(made.map.name, "New Map");
+    assert_eq!(session.list_maps().unwrap()[1], made.map);
+    let saved = session.map_document(&made.map.id).unwrap().unwrap();
+    assert_eq!(saved.version, made.version);
+    assert_eq!(saved.document, document(sample()));
+    let again = session.create_map("Second", &document(sample())).unwrap();
+    assert_eq!(again.map.image_id, made.map.image_id);
+    assert!(session.scan().unwrap().images.is_empty());
+}
+
+#[test]
+fn map_15_a_blank_map_that_cannot_be_saved_leaves_nothing_behind() {
+    let campaign = Campaign::copy();
+    let (mut session, _, _) = setup(&campaign);
+    let mut bad = sample();
+    bad["elements"][0]["points"] = json!([]);
+    for (name, value) in [("Fine", bad), ("  ", sample())] {
+        let refused = session.create_map(name, &document(value)).unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Validation);
+    }
+    fs::remove_dir_all(campaign.path().join("map")).unwrap();
+    fs::write(campaign.path().join("map"), "in the way").unwrap();
+    assert!(session.create_map("Fine", &document(sample())).is_err());
+    assert_eq!(session.list_maps().unwrap().len(), 1);
+}
+
+#[test]
+fn map_14_port_06_a_picture_is_copied_in_once_and_its_id_is_given() {
+    let campaign = Campaign::copy();
+    let (mut session, _, _) = setup(&campaign);
+    let known = session.list_maps().unwrap()[0].image_id.clone();
+    let [same, new, text] = ["same.png", "new.png", "notes.png"].map(|n| campaign.parent().join(n));
+    fs::write(&same, png("surface")).unwrap();
+    fs::write(&new, png("tower")).unwrap();
+    fs::write(&text, "no picture").unwrap();
+    assert_eq!(session.add_map_picture(&same).unwrap(), known);
+    let id = session.add_map_picture(&new).unwrap();
+    assert_eq!(session.add_map_picture(&new).unwrap(), id);
+    let stored = session.image_file(&id).unwrap().unwrap();
+    assert_eq!(fs::read(stored).unwrap(), png("tower"));
+    assert_eq!(
+        session.add_map_picture(&text).unwrap_err().code,
+        ErrorCode::Validation
+    );
+}
+
+#[test]
+fn map_17_only_a_picture_or_a_sound_svg_can_be_looked_at() {
+    let campaign = Campaign::copy();
+    let read = |name: &str, bytes: &[u8]| {
+        let path = campaign.parent().join(name);
+        fs::write(&path, bytes).unwrap();
+        read_map_file(&path)
+    };
+    assert_eq!(read("a.png", &png("x")).unwrap(), png("x"));
+    let svg = b"<svg><path d='M0 0h9'/></svg>";
+    assert_eq!(read("a.SVG", svg).unwrap(), svg);
+    for (name, bytes) in [
+        ("a.txt", &b"secret"[..]),
+        ("b.svg", b"<html></html>"),
+        ("c.svg", b"<svg>\xff</svg>"),
+        ("d.png", svg),
+    ] {
+        assert!(read(name, bytes).is_err(), "{name}");
+    }
 }

@@ -6,6 +6,7 @@ use rusqlite::Transaction;
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::map_document::MapDocument;
 use super::reconcile::hash;
 use super::{Session, now, svg};
 use crate::error::{AppError, ErrorCode};
@@ -34,6 +35,15 @@ pub struct MapOverlay {
     pub text: String,
     pub version: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct MadeMap {
+    pub map: MapSummary,
+    pub version: String,
+}
+
+const BLANK: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\x0bIDATx\xdac`\0\x02\0\0\x05\0\x01\xe9\xfa\xdc\xd8\0\0\0\0IEND\xaeB`\x82";
 
 pub struct Image {
     pub bytes: Vec<u8>,
@@ -88,6 +98,27 @@ pub fn read_image(path: &Path) -> Result<Image, AppError> {
     })?;
     file.read_to_end(&mut bytes).map_err(unreadable)?;
     Ok(Image { bytes, ext, mime })
+}
+
+pub fn read_map_file(path: &Path) -> Result<Vec<u8>, AppError> {
+    let svg = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
+    if !svg {
+        return Ok(read_image(path)?.bytes);
+    }
+    let text = svg_text(path)?;
+    svg::check(&text)?;
+    Ok(text.into_bytes())
+}
+
+fn svg_text(path: &Path) -> Result<String, AppError> {
+    String::from_utf8(fs::read(path).map_err(unreadable)?).map_err(|_| {
+        AppError::new(
+            ErrorCode::Encoding,
+            "This file isn't an SVG saved as UTF-8 text. Save it as a plain SVG in your drawing program, then add it again.",
+        )
+    })
 }
 
 pub fn inside(campaign: &Path, relative: &str) -> Option<PathBuf> {
@@ -286,6 +317,42 @@ impl Session {
         Ok(ImportedMaps { maps, refused })
     }
 
+    pub fn add_map_picture(&mut self, path: &Path) -> Result<String, AppError> {
+        let image = read_image(path)?;
+        let known = self.identical(&image)?.into_iter().next();
+        let mut id = String::new();
+        self.keep_image(known, &image, "maps", |_, image| {
+            id = image.into();
+            Ok(())
+        })?;
+        Ok(id)
+    }
+
+    pub fn create_map(&mut self, name: &str, document: &MapDocument) -> Result<MadeMap, AppError> {
+        let image = Image {
+            bytes: BLANK.into(),
+            ext: "png",
+            mime: "image/png",
+        };
+        let known = self.identical(&image)?.into_iter().next();
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now()?;
+        self.keep_image(known, &image, "maps", |tx, image| {
+            maps::insert(tx, &id, name, image, &now)?;
+            maps::rename(tx, &id, name)
+        })?;
+        let version = self.save_map_document(&id, document, None);
+        if version.is_err() {
+            maps::delete(&self.db, &id)?;
+        }
+        let mut all = self.list_maps()?;
+        all.retain(|map| map.id == id);
+        Ok(MadeMap {
+            version: version?,
+            map: all.remove(0),
+        })
+    }
+
     fn import_map(&mut self, path: &Path) -> Result<String, AppError> {
         let image = read_image(path)?;
         let known = self.identical(&image)?.into_iter().next();
@@ -335,12 +402,7 @@ impl Session {
 
     pub fn set_overlay(&mut self, map: &str, path: &Path) -> Result<Option<String>, AppError> {
         let known = maps::overlay_path(&self.db, map)?;
-        let text = String::from_utf8(fs::read(path).map_err(unreadable)?).map_err(|_| {
-            AppError::new(
-                ErrorCode::Encoding,
-                "This file isn't an SVG saved as UTF-8 text. Save it as a plain SVG in your drawing program, then add it again.",
-            )
-        })?;
+        let text = svg_text(path)?;
         svg::check(&text)?;
         if map.contains(['/', '\\', ':']) {
             return Err(AppError::new(

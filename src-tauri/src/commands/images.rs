@@ -1,10 +1,13 @@
 use std::path::PathBuf;
 
 use tauri::http::{Response, StatusCode, header};
+use tauri::ipc;
 use tauri::{AppHandle, State};
 
 use super::campaign::AppState;
-use crate::campaign::images::{ImportedMaps, MapOverlay, Refused, read_image};
+use crate::campaign::images::{
+    ImportedMaps, MadeMap, MapOverlay, Refused, read_image, read_map_file,
+};
 use crate::campaign::map_document::{MapDocument, SavedMap};
 use crate::campaign::timing::AddedAvatars;
 use crate::error::AppError;
@@ -167,4 +170,24 @@ pub fn map_document_set(
     version: Option<String>,
 ) -> Result<String, AppError> {
     state.with_session(|s| s.save_map_document(&id, &document, version.as_deref()))
+}
+
+#[tauri::command(async)]
+pub fn map_create(
+    app: AppHandle,
+    state: State<AppState>,
+    name: String,
+    document: MapDocument,
+) -> Result<MadeMap, AppError> {
+    state.changing(&app, |s| s.create_map(&name, &document))
+}
+
+#[tauri::command(async)]
+pub fn map_picture_add(state: State<AppState>, path: PathBuf) -> Result<String, AppError> {
+    state.with_session(|s| s.add_map_picture(&path))
+}
+
+#[tauri::command(async)]
+pub fn map_file_read(path: PathBuf) -> Result<ipc::Response, AppError> {
+    Ok(ipc::Response::new(read_map_file(&path)?))
 }
