@@ -15,6 +15,7 @@ export const setPrimaryPortrait = (id: string) => invoke<null>("portrait_set_pri
 export const movePortrait = (id: string, later: boolean) => invoke<null>("portrait_reorder", { id, later });
 export const listAvatars = () => invoke<string[]>("avatar_list");
 export const addAvatars = (paths: string[]) => invoke<AddedAvatars>("avatar_add", { paths });
+export const removeAvatar = (id: string) => invoke<null>("avatar_remove", { id });
 export const listMaps = () => invoke<MapSummary[]>("map_list");
 export const importMaps = (paths: string[]) => invoke<ImportedMaps>("map_import", { paths });
 export const renameMap = (id: string, name: string) => invoke<null>("map_rename", { id, name });

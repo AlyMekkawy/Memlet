@@ -283,7 +283,9 @@ select.at-stamp{field-sizing:content}
 .at-face-now{border-color:var(--field-line)}
 .at-face-now .at-avatar{width:32px;height:32px}
 .at-faces{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);margin:var(--space-2) 0}
-.at-faces .at-avatar{width:40px;height:40px}
+.at-faces>span{display:inline-flex;align-items:center}
+.at-faces>span .at-avatar{width:40px;height:40px}
+.at-faces .app-sure{flex-basis:100%;margin:var(--space-2) 0 0}
 .at-faces button:has(.at-avatar):hover,.at-face-now:hover{border-color:var(--oxblood)}
 .at-faces [aria-pressed=true]{border-color:var(--oxblood);background:var(--row-selected);box-shadow:0 0 0 1px var(--oxblood)}
 @media (forced-colors:active){.at-said,.at-head,.at-both{forced-color-adjust:none}}

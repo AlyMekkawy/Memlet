@@ -100,3 +100,41 @@ fn trn_24_own_avatars_persist_and_the_same_picture_is_kept_once() {
     let file = session.image_file(&made.added[0]).unwrap().unwrap();
     assert_eq!(fs::read(file).unwrap(), png("a.png"));
 }
+
+#[test]
+fn trn_24_an_own_avatar_can_be_removed_and_its_speaker_gets_a_drawing_again() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let id = transcript(&campaign, &session, None);
+    let paths = [picture(&campaign, "a.png"), picture(&campaign, "b.png")];
+    let made = session.add_avatars(&paths).unwrap().added;
+    let chosen = faces(&[("Me", "3"), ("Noor", &made[0]), ("Dana", &made[1])]);
+    session.set_faces(&id, chosen.clone()).unwrap();
+    let entry = session.list_entries().unwrap()[1].id.clone();
+    session.add_portraits(&entry, &paths[..1]).unwrap();
+    assert_eq!(
+        session.list_portraits().unwrap().last().unwrap().id,
+        made[0]
+    );
+    session.take_images_changed();
+
+    session.remove_avatar(&made[0]).unwrap();
+    assert!(session.take_images_changed());
+    assert_eq!(session.list_avatars().unwrap(), made[1..]);
+    let left = faces(&[("Me", "3"), ("Dana", &made[1])]);
+    assert_eq!(session.timing(&id).unwrap().faces, left);
+    let refused = session.set_faces(&id, chosen.clone()).unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Validation);
+    let file = session.image_file(&made[0]).unwrap().unwrap();
+    assert_eq!(fs::read(file).unwrap(), png("a.png"));
+    let portrait = session.list_portraits().unwrap().last().unwrap().id.clone();
+    assert_eq!(portrait, made[0]);
+    for wrong in [made[0].as_str(), "3", "no-such-picture"] {
+        let refused = session.remove_avatar(wrong).unwrap_err().code;
+        assert_eq!(refused, ErrorCode::NotFound, "{wrong}");
+    }
+
+    let again = session.add_avatars(&paths[..1]).unwrap().added;
+    assert_eq!(again, made[..1]);
+    assert_eq!(session.timing(&id).unwrap().faces, chosen);
+}

@@ -52,6 +52,10 @@ pub struct AddedAvatars {
     pub refused: Vec<Refused>,
 }
 
+fn drawn(face: &str) -> bool {
+    (1..=DRAWN).any(|n| n.to_string() == face)
+}
+
 pub fn timing_file(transcript: &Path) -> PathBuf {
     transcript.with_extension("json")
 }
@@ -78,7 +82,14 @@ impl Session {
     pub fn timing(&self, id: &str) -> Result<Timing, AppError> {
         let file = timing_file(&self.transcript(id)?);
         match std::fs::read(&file) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+            Ok(bytes) => {
+                let mut timing: Timing = serde_json::from_slice(&bytes).unwrap_or_default();
+                let own = self.list_avatars()?;
+                timing
+                    .faces
+                    .retain(|_, face| drawn(face) || own.contains(face));
+                Ok(timing)
+            }
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Timing::default()),
             Err(e) => Err(failed(&file)(e)),
         }
@@ -90,7 +101,6 @@ impl Session {
             return Err(gone());
         }
         let own = self.list_avatars()?;
-        let drawn = |face: &str| (1..=DRAWN).any(|n| n.to_string() == face);
         if !faces.values().all(|face| drawn(face) || own.contains(face)) {
             return Err(AppError::new(
                 ErrorCode::Validation,
@@ -107,12 +117,19 @@ impl Session {
     }
 
     pub fn list_avatars(&self) -> Result<Vec<String>, AppError> {
-        let own = format!("assets/{FOLDER}/");
-        Ok(assets::list(&self.db)?
-            .into_iter()
-            .filter(|(_, path)| path.starts_with(&own))
-            .map(|(id, _)| id)
-            .collect())
+        assets::avatars(&self.db, false)
+    }
+
+    pub fn remove_avatar(&mut self, id: &str) -> Result<(), AppError> {
+        if !self.list_avatars()?.iter().any(|own| own == id) {
+            return Err(AppError::new(
+                ErrorCode::NotFound,
+                "This avatar was already removed.",
+            ));
+        }
+        assets::set_removed(&self.db, id, true)?;
+        self.images_changed = true;
+        Ok(())
     }
 
     pub fn add_avatars(&mut self, paths: &[PathBuf]) -> Result<AddedAvatars, AppError> {
@@ -124,7 +141,13 @@ impl Session {
         let image = read_image(path)?;
         let own = self.list_avatars()?;
         let same = self.identical(&image)?;
-        if let Some(known) = same.into_iter().find(|id| own.contains(id)) {
+        if let Some(known) = same.iter().find(|id| own.contains(id)).cloned() {
+            return Ok(known);
+        }
+        let removed = assets::avatars(&self.db, true)?;
+        if let Some(known) = same.into_iter().find(|id| removed.contains(id)) {
+            assets::set_removed(&self.db, &known, false)?;
+            self.images_changed = true;
             return Ok(known);
         }
         let folder = self.path.join("assets").join(FOLDER);

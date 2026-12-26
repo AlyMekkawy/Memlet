@@ -19,6 +19,7 @@ vi.mock("./api/entries", () => ({ onEntryChanged: () => () => undefined }));
 vi.mock("./api/images", () => ({
   listAvatars: vi.fn(async () => []),
   addAvatars: vi.fn(),
+  removeAvatar: vi.fn(async () => null),
   pickImages: vi.fn(async () => ["C:/noor.png"]),
   imageUrl: (id: string) => `asset/${id}`,
   onImagesChanged: vi.fn(() => () => undefined),
@@ -75,8 +76,8 @@ async function open(part: Partial<typeof DEFAULT_SETTINGS> = {}) {
       onText={nothing}
       onAdd={nothing}
       onPick={nothing}
-    />,
       onDeleted={nothing}
+    />,
   );
   await waitFor(() => expect(document.querySelector(".cm-line")?.textContent).toContain("Noor"));
   if (part.timeline !== false) await screen.findByRole("slider");
@@ -217,7 +218,7 @@ test("TRN-24 avatars are chosen per speaker, follow a new name and belong to thi
   expect(within(form).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   fireEvent.click(within(form).getByRole("button", { name: "Avatar of Noor: Black Cat" }));
   const choices = within(form).getByRole("group", { name: "Avatars for Noor" });
-  expect(within(choices).getAllByRole("button").length).toBe(12);
+  expect(within(choices).getAllByRole("button").length).toBe(13);
   fireEvent.click(within(choices).getByRole("button", { name: "Pirate Cat" }));
   expect(within(form).queryByRole("group", { name: "Avatars for Noor" })).toBeNull();
   fireEvent.change(within(form).getByLabelText("New name for Noor"), { target: { value: "Noor S" } });
@@ -237,4 +238,35 @@ test("TRN-24 an own picture is added and used, and a wrong file is named", async
   fireEvent.click(button("Save"));
   await waitFor(() => expect(v.setFaces).toHaveBeenCalledWith(expect.anything(), { Noor: "1", Me: "own-2", Dana: "3" }));
   expect(v.saveVersion).not.toHaveBeenCalled();
+});
+
+test("TRN-24 an own picture is removed after you confirm, and nobody keeps it", async () => {
+  v.getTiming.mockResolvedValue({ ...TIMING, faces: { Dana: "own-1" } });
+  i.listAvatars.mockResolvedValue(["own-1", "own-2"]);
+  await open();
+  fireEvent.click(button("Names and Avatars"));
+  fireEvent.click(await screen.findByRole("button", { name: "Avatar of Me: Key" }));
+  fireEvent.click(button("your own picture 1"));
+  fireEvent.change(screen.getByLabelText("New name for Me"), { target: { value: "Aly" } });
+  fireEvent.click(button("Avatar of Me: your own picture"));
+  expect(screen.getAllByRole("button", { name: /^Remove your own picture/ }).length).toBe(2);
+  fireEvent.click(button("Remove your own picture 1"));
+  const ask = screen.getByRole("group", { name: "Remove your own picture 1" });
+  expect(ask.textContent).toContain("Its file stays in the campaign folder.");
+  expect(document.activeElement?.textContent).toBe("Keep");
+  fireEvent.keyDown(ask, { key: "Escape" });
+  expect(screen.getByLabelText<HTMLInputElement>("New name for Me").value).toBe("Aly");
+  expect(i.removeAvatar).not.toHaveBeenCalled();
+
+  fireEvent.click(button("Remove your own picture 1"));
+  v.getTiming.mockResolvedValue(TIMING);
+  i.listAvatars.mockResolvedValue(["own-2"]);
+  fireEvent.click(button("Remove"));
+  await waitFor(() => expect(i.removeAvatar).toHaveBeenCalledExactlyOnceWith("own-1"));
+  await act(async () => i.onImagesChanged.mock.calls.forEach(([run]) => run()));
+  expect(await screen.findByRole("button", { name: "Avatar of Me: Key" })).toBeTruthy();
+  expect(button("Avatar of Dana: Candle")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /^Remove your own picture/ }).length).toBe(1);
+  fireEvent.click(button("Save"));
+  await waitFor(() => expect(v.setFaces).toHaveBeenCalledWith(expect.anything(), { Noor: "1", Aly: "2", Dana: "3" }));
 });

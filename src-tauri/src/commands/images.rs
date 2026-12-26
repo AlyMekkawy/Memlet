@@ -91,6 +91,11 @@ pub fn avatar_add(
 }
 
 #[tauri::command(async)]
+pub fn avatar_remove(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
+    state.changing(&app, |s| s.remove_avatar(&id))
+}
+
+#[tauri::command(async)]
 pub fn map_list(state: State<AppState>) -> Result<Vec<MapSummary>, AppError> {
     state.with_session(|s| s.list_maps())
 }

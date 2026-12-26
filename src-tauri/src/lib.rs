@@ -89,6 +89,7 @@ pub fn run() {
             images::portrait_reorder,
             images::avatar_list,
             images::avatar_add,
+            images::avatar_remove,
             images::map_list,
             images::map_import,
             images::map_rename,

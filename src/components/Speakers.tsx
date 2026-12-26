@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { getSettings, messageOf, updateSettings } from "../api/campaign";
-import { addAvatars, pickImages } from "../api/images";
+import { addAvatars, pickImages, removeAvatar } from "../api/images";
 import { listed, nameable, voicesOf } from "../state/jobs";
 import Action from "./Action";
 import Avatar, { DRAWN_FACES, faceName, faceOf } from "./Avatar";
 import { reasons } from "./Portraits";
-import Status from "./Status";
+import Status, { Confirm } from "./Status";
 
 type Faces = { [who in string]: string };
 type Props = {
@@ -25,6 +25,7 @@ export default function Speakers({ text, theme, faces, avatars, onSave, onFind }
   const [picked, setPicked] = useState<Faces>({});
   const [picking, setPicking] = useState<string | null>(null);
   const [added, setAdded] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const pickers = useRef(new Map<string, HTMLButtonElement | null>());
   const toggle = useRef<HTMLButtonElement>(null);
@@ -46,10 +47,30 @@ export default function Speakers({ text, theme, faces, avatars, onSave, onFind }
   const face = (name: string) => picked[name] ?? faceOf(faces, everyone, name);
   const own = [...new Set([...avatars, ...added])];
 
+  const called = (each: string) => (own.includes(each) ? `your own picture ${own.indexOf(each) + 1}` : faceName(each, theme));
+
   function pick(name: string, next: string) {
     setPicked({ ...picked, [name]: next });
-    setPicking(null);
+    choose(null);
     pickers.current.get(name)?.focus();
+  }
+
+  function choose(name: string | null) {
+    setPicking(name);
+    setRemoving(null);
+  }
+
+  async function remove(name: string, gone: string) {
+    setNotice("");
+    setRemoving(null);
+    pickers.current.get(name)?.focus();
+    try {
+      await removeAvatar(gone);
+      setAdded((all) => all.filter((each) => each !== gone));
+      setPicked((all) => Object.fromEntries(Object.entries(all).filter(([, each]) => each !== gone)));
+    } catch (e) {
+      setNotice(messageOf(e));
+    }
   }
 
   async function upload(name: string) {
@@ -69,7 +90,7 @@ export default function Speakers({ text, theme, faces, avatars, onSave, onFind }
   function close() {
     setOpen(false);
     setPicked({});
-    setPicking(null);
+    choose(null);
     setNotice("");
     setTyped(new Map());
     setJoined(null);
@@ -124,7 +145,7 @@ export default function Speakers({ text, theme, faces, avatars, onSave, onFind }
                   aria-expanded={picking === name}
                   aria-label={`Avatar of ${name}: ${faceName(face(name), theme)}`}
                   title="Change the avatar"
-                  onClick={() => setPicking(picking === name ? null : name)}
+                  onClick={() => choose(picking === name ? null : name)}
                 >
                   <Avatar face={face(name)} theme={theme} />
                 </button>
@@ -153,20 +174,49 @@ export default function Speakers({ text, theme, faces, avatars, onSave, onFind }
                 {picking === name && (
                   <div className="at-faces" role="group" aria-label={`Avatars for ${name}`}>
                     {[...DRAWN_FACES, ...own].map((each) => (
-                      <button
-                        key={each}
-                        type="button"
-                        aria-label={faceName(each, theme)}
-                        title={faceName(each, theme)}
-                        aria-pressed={each === face(name)}
-                        onClick={() => pick(name, each)}
-                      >
-                        <Avatar face={each} theme={theme} />
-                      </button>
+                      <span key={each}>
+                        <button
+                          type="button"
+                          aria-label={called(each)}
+                          title={called(each)}
+                          aria-pressed={each === face(name)}
+                          onClick={() => pick(name, each)}
+                        >
+                          <Avatar face={each} theme={theme} />
+                        </button>
+                        {own.includes(each) && (
+                          <button
+                            type="button"
+                            className="at-iconbtn"
+                            aria-label={`Remove ${called(each)}`}
+                            title={`Remove ${called(each)}`}
+                            onClick={() => setRemoving(each)}
+                          >
+                            <svg viewBox="0 0 16 16" className="at-icon" aria-hidden="true">
+                              <path d="M3 3l10 10M13 3 3 13" />
+                            </svg>
+                          </button>
+                        )}
+                      </span>
                     ))}
                     <Action icon="picture" worded onClick={() => void upload(name)}>
                       Add Your Own…
                     </Action>
+                    {removing && (
+                      <Confirm
+                        key={removing}
+                        label={`Remove ${called(removing)}`}
+                        action="Remove"
+                        onYes={() => void remove(name, removing)}
+                        onNo={() => {
+                          setRemoving(null);
+                          pickers.current.get(name)?.focus();
+                        }}
+                      >
+                        <Avatar face={removing} theme={theme} /> Remove this picture? Speakers who have it get a drawing again, in every
+                        transcript. Its file stays in the campaign folder.
+                      </Confirm>
+                    )}
                   </div>
                 )}
               </li>
