@@ -1,4 +1,5 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { EntitySummary } from "./api/bindings/EntitySummary";
@@ -172,7 +173,11 @@ afterEach(() => {
 });
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const press = (name: string | RegExp) => fireEvent.click(button(name));
+const real = (on: Element) => {
+  document.body.addEventListener("click", () => flushSync(() => undefined), { once: true });
+  fireEvent.click(on);
+};
+const press = (name: string | RegExp) => real(button(name));
 const sheet = () => screen.findByRole("application");
 const key = (name: string, more = {}) => fireEvent.keyDown(document.body, { key: name, ...more });
 const drawn = (id: string) => document.querySelector(`.map-sheet [data-id="${id}"]`) as Element;
@@ -192,10 +197,11 @@ async function at(x: number, y: number) {
   const now = await world();
   return { clientX: now.x + x * now.z, clientY: now.y + y * now.z };
 }
-async function click(x: number, y: number, on?: Element, more = {}) {
+async function click(x: number, y: number, on?: string, more = {}) {
   const [svg, place] = [await sheet(), await at(x, y)];
-  fireEvent.pointerDown(on ?? svg, { button: 0, ...place, ...more });
-  fireEvent.pointerUp(on ?? svg, { button: 0, ...place, ...more });
+  const under = on ? drawn(on) : svg;
+  fireEvent.pointerDown(under, { button: 0, ...place, ...more });
+  fireEvent.pointerUp(under, { button: 0, ...place, ...more });
 }
 function repaints(svg: Element) {
   const seen = { count: 0 };
@@ -296,7 +302,7 @@ test("MAP-12 keys choose tools and open the panels, but not while typing", async
     key(name);
     expect(button(label).getAttribute("aria-pressed")).toBe("true");
   }
-  await click(400, 400, drawn("r"));
+  await click(400, 400, "r");
   key("e");
   key("r");
   const elements = await screen.findByRole("listbox");
@@ -319,30 +325,30 @@ test("MAP-12 keys choose tools and open the panels, but not while typing", async
 });
 
 test("MAP-12 a right-click opens the menu of what is under the pointer", async () => {
-  const svg = await openMap();
-  await click(1200, 900, svg, { button: 2 });
+  await openMap();
+  await click(1200, 900, undefined, { button: 2 });
   expect(within(screen.getByRole("menu")).getByRole<HTMLButtonElement>("menuitem", { name: /^Paste here/ }).disabled).toBe(true);
   key("Escape");
   expect(screen.queryByRole("menu")).toBeNull();
-  await click(400, 400, drawn("r"), { button: 2 });
+  await click(400, 400, "r", { button: 2 });
   const names = screen.getAllByRole("menuitem").map((item) => item.firstChild?.textContent);
   expect(names).toEqual([
     "Select", "Properties…", "Choose link…", "Stop blending into touching shapes", "Copy", "Cut", "Duplicate",
     "Bring forward", "Send backward", "Bring to front", "Send to back", "Delete",
   ]);
-  fireEvent.click(screen.getByRole("menuitem", { name: /^Stop blending/ }));
+  real(screen.getByRole("menuitem", { name: /^Stop blending/ }));
   await waitFor(() => expect(last()?.[1].elements[0]).toMatchObject({ blend: false }));
 });
 
 test("MAP-13 a place links to an entity from the picker, and Ctrl+click opens it", async () => {
   await openMap();
-  await click(400, 400, drawn("r"));
+  await click(400, 400, "r");
   key("r");
   press("Choose link…");
   const picker = within(screen.getByRole("dialog", { name: "Choose a link" }));
   fireEvent.change(picker.getByRole("searchbox"), { target: { value: "ela" } });
   fireEvent.click(await picker.findByRole("button", { name: /^Elara/ }));
-  await click(400, 400, drawn("r"), { ctrlKey: true });
+  await click(400, 400, "r", { ctrlKey: true });
   expect(await screen.findByText("Elara's page")).toBeTruthy();
   expect(entriesApi.getEntry).toHaveBeenCalledWith("p-Elara");
   await waitFor(() => expect(last()?.[1].elements[0].link).toEqual({ entryId: "p-Elara" }));
@@ -352,7 +358,7 @@ test("MAP-14 a marker takes a picture of the user's, and the picture is copied i
   await openMap();
   m.pickPicture.mockResolvedValue("C:/P/tower.png");
   m.addMapPicture.mockResolvedValue("copy");
-  await click(800, 500, drawn("k"));
+  await click(800, 500, "k");
   key("r");
   press("Use a picture…");
   await waitFor(() => expect(m.addMapPicture).toHaveBeenCalledWith("C:/P/tower.png"));
@@ -363,9 +369,9 @@ test("MAP-14 a marker takes a picture of the user's, and the picture is copied i
 test("MAP-15 MAP-05 the name lists the maps, turns to another and renames, and a refused name says why", async () => {
   await openMap();
   press("Surface");
-  const list = within(screen.getByRole("menu", { name: "Maps" }));
-  expect(list.getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Surface", "Sky"]);
-  fireEvent.click(list.getByRole("menuitemradio", { name: "Sky" }));
+  const list = within(screen.getByRole("group", { name: "Maps" }));
+  expect(list.getAllByRole("button").map((item) => item.textContent)).toEqual(["Surface", "Sky"]);
+  real(list.getByRole("button", { name: "Sky" }));
   expect(await screen.findByRole("button", { name: "Sky" })).toBeTruthy();
   press("Sky");
   press("Rename…");
@@ -385,7 +391,7 @@ test("MAP-15 MAP-05 the name lists the maps, turns to another and renames, and a
 
 test("MAP-15 MAP-01 removing a map asks first, says the files stay, and shows the next one", async () => {
   await openMap();
-  await click(400, 400, drawn("r"));
+  await click(400, 400, "r");
   key("Delete");
   press("Surface");
   press("Remove…");
@@ -432,7 +438,7 @@ test("MAP-16 an old map opens over its picture and nothing is saved until it is 
   expect(m.setMapDocument).not.toHaveBeenCalled();
   press("Back");
   await sheet();
-  key("m");
+  press("Marker tool");
   await click(500, 500);
   expect(screen.queryByText(/^Converted for editing/)).toBeNull();
   await waitFor(() => expect(m.setMapDocument).toHaveBeenCalledTimes(1));
@@ -447,9 +453,9 @@ test("MAP-16 BUG-25 a missing picture or a broken map says so instead of showing
   expect(screen.getByText(/^The picture of this map can't be shown/)).toBeTruthy();
   m.getMapDocument.mockRejectedValue({ code: "CORRUPT", message: "This map can't be read." });
   press("Surface");
-  fireEvent.click(screen.getByRole("menuitemradio", { name: "Sky" }));
+  press("Sky");
   expect(await screen.findByText("This map can't be read.")).toBeTruthy();
-  expect(screen.getByRole("menuitemradio", { name: "Surface" })).toBeTruthy();
+  expect(button("Surface")).toBeTruthy();
 });
 
 test("MAP-17 a picture is copied into the campaign only when it is added to the map", async () => {
@@ -458,7 +464,7 @@ test("MAP-17 a picture is copied into the campaign only when it is added to the 
   m.readMapFile.mockResolvedValue({ url: "data:image/png;base64,AA==" });
   m.addMapPicture.mockResolvedValue("copy");
   press("Map menu");
-  fireEvent.click(screen.getByRole("menuitem", { name: "Import a picture or SVG…" }));
+  real(screen.getByRole("menuitem", { name: "Import a picture or SVG…" }));
   expect(button("Add to map").hasAttribute("disabled")).toBe(true);
   press("Choose File…");
   expect(await screen.findByText("World.png (1000×500)")).toBeTruthy();
@@ -475,8 +481,105 @@ test("MAP-17 an SVG without shapes is refused with a reason", async () => {
   m.pickMapFile.mockResolvedValue("C:/P/empty.svg");
   m.readMapFile.mockResolvedValue({ svg: "<svg/>" });
   press("Map menu");
-  fireEvent.click(screen.getByRole("menuitem", { name: "Import a picture or SVG…" }));
+  real(screen.getByRole("menuitem", { name: "Import a picture or SVG…" }));
   press("Choose File…");
   expect(await screen.findByText("This SVG has no shapes that can be drawn.")).toBeTruthy();
   expect(button("Add to map").hasAttribute("disabled")).toBe(true);
+});
+
+const focused = () => document.activeElement as HTMLElement;
+const tapped = (name: string, more = {}) => fireEvent.keyDown(focused(), { key: name, ...more });
+
+test("MAP-12 arrow keys move through the open menu and never the map behind it", async () => {
+  await openMap();
+  await click(800, 500, "k", { button: 2 });
+  expect(focused().textContent).toMatch(/^Select/);
+  tapped("ArrowDown");
+  expect(focused().textContent).toMatch(/^Properties…/);
+  tapped("End");
+  expect(focused().textContent).toMatch(/^Delete/);
+  tapped("ArrowDown");
+  expect(focused().textContent).toMatch(/^Select/);
+  tapped("p");
+  expect(button("Select tool").getAttribute("aria-pressed")).toBe("true");
+  tapped("Escape");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(focused()).toBe(await sheet());
+  expect(document.querySelectorAll(".map-overlay circle").length).toBeGreaterThan(0);
+  expect(screen.getByText("Saved")).toBeTruthy();
+});
+
+test("MAP-12 the map and name menus take the keyboard and give it back", async () => {
+  await openMap();
+  button("Map menu").focus();
+  press("Map menu");
+  expect(focused().textContent).toBe("Import a picture or SVG…");
+  tapped("ArrowDown");
+  expect(focused().textContent).toBe("New blank map");
+  tapped("Tab");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(focused()).toBe(button("Map menu"));
+  button("Surface").focus();
+  press("Surface");
+  press("Rename…");
+  expect(focused()).toBe(screen.getByLabelText("Map name"));
+  tapped("Escape");
+  expect(focused()).toBe(button("Surface"));
+});
+
+test("MAP-13 a new marker's search has the keyboard at once, and Escape closes it from anywhere", async () => {
+  const svg = await openMap();
+  key("m");
+  await click(1200, 700);
+  expect(focused()).toBe(screen.getByRole("searchbox"));
+  expect(fireEvent.mouseDown(svg)).toBe(false);
+  expect(button("Select tool").getAttribute("aria-pressed")).toBe("true");
+  const outside = screen.getByRole("button", { name: "Home" });
+  outside.focus();
+  tapped("Escape");
+  expect(screen.queryByRole("dialog", { name: "Choose a link" })).toBeNull();
+});
+
+test("MAP-12 the list walks with arrow keys, and Delete removes the row that has the focus", async () => {
+  await openMap();
+  key("e");
+  const list = await screen.findByRole("listbox");
+  const rows = () => within(list).getAllByRole("option");
+  expect(rows().filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  rows()[0].focus();
+  tapped("ArrowDown");
+  expect(focused()).toBe(rows()[1]);
+  expect(rows()[1].getAttribute("aria-selected")).toBe("true");
+  rows()[2].focus();
+  tapped("Delete");
+  expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("Harbor"), expect.stringContaining("line")]);
+  expect(focused()).toBe(rows()[1]);
+});
+
+test("MAP-09 MAP-12 the keyboard zooms, pans, places a marker and opens the menu", async () => {
+  const svg = await openMap();
+  const before = await world();
+  svg.focus();
+  tapped("+");
+  expect((await world()).z).toBeCloseTo(before.z * 1.25);
+  tapped("0");
+  expect(await world()).toEqual(before);
+  tapped("ArrowRight");
+  expect(await world()).toEqual({ ...before, x: before.x - 60 });
+  await click(400, 400, "r");
+  tapped("F10", { shiftKey: true });
+  expect(screen.getAllByRole("menuitem")[0].textContent).toMatch(/^Select/);
+  tapped("Escape");
+  tapped("m");
+  tapped("Enter");
+  expect(screen.getByRole("dialog", { name: "Choose a link" })).toBeTruthy();
+});
+
+test("MAP-12 opening Properties from the menu never scrolls the page sideways", async () => {
+  await openMap();
+  const focus = vi.spyOn(HTMLInputElement.prototype, "focus");
+  await click(400, 400, "r", { button: 2 });
+  real(screen.getByRole("menuitem", { name: /^Properties/ }));
+  await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
+  expect(focused()).toBe(screen.getByLabelText("Name"));
 });

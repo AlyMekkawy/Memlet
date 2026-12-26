@@ -1,10 +1,12 @@
-import { type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { LineKind } from "../api/bindings/LineKind";
 import type { MapElement } from "../api/bindings/MapElement";
 import type { MarkerIcon } from "../api/bindings/MarkerIcon";
 import type { Terrain } from "../api/bindings/Terrain";
-import type { EditorState, MapEditor } from "./editor";
+import { canBlend, type EditorState, type MapEditor } from "./editor";
 import { matching, nameIn, type Target, targetOf } from "./links";
+import { toMap, useReturn, walk } from "./Menus";
 
 const TERRAINS: Terrain[] = ["land", "water", "forest", "mountain", "desert", "urban", "none"];
 const LINES: LineKind[] = ["river", "road", "coast", "border", "path"];
@@ -12,26 +14,44 @@ const ICONS: MarkerIcon[] = ["city", "town", "fort", "dungeon", "ruin", "camp", 
 const SIGNS = { marker: "●", line: "∿", region: "■" };
 
 const kindOf = (e: MapElement) => (e.kind === "marker" ? e.icon : e.kind === "line" ? e.line : e.terrain);
-export const canBlend = (e: MapElement) => e.kind === "region" && e.terrain !== "water" && e.terrain !== "none";
 
 type Props = { editor: MapEditor; state: EditorState; targets: Target[] };
 
 export function Elements({ editor, state, targets }: Props) {
   const { elements } = state.map;
   const nameOf = nameIn(targets);
+  const list = useRef<HTMLDivElement>(null);
+  const top = [...elements].reverse();
+  const stop = top.find((e) => state.selected.includes(e.id)) ?? top[0];
+  function keyed(e: KeyboardEvent<HTMLDivElement>) {
+    const id = walk(e)?.dataset.row;
+    if (id) return editor.select([id]);
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    const at = top.findIndex((element) => element.id === (e.target as HTMLElement).dataset.row);
+    if (at < 0) return;
+    e.preventDefault();
+    flushSync(() => {
+      if (!state.selected.includes(top[at].id)) editor.select([top[at].id]);
+      editor.remove();
+    });
+    const rows = list.current?.querySelectorAll<HTMLElement>("button") ?? [];
+    (rows[Math.min(at, rows.length - 1)] ?? list.current)?.focus();
+  }
   return (
     <>
       <h2>
         Elements <span className="map-small">({elements.length})</span>
       </h2>
       <div className="map-small">Top of list = drawn on top</div>
-      <div className="map-list" role="listbox" aria-label="Elements, top first" aria-multiselectable="true">
-        {[...elements].reverse().map((e) => (
+      <div ref={list} className="map-list" role="listbox" aria-label="Elements, top first" aria-multiselectable="true" tabIndex={-1} onKeyDown={keyed}>
+        {top.map((e) => (
           <button
             key={e.id}
             type="button"
             className="map-row"
             role="option"
+            data-row={e.id}
+            tabIndex={e === stop ? 0 : -1}
             aria-selected={state.selected.includes(e.id)}
             onClick={(event) =>
               event.shiftKey || event.ctrlKey || event.metaKey ? editor.toggle(e.id) : editor.select([e.id])
@@ -88,6 +108,11 @@ export function Slide({ id, label, value, min, max, onSlide }: SlideProps) {
   );
 }
 
+function removed(editor: MapEditor) {
+  editor.remove();
+  toMap();
+}
+
 type PropertyProps = Props & { imageUrl: (id: string) => string; onPicture: (id: string) => void };
 
 export function Properties({ editor, state, targets, imageUrl, onPicture }: PropertyProps) {
@@ -98,7 +123,7 @@ export function Properties({ editor, state, targets, imageUrl, onPicture }: Prop
       <>
         <h2>{selected.length} selected</h2>
         <div className="map-small">Drag to move together. Arrow keys nudge.</div>
-        <button type="button" className="map-btn" onClick={editor.remove}>
+        <button type="button" className="map-btn map-danger" onClick={() => removed(editor)}>
           Delete selected
         </button>
       </>
@@ -245,7 +270,7 @@ function One({ editor, element: e, targets, imageUrl, onPicture }: OneProps) {
           Back <kbd>[</kbd>
         </button>
       </Buttons>
-      <button type="button" className="map-btn map-danger map-after" onClick={editor.remove}>
+      <button type="button" className="map-btn map-danger map-after" onClick={() => removed(editor)}>
         Delete <kbd>Del</kbd>
       </button>
     </>
@@ -266,6 +291,7 @@ function Check({ label, on, onCheck }: { label: string; on: boolean; onCheck: (o
 
 export function LinkPicker({ editor, state, targets }: Props) {
   const [words, setWords] = useState("");
+  useReturn();
   const { linking } = state;
   const found = matching(targets, words);
   const pick = (link: MapElement["link"]) => {

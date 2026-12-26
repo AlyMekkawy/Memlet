@@ -26,14 +26,13 @@ export default function Names({ map, maps, onShow, onBlank, rename, remove, onCl
   }
   return (
     <div className="map-names">
-      <div className="map-maps" role="menu" aria-label="Maps">
+      <div className="map-maps" role="group" aria-label="Maps">
         {maps.map((m) => (
           <button
             key={m.id}
             type="button"
             className="map-choice"
-            role="menuitemradio"
-            aria-checked={m.id === map?.id}
+            aria-current={m.id === map?.id}
             onClick={() => {
               onClose?.();
               if (m.id !== map?.id) onShow(m.id);

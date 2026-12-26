@@ -38,6 +38,7 @@ const BESIDE = 30;
 const round = (n: number) => Number(n.toFixed(1));
 const rounded = ([x, y]: Point): Point => [round(x), round(y)];
 const fewest = (kind: Shape) => (kind === "region" ? 3 : 2);
+export const canBlend = (e: MapElement) => e.kind === "region" && e.terrain !== "water" && e.terrain !== "none";
 export const pointsOf = (e: MapElement): Point[] => (e.kind === "marker" ? [[e.x, e.y]] : e.points);
 
 function moved(e: MapElement, dx: number, dy: number): MapElement {
@@ -177,6 +178,7 @@ export class MapEditor {
 
   escape() {
     if (this.state.pen) this.set({ pen: null, snap: null });
+    else if (this.state.tool !== "select") this.setTool("select");
     else this.select([]);
   }
 
@@ -199,7 +201,7 @@ export class MapEditor {
   addMarker(at: Point) {
     const [x, y] = rounded(at);
     const id = newId(this.elements);
-    this.add({ kind: "marker", id, name: "", icon: "landmark", x, y, image: null, link: null }, { linking: id });
+    this.add({ kind: "marker", id, name: "", icon: "landmark", x, y, image: null, link: null }, { linking: id, tool: "select" });
   }
 
   private addShape(points: Point[], smooth: boolean, line: "river" | "road") {

@@ -11,12 +11,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
 import { type Kept, useKeep } from "../state/places";
 import { type Pointer, pointsOf, type MapEditor, type Tool } from "./editor";
 import { boxOf, type Point } from "./geometry";
 import { nameIn, type Target, targetOf } from "./links";
-import { ContextMenu, HELP, type Item, itemsFor } from "./Menus";
+import { ContextMenu, HELP, type Item, itemsFor, Menu, Popup } from "./Menus";
 import Overlay from "./Overlay";
 import { PACKS } from "./pack";
 import { Elements, LinkPicker, Properties } from "./Panels";
@@ -25,11 +26,12 @@ import { renderMap } from "./render";
 const SPARE = 300;
 const REBASE = SPARE - 80;
 const ROOM = 110;
+const STRIDE = 60;
 const SETTLE = 140;
 const TOAST = 2600;
 const [SMALLEST, LARGEST] = [0.2, 5];
 
-type Popup = "map" | "help" | "names" | { x: number; y: number; id: string | null; at: Point };
+type Shown = "map" | "help" | "names" | { x: number; y: number; id: string | null; at: Point };
 type Pan = { x: number; y: number; viewX: number; viewY: number; button: number; moved: boolean; based: Point; to: Point; id: string | null };
 type Props = {
   editor: MapEditor;
@@ -134,7 +136,7 @@ export default function MapView(props: Props) {
   const [space, setSpace] = useState(false);
   const [left, setLeft] = useState(false);
   const [right, setRight] = useState(false);
-  const [popup, setPopup] = useState<Popup | null>(null);
+  const [popup, setPopup] = useState<Shown | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   useKeep(keep, { view: view.current });
 
@@ -166,7 +168,12 @@ export default function MapView(props: Props) {
     clearTimeout(settling.current);
     settling.current = setTimeout(() => setZoom(view.current.z), SETTLE);
   };
-  const zoomMiddle = (by: number) => zoomBy(by, size().width / 2, size().height / 2);
+  const shift = (x: number, y: number) => {
+    view.current = { ...view.current, x: view.current.x + x, y: view.current.y + y };
+    place();
+  };
+  const middle = (): Point => [size().width / 2, size().height / 2];
+  const zoomMiddle = (by: number) => zoomBy(by, ...middle());
   const wheel = useEffectEvent((e: WheelEvent) => {
     e.preventDefault();
     const { left: x, top: y } = size();
@@ -203,6 +210,11 @@ export default function MapView(props: Props) {
     [map, pack, zoom, targets, imageUrl],
   );
 
+  const centre = (): Point => {
+    const { x, y, z } = view.current;
+    const [width, height] = middle();
+    return [(width - x) / z, (height - y) / z];
+  };
   const pointOf = (e: { clientX: number; clientY: number }): Point => {
     const box = size();
     const { x, y, z } = view.current;
@@ -232,6 +244,7 @@ export default function MapView(props: Props) {
 
   function down(e: PointerEvent<SVGSVGElement>) {
     setPopup(null);
+    e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const p = pointer(e);
     if (e.button === 1 || e.button === 2 || space) {
@@ -285,25 +298,33 @@ export default function MapView(props: Props) {
   }
 
   const properties = () => {
-    setRight(true);
-    setTimeout(() => stage.current?.querySelector<HTMLElement>("#map-name")?.focus(), 60);
+    flushSync(() => setRight(true));
+    stage.current?.querySelector<HTMLElement>("#map-name")?.focus({ preventScroll: true });
+  };
+
+  const openMenu = () => {
+    const [id] = editor.state.selected;
+    const element = id && editor.find(id);
+    const { x, y, z } = view.current;
+    const box = element && boxOf(pointsOf(element));
+    const at: Point = box ? [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2] : centre();
+    setPopup({ x: x + at[0] * z, y: y + at[1] * z, id: id ?? null, at });
   };
 
   const press = useEffectEvent((e: KeyboardEvent) => {
     const at = e.target instanceof Element ? e.target : document.body;
     if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
-    if (!stage.current?.contains(at) && !at.contains(stage.current)) return;
-    const [key, ctrl] = [e.key.toLowerCase(), e.ctrlKey || e.metaKey];
-    const { pen, linking, selected } = editor.state;
-    if (e.key === "Escape") {
+    const { pen, linking, selected, tool } = editor.state;
+    if (e.key === "Escape" && (popup || linking)) {
       setPopup(null);
-      if (linking) editor.link(null);
-      else if (pen || !typing(at)) editor.escape();
+      if (!popup) editor.link(null);
       return;
     }
-    if (typing(at)) return;
+    if (!stage.current?.contains(at) && !at.contains(stage.current)) return;
+    const [key, ctrl] = [e.key.toLowerCase(), e.ctrlKey || e.metaKey];
+    if (e.key === "Escape" && (pen || !typing(at))) return editor.escape();
+    if (typing(at) || at.closest(".map-popup,.map-context,.map-picker")) return;
     const button = at instanceof HTMLButtonElement;
-    const row = button && at.classList.contains("map-row");
     const step = e.shiftKey ? 10 : 1;
     const withCtrl: Record<string, () => void> = {
       z: e.shiftKey ? editor.redo : editor.undo,
@@ -321,18 +342,21 @@ export default function MapView(props: Props) {
       r: () => setRight(!right),
       ...Object.fromEntries(TOOLS.map((t) => [t.key, () => editor.setTool(t.tool)])),
       " ": !button && (() => setSpace(true)),
-      enter: pen !== null && (() => editor.finishPen()),
-      backspace: pen ? () => editor.unpen() : (!button || row) && editor.remove,
-      delete: (!button || row) && editor.remove,
+      "+": () => zoomMiddle(1.25),
+      "=": () => zoomMiddle(1.25),
+      "-": () => zoomMiddle(0.8),
+      "0": fit,
+      contextmenu: openMenu,
+      f10: e.shiftKey && openMenu,
+      enter: pen !== null ? () => editor.finishPen() : !button && tool === "marker" && (() => editor.addMarker(centre())),
+      backspace: pen ? () => editor.unpen() : !button && editor.remove,
+      delete: !button && editor.remove,
       "[": () => editor.reorder(-1),
       "]": () => editor.reorder(1),
-      ...(selected.length > 0 &&
-        !row && {
-          arrowleft: () => editor.nudge(-step, 0),
-          arrowright: () => editor.nudge(step, 0),
-          arrowup: () => editor.nudge(0, -step),
-          arrowdown: () => editor.nudge(0, step),
-        }),
+      arrowleft: () => (selected.length ? editor.nudge(-step, 0) : shift(STRIDE, 0)),
+      arrowright: () => (selected.length ? editor.nudge(step, 0) : shift(-STRIDE, 0)),
+      arrowup: () => (selected.length ? editor.nudge(0, -step) : shift(0, STRIDE)),
+      arrowdown: () => (selected.length ? editor.nudge(0, step) : shift(0, -STRIDE)),
     };
     const run = !e.altKey && (ctrl ? withCtrl : alone)[key];
     if (!run) return;
@@ -340,7 +364,7 @@ export default function MapView(props: Props) {
     run();
   });
   const outside = useEffectEvent((e: Event) => {
-    if (!(e.target instanceof Element && e.target.closest(".map-pop"))) setPopup(null);
+    if (!e.composedPath().some((at) => at instanceof Element && at.classList.contains("map-pop"))) setPopup(null);
   });
   useEffect(() => {
     const keyed = (e: KeyboardEvent) => press(e);
@@ -373,8 +397,10 @@ export default function MapView(props: Props) {
         ref={sheet}
         className={`map-sheet map-${cursor}`}
         role="application"
+        tabIndex={0}
         aria-label="Map canvas. Use the Elements panel for keyboard access."
         onContextMenu={(e) => e.preventDefault()}
+        onMouseDown={(e) => e.preventDefault()}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -387,7 +413,7 @@ export default function MapView(props: Props) {
         </g>
       </svg>
 
-      <div className="map-float map-rail" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+      <div className="map-float map-rail" role="group" aria-label="Drawing tools">
         {TOOLS.map((t) => (
           <ToolButton
             key={t.tool}
@@ -416,25 +442,9 @@ export default function MapView(props: Props) {
         <ToolButton art="map" tip="Map: import, new" label="Map menu" expanded={popup === "map"} onClick={() => toggle("map")} />
         <ToolButton art="help" tip="Help and things to try" label="Help" expanded={popup === "help"} onClick={() => toggle("help")} />
       </div>
-      {popup === "names" && <div className="map-popup map-pop">{names(() => setPopup(null))}</div>}
-      {popup === "map" && (
-        <div className="map-popup map-pop" role="menu">
-          {menu.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setPopup(null);
-                item.run();
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {popup === "help" && <div className="map-popup map-help map-pop">{HELP}</div>}
+      {popup === "names" && <Popup className="map-popup map-pop">{names(() => setPopup(null))}</Popup>}
+      {popup === "map" && <Menu className="map-popup" label="Map menu" items={menu} onClose={() => setPopup(null)} />}
+      {popup === "help" && <Popup className="map-popup map-help map-pop">{HELP}</Popup>}
 
       {banner && (
         <div className="map-banner" role="status">

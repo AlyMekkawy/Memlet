@@ -212,7 +212,7 @@ test("MAP-11 typing or nudging is one undo step until the user pauses, and 200 s
 test("MAP-11 new ids are short, so every place gets its own scattered houses", () => {
   const editor = start();
   editor.setTool("marker");
-  for (let i = 0; i < 50; i++) editor.press(at(i, i));
+  for (let i = 0; i < 50; i++) editor.addMarker([i, i]);
   expect(new Set(ids(editor)).size).toBe(50);
   for (const id of ids(editor)) expect(id).toMatch(/^e\d{1,6}$/);
 });
@@ -226,5 +226,17 @@ test("MAP-11 Escape puts the pen down first and clears the selection next", () =
   expect(editor.state.pen).toBeNull();
   expect(editor.state.selected).toEqual(["m"]);
   editor.escape();
+  editor.escape();
   expect(editor.state.selected).toEqual([]);
+});
+
+test("MAP-11 Escape leaves a tool before it clears the selection, and a placed marker puts its tool down", () => {
+  const editor = start(marker("m", 0, 0));
+  editor.select(["m"]);
+  editor.setTool("freehand");
+  editor.escape();
+  expect(editor.state).toMatchObject({ tool: "select", selected: ["m"] });
+  editor.setTool("marker");
+  editor.press(at(300, 300));
+  expect(editor.state.tool).toBe("select");
 });

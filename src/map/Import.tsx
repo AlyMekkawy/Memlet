@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useReturn } from "./Menus";
 import type { MapElement } from "../api/bindings/MapElement";
 import { messageOf } from "../api/campaign";
 import type { MapFile } from "../api/images";
@@ -55,6 +56,7 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
   const size = image && canvasFor({ w: image.naturalWidth || 1, h: image.naturalHeight || 1 });
 
   useEffect(() => dialog.current?.showModal(), []);
+  useReturn();
 
   async function trying(work: () => Promise<void>) {
     setBusy(true);

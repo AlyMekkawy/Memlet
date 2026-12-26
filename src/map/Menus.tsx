@@ -1,11 +1,83 @@
-import { useLayoutEffect, useRef } from "react";
-import type { MapEditor } from "./editor";
+import { type ComponentProps, type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { canBlend, type MapEditor } from "./editor";
 import type { Point } from "./geometry";
-import { canBlend } from "./Panels";
 
 export type Item = { label: string; run: () => void; keys?: string; off?: boolean; danger?: boolean };
 type Entry = Item | "line";
 type Uses = { properties: () => void; picture: (id: string) => void; fit: () => void; actual: () => void };
+
+export const toMap = () => document.querySelector<SVGSVGElement>(".map-sheet")?.focus({ preventScroll: true });
+
+export function useReturn() {
+  const [from] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
+      const lost = () => document.activeElement === document.body;
+      if (lost() && (from instanceof HTMLElement || from instanceof SVGElement)) from.focus({ preventScroll: true });
+      if (lost()) toMap();
+    },
+    [from],
+  );
+}
+
+export function walk(e: KeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:enabled")];
+  const now = all.findIndex((one) => one === document.activeElement);
+  const to = { ArrowDown: now + 1, ArrowUp: Math.max(now, 0) - 1, Home: 0, End: -1 }[e.key];
+  if (to === undefined || all.length === 0) return null;
+  e.preventDefault();
+  const next = all[(to + all.length) % all.length];
+  next.focus();
+  return next;
+}
+
+export function Popup(props: ComponentProps<"div">) {
+  useReturn();
+  return <div {...props} />;
+}
+
+type MenuProps = { box?: RefObject<HTMLDivElement | null>; className: string; label: string; items: Entry[]; onClose: () => void };
+
+export function Menu({ box, className, label, items, onClose }: MenuProps) {
+  const first = items.findIndex((item) => item !== "line" && !item.off);
+  return (
+    <Popup
+      ref={box}
+      className={`${className} map-pop`}
+      role="menu"
+      aria-label={label}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab") return void walk(e);
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      {items.map((item, i) =>
+        item === "line" ? (
+          <hr key={i} />
+        ) : (
+          <button
+            key={i}
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            autoFocus={i === first}
+            className={item.danger ? "map-danger" : undefined}
+            disabled={item.off}
+            onClick={() => {
+              onClose();
+              item.run();
+            }}
+          >
+            {item.label}
+            {item.keys && <span>{item.keys}</span>}
+          </button>
+        ),
+      )}
+    </Popup>
+  );
+}
 
 export function itemsFor(editor: MapEditor, id: string | null, at: Point, uses: Uses): Entry[] {
   const { selected, copied, map } = editor.state;
@@ -52,34 +124,10 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     const at = box.current;
     const around = at?.parentElement?.getBoundingClientRect();
     if (!at || !around) return;
-    at.style.left = `${Math.min(x, around.width - at.offsetWidth - 6)}px`;
-    at.style.top = `${Math.min(y, around.height - at.offsetHeight - 6)}px`;
-    at.querySelector<HTMLElement>("button:enabled")?.focus({ preventScroll: true });
+    at.style.left = `${Math.max(6, Math.min(x, around.width - at.offsetWidth - 6))}px`;
+    at.style.top = `${Math.max(6, Math.min(y, around.height - at.offsetHeight - 6))}px`;
   }, [x, y]);
-  return (
-    <div ref={box} className="map-context map-pop" role="menu">
-      {items.map((item, i) =>
-        item === "line" ? (
-          <hr key={i} />
-        ) : (
-          <button
-            key={i}
-            type="button"
-            role="menuitem"
-            className={item.danger ? "map-danger" : undefined}
-            disabled={item.off}
-            onClick={() => {
-              onClose();
-              item.run();
-            }}
-          >
-            {item.label}
-            <span>{item.keys}</span>
-          </button>
-        ),
-      )}
-    </div>
-  );
+  return <Menu box={box} className="map-context" label="Actions" items={items} onClose={onClose} />;
 }
 
 export const HELP = (
