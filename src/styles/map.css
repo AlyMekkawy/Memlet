@@ -84,6 +84,7 @@
 .map-stage .map-context button:disabled{color:color-mix(in srgb,var(--ink) 38%,var(--parchment));cursor:default}
 .map-context hr{border:0;border-top:1px solid var(--rule);margin:3px 0}
 .map-banner{position:absolute;z-index:8;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(620px,calc(100% - 330px));background:var(--highlight);border:2px solid var(--ink);padding:7px 12px;font-size:13.5px;display:flex;gap:10px;align-items:center}
+.map-banner .map-btn{flex:none}
 @container (max-width:1390px){.map-banner{top:72px}}
 .map-tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--parchment);padding:4px 8px;font-size:13px;max-width:260px;z-index:12;white-space:pre-wrap}
 .map-toast{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:var(--ink);color:var(--parchment);padding:8px 14px;font-size:14px;z-index:15;max-width:80%}

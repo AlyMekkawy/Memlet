@@ -1,6 +1,7 @@
 import type { EntitySummary } from "../api/bindings/EntitySummary";
 import type { MapDocument } from "../api/bindings/MapDocument";
 import type { MapElement } from "../api/bindings/MapElement";
+import type { Terrain } from "../api/bindings/Terrain";
 import { type Region, readOverlay } from "../state/regions";
 import { boxOf, distance, inside, type Point, simplified } from "./geometry";
 
@@ -79,7 +80,13 @@ export const outlineOf: Outline = ({ tag, shape, transform }) => {
   }
 };
 
-export function converted(text: string, canvas: Size, entities: EntitySummary[], outline: Outline = outlineOf): Converted | null {
+export function converted(
+  text: string,
+  canvas: Size,
+  entities: EntitySummary[],
+  terrain: Terrain,
+  outline: Outline = outlineOf,
+): Converted | null {
   const overlay = readOverlay(text);
   if (!overlay) return null;
   const [x0, y0, width, height] = (overlay.viewBox ?? `0 0 ${canvas.w} ${canvas.h}`).split(" ").map(Number);
@@ -97,7 +104,7 @@ export function converted(text: string, canvas: Size, entities: EntitySummary[],
       const closed = placed.length > 2 && distance(placed[0], placed[placed.length - 1]) < WITHIN;
       const points = simplified(closed ? placed.slice(0, -1) : placed, WITHIN);
       const base = { id: `e${elements.length + 1}`, name: region.name.slice(0, LONGEST_NAME), smooth: false, link, points };
-      if (points.length >= 3) elements.push({ kind: "region", terrain: "land", blend: true, ...base });
+      if (points.length >= 3) elements.push({ kind: "region", terrain, blend: true, ...base });
       else if (points.length === 2) elements.push({ kind: "line", line: "path", ...base });
     }
     if (elements.length === before) continue;
@@ -107,10 +114,9 @@ export function converted(text: string, canvas: Size, entities: EntitySummary[],
   return { elements, styled, lost };
 }
 
-const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
 export function told({ elements, styled, lost }: Converted) {
-  const found = `${some(elements.length, "shape")} converted, ${some(styled, "style")} dropped.`;
-  const links = lost === 0 ? "" : lost === 1 ? " One link was not found." : ` ${lost} links were not found.`;
-  return `Converted for editing. Nothing is saved until you change something. ${found}${links}`;
+  const shapes = elements.length === 1 ? "Its shape is a dotted outline" : `Its ${elements.length} shapes are dotted outlines`;
+  const colours = styled ? ` The colours of ${styled === 1 ? "1 shape" : `${styled} shapes`} weren't kept.` : "";
+  const links = lost ? ` ${lost === 1 ? "1 link has" : `${lost} links have`} no page any more. Choose a new one in Properties.` : "";
+  return `This map is from the old version. ${shapes} over your picture. Your first change saves it this way, and the old files stay.${colours}${links}`;
 }

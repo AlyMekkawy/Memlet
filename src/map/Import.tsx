@@ -78,7 +78,7 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
       const name = path.split(/[\\/]/).pop() ?? path;
       setFound(null);
       if ("url" in file) return setChosen({ path, name, image: await loaded(file.url), shapes: [] });
-      const shapes = converted(file.svg, canvas, [])?.elements;
+      const shapes = converted(file.svg, canvas, [], "land")?.elements;
       if (!shapes?.length) throw { message: "This SVG has no shapes that can be drawn." };
       setChosen({ path, name, image: null, shapes });
     });

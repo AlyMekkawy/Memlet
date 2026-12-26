@@ -431,7 +431,7 @@ test("MAP-16 an old map opens over its picture and nothing is saved until it is 
   delete saved.a;
   m.getOverlay.mockResolvedValue({ text: '<svg viewBox="0 0 10 5"><rect id="keep" width="4" height="4"/></svg>', version: "o" });
   await openMap();
-  expect(screen.getByText(/^Converted for editing\. Nothing is saved until you change something/)).toBeTruthy();
+  expect(screen.getByText(/^This map is from the old version\./)).toBeTruthy();
   expect(screen.getByText("Nothing saved yet")).toBeTruthy();
   press("Home");
   await screen.findByRole("button", { name: "Home", current: "page" });
@@ -440,7 +440,7 @@ test("MAP-16 an old map opens over its picture and nothing is saved until it is 
   await sheet();
   press("Marker tool");
   await click(500, 500);
-  expect(screen.queryByText(/^Converted for editing/)).toBeNull();
+  expect(screen.queryByText(/^This map is from the old version/)).toBeNull();
   await waitFor(() => expect(m.setMapDocument).toHaveBeenCalledTimes(1));
   expect(last()[1]).toMatchObject({ canvas: { w: 2000, h: 1000 }, background: { image: "img-a", opacity: 1 } });
   expect(last()[2]).toBeNull();

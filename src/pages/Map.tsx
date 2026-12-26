@@ -47,7 +47,7 @@ async function load(map: MapSummary): Promise<Loaded> {
   const lost = size ? "" : "The picture of this map can't be shown. Its file may be missing. Recovery on the Settings page can check.";
   if (!map.overlay) return { document, version: null, note: lost };
   const [overlay, entities] = await Promise.all([getOverlay(map.id), listEntities()]);
-  const old = converted(overlay.text, canvas, entities);
+  const old = converted(overlay.text, canvas, entities, "none");
   if (!old) return { document, version: null, note: "This map's old SVG can't be read, so its shapes are missing here." };
   return { document: { ...document, elements: old.elements }, version: null, note: lost || told(old) };
 }

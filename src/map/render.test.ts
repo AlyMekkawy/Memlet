@@ -21,9 +21,10 @@ const part = (holder: HTMLElement, id: string) => {
 };
 const land = region("land", square(100, 100, 800));
 
-test("MAP-08 the sample map is drawn exactly as in the approved demo", () => {
-  const prints = [0.25, 0.67, 1.77].map((zoom) => randomOf(draw(SAMPLE, zoom))());
-  expect(prints).toEqual([0.3382880862336606, 0.5084596266970038, 0.6054438219871372]);
+test("MAP-08 the sample map is drawn exactly as in the approved demo, apart from where names go", () => {
+  const bare = (svg: string) => svg.replace(/<text [^>]*paint-order.*?<\/text>/g, "");
+  const prints = [0.25, 0.67, 1.77].map((zoom) => randomOf(bare(draw(SAMPLE, zoom)))());
+  expect(prints).toEqual([0.3382880862336606, 0.11909036431461573, 0.3636996441055089]);
 });
 
 test("MAP-08 the same map is always drawn the same and is never changed", () => {
@@ -86,4 +87,36 @@ test("MAP-08 the style is only values and art, with no filters and no code", () 
   const text = JSON.stringify(PACKS.inked);
   expect(text).not.toMatch(/<filter|filter=|<script|=>|function/);
   expect(draw(SAMPLE)).not.toContain("filter");
+});
+
+test("MAP-16 a shape without terrain is see-through, and still takes a click anywhere inside", () => {
+  const look = part(drawn(mapOf(region("n", square(0, 0, 300), { terrain: "none" }))), "n").querySelector("[pointer-events]");
+  expect(look?.getAttribute("fill")).toBe("none");
+  expect(look?.getAttribute("pointer-events")).toBe("all");
+});
+
+test("MAP-08 the sea around land is left out while a picture lies underneath", () => {
+  const ink = (image: string | null) => {
+    const map = { ...mapOf(land), background: { image, opacity: 1 } };
+    return drawn(map).querySelectorAll(`[stroke="${pack.sea}"]`).length;
+  };
+  expect(ink(null)).toBeGreaterThan(0);
+  expect(ink("back")).toBe(0);
+});
+
+const names = (map: MapDocument) => [...drawn(map).querySelectorAll("[paint-order]")];
+
+test("MAP-08 two names in the same spot are moved apart", () => {
+  const [a, b] = names(mapOf(marker("a", 500, 500, { name: "Fort Dunmar" }), marker("b", 520, 502, { name: "Spine Keep" })));
+  expect(Math.abs(Number(a.getAttribute("y")) - Number(b.getAttribute("y")))).toBeGreaterThanOrEqual(22);
+  const [alone] = names(mapOf(marker("a", 500, 500, { name: "Fort Dunmar" })));
+  expect(a.getAttribute("y")).toBe(alone.getAttribute("y"));
+});
+
+test("MAP-08 a long name is broken into at most three lines", () => {
+  const [text] = names(mapOf(marker("a", 500, 500, { name: "The very old and nearly forgotten harbour of the seven drowned kings beyond the northern ice and the grey sea" })));
+  const lines = [...text.querySelectorAll("tspan")].map((line) => line.textContent ?? "");
+  expect(lines).toHaveLength(3);
+  expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(25);
+  expect(lines[2]).toMatch(/…$/);
 });

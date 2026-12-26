@@ -1,6 +1,7 @@
 import type { MapDocument } from "../api/bindings/MapDocument";
 import type { MapElement } from "../api/bindings/MapElement";
 import {
+  type Box,
   beside,
   distance,
   fixed,
@@ -23,6 +24,11 @@ export type Look = {
 };
 
 const LABELS_FROM = 0.3;
+const LONGEST_LINE = 25;
+const MOST_LINES = 3;
+const LEADING = 1.15;
+const LETTER = 0.6;
+const NUDGES = [0, 1, -1, 2, -2];
 
 const NAMED: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const safe = (text: string) => text.replace(/[&<>"]/g, (c) => NAMED[c]);
@@ -173,7 +179,7 @@ const dashes = (dash?: string) => (dash ? `stroke-dasharray="${dash}"` : "");
 
 function region(element: RegionElement, d: string, look: RegionLook) {
   const opacity = look.opacity ?? 1;
-  const fill = `fill="${look.fill}" fill-opacity="${opacity}"`;
+  const fill = `fill="${look.fill}" fill-opacity="${opacity}"${look.fill === "none" ? ' pointer-events="all"' : ""}`;
   const marks =
     look.scatter &&
     scattered(element.points, element.id, look.scatter.every)
@@ -231,20 +237,68 @@ function line(element: LineElement, pack: Pack, zoom: number) {
   return `${drawn}<path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(16, 16 / zoom)}"/>`;
 }
 
-function label(element: MapElement, name: string, pack: Pack, zoom: number) {
-  const text = (x: number, y: number, size: number, style: string, place = `x="${x}" y="${y}"`) =>
-    `<text ${place} font-family="${pack.labelFont}" font-size="${size}" fill="${pack.label}" stroke="${pack.halo}" stroke-opacity=".9" stroke-width="5" paint-order="stroke" style="pointer-events:none" letter-spacing="2" ${style}>${safe(name.toUpperCase())}</text>`;
-  const bold = 'text-anchor="middle" font-weight="700"';
-  if (element.kind === "region") return text(...labelPoint(element.points), Math.max(26, 14 / zoom), bold);
-  const small = Math.max(22, 13 / zoom);
+type Label = { x: number; y: number; size: number; style: string; lines: string[]; slant?: number };
+
+function wrapped(name: string) {
+  if (name.length <= LONGEST_LINE) return [name];
+  const lines = [""];
+  for (const word of name.split(/\s+/).flatMap((w) => w.match(/.{1,24}/gu) ?? [])) {
+    const now = lines[lines.length - 1];
+    if (!now) lines[lines.length - 1] = word;
+    else if (now.length + word.length < LONGEST_LINE) lines[lines.length - 1] = `${now} ${word}`;
+    else lines.push(word);
+  }
+  return lines.length > MOST_LINES ? [...lines.slice(0, MOST_LINES - 1), `${lines[MOST_LINES - 1]}…`] : lines;
+}
+
+function label(element: MapElement, name: string, pack: Pack, zoom: number): Label {
+  const lines = wrapped(name.toUpperCase());
+  const style = 'text-anchor="middle" font-weight="700"';
+  if (element.kind === "region") {
+    const [x, y] = labelPoint(element.points);
+    return { x, y, size: Math.max(26, 14 / zoom), style, lines };
+  }
+  const size = Math.max(22, 13 / zoom);
   if (element.kind === "line") {
     const [x, y] = element.points[Math.floor(element.points.length / 3)];
     const { weight, slant } = pack.lineLabel;
-    return text(x, y, small, `font-weight="${weight}"`, `transform="translate(${x + 14} ${y}) skewX(${slant})"`);
+    return { x: x + 14, y, size, style: `font-weight="${weight}"`, lines, slant };
   }
-  const size = markerSize(pack, zoom);
-  const below = element.image ? size * 1.3 * element.image.scale : size;
-  return text(element.x, element.y + below + 14, small, bold);
+  const side = markerSize(pack, zoom);
+  const below = element.image ? side * 1.3 * element.image.scale : side;
+  return { x: element.x, y: element.y + below + 14, size, style, lines };
+}
+
+function boxAt({ x, y, size, lines, slant }: Label, down: number): Box {
+  const width = Math.max(...lines.map((line) => line.length)) * (size * LETTER + 2);
+  const left = slant === undefined ? x - width / 2 : x;
+  return { x0: left, x1: left + width, y0: y + down - size, y1: y + down + (lines.length - 1) * size * LEADING + size * 0.2 };
+}
+
+function apart(labels: { of: MapElement; at: Label }[]) {
+  const taken: Box[] = [];
+  const free = (box: Box) => taken.every((t) => box.x1 < t.x0 || box.x0 > t.x1 || box.y1 < t.y0 || box.y0 > t.y1);
+  const moved = new Map<Label, number>();
+  for (const kind of ["marker", "line", "region"])
+    for (const { of, at } of labels) {
+      if (of.kind !== kind) continue;
+      const height = at.size * LEADING * at.lines.length;
+      const down = NUDGES.map((by) => by * height).find((by) => free(boxAt(at, by))) ?? 0;
+      taken.push(boxAt(at, down));
+      moved.set(at, down);
+    }
+  return moved;
+}
+
+function written({ x, y: at, size, style, lines, slant }: Label, down: number, pack: Pack) {
+  const y = at + down;
+  const place = slant === undefined ? `x="${x}" y="${y}"` : `transform="translate(${x} ${y}) skewX(${slant})"`;
+  const left = slant === undefined ? x : 0;
+  const text =
+    lines.length === 1
+      ? safe(lines[0])
+      : lines.map((line, i) => `<tspan x="${left}" dy="${i ? size * LEADING : 0}">${safe(line)}</tspan>`).join("");
+  return `<text ${place} font-family="${pack.labelFont}" font-size="${size}" fill="${pack.label}" stroke="${pack.halo}" stroke-opacity=".9" stroke-width="5" paint-order="stroke" style="pointer-events:none" letter-spacing="2" ${style}>${text}</text>`;
 }
 
 function border({ w, h }: MapDocument["canvas"], pack: Pack) {
@@ -288,19 +342,20 @@ export function renderMap(map: MapDocument, pack: Pack, look: Look) {
           : marker(e, pack, look);
     return `<g data-id="${safe(e.id)}">${body}</g>`;
   });
-  const labels = elements.map((e) => {
-    const name = look.zoom >= LABELS_FROM && look.nameOf(e);
-    return name ? label(e, name, pack, look.zoom) : "";
+  const labels = elements.flatMap((of) => {
+    const name = look.zoom >= LABELS_FROM && look.nameOf(of);
+    return name ? [{ of, at: label(of, name, pack, look.zoom) }] : [];
   });
+  const moved = apart(labels);
   return [
     `<defs>${defs}</defs><rect ${cover} fill="${pack.sea}"/><rect ${cover} fill="${pack.below}" style="pointer-events:none"/>`,
     background.image &&
       `<image href="${safe(look.imageUrl(background.image))}" ${cover} preserveAspectRatio="none" opacity="${background.opacity}" style="pointer-events:none"/>`,
     `<clipPath id="landclip">${lands.map((land) => `<path d="${outline(land)}"/>`).join("")}</clipPath>`,
-    `<g style="pointer-events:none">${ripples(lands, pack)}</g>`,
+    !(background.image && background.opacity) && `<g style="pointer-events:none">${ripples(lands, pack)}</g>`,
     `<g style="pointer-events:none">${under.join("")}</g>`,
     ...drawn,
-    ...labels,
+    ...labels.map(({ at }) => written(at, moved.get(at) ?? 0, pack)),
     border(canvas, pack),
   ]
     .filter(Boolean)

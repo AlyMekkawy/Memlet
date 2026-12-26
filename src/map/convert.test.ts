@@ -12,20 +12,20 @@ const box: Point[] = [[0, 10], [50, 10], [50, 35], [25, 35.2], [0, 35], [0, 10]]
 
 test("MAP-16 old shapes land on the canvas with their names and links", () => {
   const shapes: Record<string, Point[][]> = { path: [box], rect: [box], line: [[[0, 10], [100, 60]]], circle: [] };
-  const made = converted(SVG, { w: 2000, h: 1000 }, [entity("dread"), entity("ghost", true)], ({ tag }) => shapes[tag]);
+  const made = converted(SVG, { w: 2000, h: 1000 }, [entity("dread"), entity("ghost", true)], "none", ({ tag }) => shapes[tag]);
   expect(made?.elements).toMatchObject([
-    { kind: "region", name: "Dread wood", terrain: "land", smooth: false, link: { entryId: "p-dread" }, points: [[0, 0], [1000, 0], [1000, 500], [500, 504], [0, 500]] },
+    { kind: "region", name: "Dread wood", terrain: "none", smooth: false, link: { entryId: "p-dread" }, points: [[0, 0], [1000, 0], [1000, 500], [500, 504], [0, 500]] },
     { kind: "region", name: "Harbor", link: { unresolvedKey: "ghost" } },
     { kind: "line", line: "path", points: [[0, 0], [2000, 1000]], link: null },
   ]);
   expect(new Set(made?.elements.map((e) => e.id)).size).toBe(3);
   expect(made && told(made)).toBe(
-    "Converted for editing. Nothing is saved until you change something. 3 shapes converted, 1 style dropped. One link was not found.",
+    "This map is from the old version. Its 3 shapes are dotted outlines over your picture. Your first change saves it this way, and the old files stay. The colours of 1 shape weren't kept. 1 link has no page any more. Choose a new one in Properties.",
   );
 });
 
 test("MAP-16 an SVG that can't be read is not converted", () => {
-  expect(converted("<svg><path", { w: 1, h: 1 }, [])).toBeNull();
+  expect(converted("<svg><path", { w: 1, h: 1 }, [], "none")).toBeNull();
 });
 
 test("MAP-16 islands of one shape stay, its holes don't", () => {
