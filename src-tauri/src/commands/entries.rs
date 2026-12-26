@@ -4,7 +4,7 @@ use std::path::Path;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State};
 
-use super::campaign::{AppState, EntryChanged};
+use super::campaign::{AppState, EntryChanged, reconcile_and_tell};
 use crate::ai::audio::mix;
 use crate::campaign::save::{EntryFull, EntryPatch, EntrySaved};
 use crate::campaign::timing::Timing;
@@ -86,6 +86,13 @@ pub fn version_save(
         changed(&app, id, saved.revision);
     }
     Ok(saved)
+}
+
+#[tauri::command(async)]
+pub fn version_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
+    state.with_session(|s| s.delete_version(&id))?;
+    reconcile_and_tell(&app);
+    Ok(())
 }
 
 #[tauri::command(async)]

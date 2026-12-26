@@ -8,7 +8,7 @@ import { startNotes } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
 import { listAvatars, onImagesChanged } from "../api/images";
-import { getTiming, getVersion, saveVersion, setFaces } from "../api/versions";
+import { deleteVersion, getTiming, getVersion, saveVersion, setFaces } from "../api/versions";
 import type { Shown } from "../editor/Editor";
 import { EntryBuffer, flushAll } from "../state/autosave";
 import { localTime } from "../state/dates";
@@ -18,7 +18,7 @@ import type { Landing } from "../state/places";
 import Action from "./Action";
 import PresetPick from "./PresetPick";
 import Speakers from "./Speakers";
-import Status from "./Status";
+import Status, { Confirm } from "./Status";
 import Timeline from "./Timeline";
 import type { Look, Page } from "./Versions";
 
@@ -31,17 +31,19 @@ type Props = Look &
     onText: (text: string) => void;
     onAdd: (part: Text) => void;
     onPick: (version: string | null, landing?: Landing) => void;
+    onDeleted: () => void;
   };
 
 const NO_TIMING: Timing | null = null;
 const NO_AVATARS: string[] = [];
 
-export default function Generated({ version, versions, ai, settings, style, edit, landing, onFind, onText, onAdd, onPick }: Props) {
+export default function Generated({ version, versions, ai, settings, style, edit, landing, onFind, onText, onAdd, onPick, onDeleted }: Props) {
   const { id, kind } = version;
   const [shown, setShown] = useState<Shown | null>(null);
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState("");
   const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [added, setAdded] = useState("");
   const [stale, setStale] = useState<string[]>([]);
   const [renames, setRenames] = useState(0);
@@ -53,6 +55,7 @@ export default function Generated({ version, versions, ai, settings, style, edit
   const reload = useRef(async () => {});
   const pane = useRef<HTMLDivElement>(null);
   const writer = useRef<HTMLButtonElement>(null);
+  const remover = useRef<HTMLButtonElement>(null);
   const same = versions.filter((each) => each.kind === kind);
   const scripts = versions.filter((each) => each.kind === "transcript");
   const newest = versions.find((each) => each.kind === "notes")?.id;
@@ -135,6 +138,19 @@ export default function Generated({ version, versions, ai, settings, style, edit
     setRenames((done) => done + 1);
   }
 
+  async function remove() {
+    setNotice("");
+    setDeleting(false);
+    try {
+      await buffer.current?.flush();
+      await deleteVersion(id);
+      onDeleted();
+    } catch (e) {
+      setNotice(messageOf(e));
+      remover.current?.focus();
+    }
+  }
+
   function add() {
     const view = pane.current && EditorView.findFromDOM(pane.current);
     if (!view) return;
@@ -143,6 +159,9 @@ export default function Generated({ version, versions, ai, settings, style, edit
     onAdd(empty ? doc : doc.slice(from, to));
     setAdded(empty ? "These notes were added at the end of Your Notes." : "The selected text was added at the end of Your Notes.");
   }
+
+  const erase = kind === "notes" ? "Delete These Notes" : "Delete This Transcript";
+  const which = same.length > 1 ? ` from ${localTime(version.made)}` : "";
 
   const results = same.length > 1 && (
     <label className="at-check-label">
@@ -205,7 +224,23 @@ export default function Generated({ version, versions, ai, settings, style, edit
           </>
         )}
         {results}
+        <Action ref={remover} icon="delete" worded aria-expanded={deleting} onClick={() => setDeleting(!deleting)}>
+          {erase}
+        </Action>
       </div>
+      {deleting && (
+        <Confirm
+          label={erase}
+          action="Delete"
+          onYes={() => void remove()}
+          onNo={() => {
+            setDeleting(false);
+            remover.current?.focus();
+          }}
+        >
+          {`Delete ${kind === "notes" ? "these AI notes" : "this transcript"}${which}? Memlet won't show ${kind === "notes" ? "them" : "it"} again, but the file stays in the campaign's entries folder.`}
+        </Confirm>
+      )}
       {asking && (
         <Rewrite
           scripts={scripts}

@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
-use super::versions::{is_version, notes_of};
+use super::versions::{DELETED, is_version, notes_of};
 use super::{Session, timestamp};
 use crate::error::AppError;
 use crate::store::entries::touch_outside;
@@ -138,7 +138,10 @@ fn text_file(name: &str) -> Option<&str> {
     let copy = stem
         .split_once(".conflict-")
         .is_some_and(|(id, _)| uuid::Uuid::parse_str(id).is_ok() || is_version(id));
-    (kind.eq_ignore_ascii_case(".md") && !copy).then_some(stem)
+    let deleted = stem
+        .split_once(DELETED)
+        .is_some_and(|(id, _)| is_version(id));
+    (kind.eq_ignore_ascii_case(".md") && !copy && !deleted).then_some(stem)
 }
 
 impl Session {

@@ -76,6 +76,7 @@ async function open(part: Partial<typeof DEFAULT_SETTINGS> = {}) {
       onAdd={nothing}
       onPick={nothing}
     />,
+      onDeleted={nothing}
   );
   await waitFor(() => expect(document.querySelector(".cm-line")?.textContent).toContain("Noor"));
   if (part.timeline !== false) await screen.findByRole("slider");

@@ -1,17 +1,20 @@
 use std::fs;
+use std::io::ErrorKind;
 
 use serde::Serialize;
 use ts_rs::TS;
 
 use super::reconcile::Stamp;
 use super::save::EntrySaved;
+use super::timing::timing_file;
 use super::{Session, now};
 use crate::error::{AppError, ErrorCode};
-use crate::files::read_text;
+use crate::files::{failed, read_text};
 use crate::store;
 use crate::store::index::{reindex, set_notes};
 
 const JOB: &str = "-job_";
+pub(super) const DELETED: &str = ".deleted-";
 const ID_LENGTH: usize = 36;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -145,6 +148,18 @@ impl Session {
             text,
             revision: self.files.revision(id),
         })
+    }
+
+    pub fn delete_version(&mut self, id: &str) -> Result<(), AppError> {
+        known(id)?;
+        let file = self.entry_file(id);
+        let kept = self.entry_file(&format!("{id}{DELETED}{}", now()?.replace(':', "-")));
+        fs::rename(&file, &kept).map_err(|e| match e.kind() {
+            ErrorKind::NotFound => gone(),
+            _ => failed(&file)(e),
+        })?;
+        let _ = fs::rename(timing_file(&file), timing_file(&kept));
+        Ok(())
     }
 
     pub fn save_version(

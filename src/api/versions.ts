@@ -9,6 +9,7 @@ export const listVersions = (id: string) => invoke<Version[]>("version_list", { 
 export const getVersion = (id: string) => invoke<VersionText>("version_get", { id });
 export const saveVersion = (id: string, text: string | undefined, baseRevision: number) =>
   invoke<EntrySaved>("version_save", { id, text, baseRevision });
+export const deleteVersion = (id: string) => invoke<null>("version_delete", { id });
 export const getTiming = (id: string) => invoke<Timing>("version_timing", { id });
 export const setFaces = (id: string, faces: Timing["faces"]) => invoke<null>("version_faces", { id, faces });
 export async function getSound(id: string, stretch: Stretch) {

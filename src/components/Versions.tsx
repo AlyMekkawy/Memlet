@@ -40,9 +40,10 @@ export default function Versions({ id, ai, settings, style, edit, own, onShow, c
   const typed = useRef(own.loaded.text);
   const landed = useRef<Landing>(undefined);
   const asked = useRef("");
-  const shown = versions.find((version) => version.id === picked) ?? versions.find((version) => version.kind === picked);
+  const wanted = picked?.replace(/.*\./, "");
+  const shown = versions.find((version) => version.id === picked) ?? versions.find((version) => version.kind === wanted);
   const tabbed = versions.length > 0;
-  const missing = tabbed && !shown ? MADE.find(([kind]) => kind === picked)?.[0] : undefined;
+  const missing = tabbed && !shown ? MADE.find(([kind]) => kind === wanted)?.[0] : undefined;
   const now: Kind = shown?.kind ?? missing ?? "own";
   const scripts = versions.filter(({ kind }) => kind === "transcript");
 
@@ -78,7 +79,7 @@ export default function Versions({ id, ai, settings, style, edit, own, onShow, c
 
   async function look(query: string) {
     asked.current = query;
-    const others = versions.filter((version) => version.id !== picked);
+    const others = versions.filter((version) => version.id !== shown?.id);
     if (!query.trim() || !tabbed) {
       setPlaces([]);
       return;
@@ -182,6 +183,10 @@ export default function Versions({ id, ai, settings, style, edit, own, onShow, c
               onText={setText}
               onAdd={add}
               onPick={show}
+              onDeleted={() => {
+                if (versions.length === 1) show(null, { write: true });
+                else document.getElementById(tabId(id, now))?.focus();
+              }}
             />
           )}
         </div>

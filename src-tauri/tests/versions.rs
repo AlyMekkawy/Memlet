@@ -266,3 +266,50 @@ fn ver_01_od_09_search_follows_notes_that_are_saved_edited_outside_or_deleted() 
     session.reconcile().unwrap();
     assert!(found(&session, "outsidequillfish").is_empty());
 }
+
+#[test]
+fn ver_02_a_deleted_version_is_gone_from_memlet_but_its_file_stays() {
+    let campaign = Campaign::copy();
+    let mut session = open(&campaign.path()).unwrap();
+    let (id, _) = two_entries(&session);
+    let script = format!("{id}{FIRST}.transcript");
+    let (old, new) = (format!("{id}{FIRST}.notes"), format!("{id}{SECOND}.notes"));
+    fs::write(file(&campaign, &script), "spoken").unwrap();
+    let times = file(&campaign, &script).with_extension("json");
+    fs::write(&times, r#"{"seconds":9.5}"#).unwrap();
+    fs::write(file(&campaign, &old), "oldquillfish").unwrap();
+    fs::write(file(&campaign, &new), "newquillfish").unwrap();
+    session.reconcile().unwrap();
+    session.get_version(&new).unwrap();
+    let before = names(&campaign);
+    let own = fs::read(file(&campaign, &id)).unwrap();
+
+    session.delete_version(&new).unwrap();
+    assert_eq!(session.reconcile().unwrap(), []);
+    assert_eq!(found(&session, "oldquillfish"), [id.as_str()]);
+    assert!(found(&session, "newquillfish").is_empty());
+    session.delete_version(&script).unwrap();
+    session.reconcile().unwrap();
+    let left = session.list_versions(&id).unwrap();
+    assert_eq!(left.into_iter().map(|v| v.id).collect::<Vec<_>>(), [old]);
+    assert_eq!(session.unlisted, Vec::<String>::new());
+    assert_eq!(fs::read(file(&campaign, &id)).unwrap(), own);
+
+    let after = names(&campaign);
+    assert_eq!(after.len(), before.len());
+    let kept = |start: &str, end: &str| {
+        let start = format!("{start}.deleted-");
+        let named = |name: &&String| name.starts_with(&start) && name.ends_with(end);
+        let name = after.iter().find(named).unwrap();
+        fs::read_to_string(campaign.path().join("entries").join(name)).unwrap()
+    };
+    assert_eq!(kept(&new, ".md"), "newquillfish");
+    assert_eq!(kept(&script, ".md"), "spoken");
+    assert_eq!(kept(&script, ".json"), r#"{"seconds":9.5}"#);
+
+    for wrong in [&script, &id, "../../settings"] {
+        let refused = session.delete_version(wrong).unwrap_err().code;
+        assert_eq!(refused, ErrorCode::NotFound, "{wrong}");
+    }
+    assert_eq!(names(&campaign), after);
+}

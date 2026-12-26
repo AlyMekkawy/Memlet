@@ -52,7 +52,7 @@ vi.mock("./api/entries", () => ({
   closeWindow: vi.fn(async () => null),
   closeHeard: vi.fn(async () => null),
   onEntryChanged: vi.fn(),
-  onReconcileFinished: () => () => undefined,
+  onReconcileFinished: vi.fn(() => () => undefined),
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
@@ -60,7 +60,7 @@ vi.mock("./api/entries", () => ({
   closeRefused: vi.fn(async () => null),
 }));
 
-vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn(), saveVersion: vi.fn(),
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn(), saveVersion: vi.fn(), deleteVersion: vi.fn(),
   getTiming: vi.fn(async () => ({ recording: null, seconds: 0, lines: [], faces: {} })),
   setFaces: vi.fn(async () => null),
   getSound: vi.fn(),
@@ -1471,5 +1471,62 @@ test("VER-01 the version you were reading is still open when you come back", asy
   await go(/^Zoo/);
   await showsText("animals");
   await go(/^Ruins/);
+  await showsText("draft");
+});
+
+test("VER-02 a transcript or set of AI notes is deleted after you confirm, also while AI is off", async () => {
+  add("Ruins", "note", {}, "mine");
+  const [script, old, fresh] = ["Ruins-job_1.transcript", "Ruins-job_1.notes", "Ruins-job_2.notes"];
+  const list: [string, "transcript" | "notes", string][] = [[fresh, "notes", NEXT], [script, "transcript", NIGHT], [old, "notes", NIGHT]];
+  addVersions({ [script]: SPOKEN, [old]: "old", [fresh]: "fresh" }, list);
+  v.deleteVersion.mockImplementation(async (id) => {
+    list.splice(list.findIndex(([each]) => each === id), 1);
+    vi.mocked(api.onReconcileFinished).mock.calls.forEach(([run]) => run({ changed: 0, missing: [], unlisted: [], error: null }));
+    return null;
+  });
+  expect(settings.ai).toBe(false);
+  await openEntry("Ruins");
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  expect(screen.queryByRole("button", { name: "Delete These Notes" })).toBeNull();
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("fresh");
+  press("Delete These Notes");
+  const ask = screen.getByRole("group", { name: "Delete These Notes" });
+  expect(ask.textContent).toContain("the file stays in the campaign's entries folder");
+  expect(document.activeElement?.textContent).toBe("Keep");
+  fireEvent.keyDown(ask, { key: "Escape" });
+  expect(screen.queryByRole("group", { name: "Delete These Notes" })).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Delete These Notes");
+  expect(v.deleteVersion).not.toHaveBeenCalled();
+
+  typeText(shownText() as EditorView, "fresher");
+  press("Delete These Notes");
+  press("Delete");
+  await showsText("old");
+  expect(v.saveVersion).toHaveBeenCalledExactlyOnceWith(fresh, "fresher", 0);
+  expect(v.deleteVersion).toHaveBeenCalledExactlyOnceWith(fresh);
+  expect(document.activeElement).toBe(versionTab("AI Notes"));
+  press("Delete These Notes");
+  press("Delete");
+  expect(await screen.findByText(/^There are no AI notes yet\./)).toBeTruthy();
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText(SPOKEN);
+  press("Delete This Transcript");
+  press("Delete");
+  await showsText("mine");
+  await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+  await waitFor(() => expect(document.activeElement?.className).toContain("cm-content"));
+});
+
+test("VER-02 a version that can't be deleted stays open and says why", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ "Ruins-job_1.notes": "draft" }, [["Ruins-job_1.notes", "notes", NIGHT]]);
+  v.deleteVersion.mockRejectedValue({ code: "IO", message: "The file is open in another program." });
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  fireEvent.click(screen.getByRole("button", { name: "Delete These Notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("The file is open in another program.")).toBeTruthy();
   await showsText("draft");
 });
