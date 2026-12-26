@@ -1,20 +1,25 @@
 import { EditorView } from "@codemirror/view";
 import type { Text } from "@codemirror/state";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { Settings } from "../api/bindings/Settings";
+import type { Timing } from "../api/bindings/Timing";
 import type { Version } from "../api/bindings/Version";
 import { startNotes } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { onEntryChanged } from "../api/entries";
-import { getVersion, saveVersion } from "../api/versions";
+import { listAvatars, onImagesChanged } from "../api/images";
+import { getTiming, getVersion, saveVersion, setFaces } from "../api/versions";
 import type { Shown } from "../editor/Editor";
 import { EntryBuffer, flushAll } from "../state/autosave";
 import { localTime } from "../state/dates";
+import { useReloading } from "../state/entries";
 import { jobOf, listed, renamed, staleNames, useJobs } from "../state/jobs";
 import type { Landing } from "../state/places";
 import Action from "./Action";
 import PresetPick from "./PresetPick";
 import Speakers from "./Speakers";
 import Status from "./Status";
+import Timeline from "./Timeline";
 import type { Look, Page } from "./Versions";
 
 type Props = Look &
@@ -22,12 +27,16 @@ type Props = Look &
     version: Version;
     versions: Version[];
     ai: boolean;
+    settings: Settings;
     onText: (text: string) => void;
     onAdd: (part: Text) => void;
     onPick: (version: string | null, landing?: Landing) => void;
   };
 
-export default function Generated({ version, versions, ai, style, edit, landing, onFind, onText, onAdd, onPick }: Props) {
+const NO_TIMING: Timing | null = null;
+const NO_AVATARS: string[] = [];
+
+export default function Generated({ version, versions, ai, settings, style, edit, landing, onFind, onText, onAdd, onPick }: Props) {
   const { id, kind } = version;
   const [shown, setShown] = useState<Shown | null>(null);
   const [notice, setNotice] = useState("");
@@ -36,6 +45,10 @@ export default function Generated({ version, versions, ai, style, edit, landing,
   const [added, setAdded] = useState("");
   const [stale, setStale] = useState<string[]>([]);
   const [renames, setRenames] = useState(0);
+  const [typed, setTyped] = useState("");
+  const times = useCallback(async () => (kind === "transcript" ? await getTiming(id) : NO_TIMING), [id, kind]);
+  const { value: timing, error: untimed } = useReloading(times, NO_TIMING, onImagesChanged);
+  const { value: avatars } = useReloading(listAvatars, NO_AVATARS, onImagesChanged);
   const buffer = useRef<EntryBuffer | null>(null);
   const reload = useRef(async () => {});
   const pane = useRef<HTMLDivElement>(null);
@@ -55,6 +68,7 @@ export default function Generated({ version, versions, ai, style, edit, landing,
         own.loaded(revision);
         setNotice("");
         setShown({ entry: { id }, text, revision });
+        setTyped(text);
         onText(text);
       } catch (e) {
         if (alive) setNotice(messageOf(e));
@@ -102,18 +116,23 @@ export default function Generated({ version, versions, ai, style, edit, landing,
     };
   }, [notes, script, renames]);
 
-  async function rename(names: Map<string, string>) {
+  async function rename(names: Map<string, string>, faces: Timing["faces"]) {
     setNotice("");
     try {
-      await buffer.current?.flush();
-      const { text } = await getVersion(id);
-      buffer.current?.edit({ text: renamed(text, names) });
-      await buffer.current?.flush();
-      await reload.current();
-      setRenames((done) => done + 1);
+      if (names.size > 0) await write(names);
+      await setFaces(id, faces);
     } catch (e) {
       setNotice(messageOf(e));
     }
+  }
+
+  async function write(names: Map<string, string>) {
+    await buffer.current?.flush();
+    const { text } = await getVersion(id);
+    buffer.current?.edit({ text: renamed(text, names) });
+    await buffer.current?.flush();
+    await reload.current();
+    setRenames((done) => done + 1);
   }
 
   function add() {
@@ -136,6 +155,21 @@ export default function Generated({ version, versions, ai, style, edit, landing,
         ))}
       </select>
     </label>
+  );
+
+  const writing = (
+    <div ref={pane} className="at-writing" style={style} onBlur={() => void buffer.current?.flush().catch(() => undefined)}>
+      {shown &&
+        edit({
+          loaded: shown,
+          landing,
+          onFind,
+          onChange: (text) => {
+            setTyped(text);
+            buffer.current?.edit({ text });
+          },
+        })}
+    </div>
   );
 
   return (
@@ -161,7 +195,10 @@ export default function Generated({ version, versions, ai, style, edit, landing,
             {shown && (
               <Speakers
                 text={shown.text}
-                onRename={(names) => void rename(names)}
+                theme={settings.theme}
+                faces={timing?.faces ?? {}}
+                avatars={avatars}
+                onSave={(names, faces) => void rename(names, faces)}
                 onFind={(time) => onPick(id, { write: false, words: `[${time}]`, exact: true })}
               />
             )}
@@ -203,9 +240,14 @@ export default function Generated({ version, versions, ai, style, edit, landing,
       {conflict && <Status text={conflict} onDismiss={() => setConflict("")} />}
       {notice && <Status text={notice} />}
       {!shown && !notice && <p className="at-meta app-status">Loading…</p>}
-      <div ref={pane} className="at-writing" style={style} onBlur={() => void buffer.current?.flush().catch(() => undefined)}>
-        {shown && edit({ loaded: shown, landing, onFind, onChange: (text) => buffer.current?.edit({ text }) })}
-      </div>
+      {untimed && <Status text={untimed} />}
+      {kind === "transcript" && shown ? (
+        <Timeline id={id} loaded={shown} text={typed} timing={timing} settings={settings} landing={landing} pane={pane}>
+          {writing}
+        </Timeline>
+      ) : (
+        writing
+      )}
     </>
   );
 }

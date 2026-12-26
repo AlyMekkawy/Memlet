@@ -50,7 +50,7 @@ const settings = {
   engine: "builtin",
   backend: "auto",
   advanced: false,
-  instructions: {}, people: [],
+  instructions: {}, people: [], timeline: true,
 };
 
 beforeEach(() => {

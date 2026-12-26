@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { AddedAvatars } from "./bindings/AddedAvatars";
 import type { ImportedMaps } from "./bindings/ImportedMaps";
 import type { MapOverlay } from "./bindings/MapOverlay";
 import type { MapSummary } from "./bindings/MapSummary";
@@ -12,6 +13,8 @@ export const addPortraits = (entryId: string, paths: string[]) => invoke<Refused
 export const removePortrait = (id: string) => invoke<null>("portrait_remove", { id });
 export const setPrimaryPortrait = (id: string) => invoke<null>("portrait_set_primary", { id });
 export const movePortrait = (id: string, later: boolean) => invoke<null>("portrait_reorder", { id, later });
+export const listAvatars = () => invoke<string[]>("avatar_list");
+export const addAvatars = (paths: string[]) => invoke<AddedAvatars>("avatar_add", { paths });
 export const listMaps = () => invoke<MapSummary[]>("map_list");
 export const importMaps = (paths: string[]) => invoke<ImportedMaps>("map_import", { paths });
 export const renameMap = (id: string, name: string) => invoke<null>("map_rename", { id, name });

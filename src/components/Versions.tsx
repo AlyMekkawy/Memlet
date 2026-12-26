@@ -1,6 +1,7 @@
 import { EditorView } from "@codemirror/view";
 import { Text } from "@codemirror/state";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Settings } from "../api/bindings/Settings";
 import type { Version } from "../api/bindings/Version";
 import type { VersionKind } from "../api/bindings/VersionKind";
 import { onReconcileFinished } from "../api/entries";
@@ -23,12 +24,12 @@ const MADE: [VersionKind, string][] = [
 
 export type Page = { loaded: Shown; landing?: Landing; onChange: (text: string) => void; onFind?: (query: string) => void };
 export type Look = { style?: CSSProperties; edit: (page: Page) => ReactNode };
-type Props = Look & { id: string; ai: boolean; own: Page; onShow?: (text: string | null) => void; children?: ReactNode };
+type Props = Look & { id: string; ai: boolean; settings: Settings; own: Page; onShow?: (text: string | null) => void; children?: ReactNode };
 type Place = { name: string; id: string | null; count: number };
 
 const nameOf = ({ kind, made }: Version) => `${MADE.find(([each]) => each === kind)?.[1]}, ${localTime(made)}`;
 
-export default function Versions({ id, ai, style, edit, own, onShow, children }: Props) {
+export default function Versions({ id, ai, settings, style, edit, own, onShow, children }: Props) {
   const read = useCallback(() => listVersions(id), [id]);
   const { value: versions, error } = useReloading(read, NONE, onReconcileFinished);
   const [picked, setPicked] = useState(() => (own.landing?.words || own.landing?.made ? null : (reading.get(id) ?? null)));
@@ -173,6 +174,7 @@ export default function Versions({ id, ai, style, edit, own, onShow, children }:
               version={shown}
               versions={versions}
               ai={ai}
+              settings={settings}
               style={style}
               edit={edit}
               landing={landingOf(shown.id)}

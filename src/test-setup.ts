@@ -20,3 +20,5 @@ vi.mock("./api/ai", () => ({
   previewTrack: vi.fn(async () => new ArrayBuffer(8)),
   onJobsChanged: vi.fn(() => () => undefined),
 }));
+
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });

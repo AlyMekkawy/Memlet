@@ -65,7 +65,7 @@ beforeEach(() => {
     engine: "builtin",
     backend: "auto",
     advanced: false,
-    instructions: {}, people: [],
+    instructions: {}, people: [], timeline: true,
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));

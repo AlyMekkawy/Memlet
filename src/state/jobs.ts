@@ -85,6 +85,8 @@ export const closeAnyway = () =>
     await stopJob();
   });
 
+export const ME = "Me";
+
 const LABEL = /^(\[\d+:\d\d:\d\d\] )\*\*(.+?):\*\*/gm;
 
 export const speakersOf = (text: string) => [...new Set([...text.matchAll(LABEL)].map((found) => found[2]))];

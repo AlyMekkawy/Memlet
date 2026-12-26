@@ -37,6 +37,8 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 }));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
+  listAvatars: vi.fn(async () => []),
+  imageUrl: (id: string) => `asset/${id}`,
   onImagesChanged: () => () => undefined,
 }));
 vi.mock("./api/entries", () => ({
@@ -58,7 +60,11 @@ vi.mock("./api/entries", () => ({
   closeRefused: vi.fn(async () => null),
 }));
 
-vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn(), saveVersion: vi.fn() }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn(), saveVersion: vi.fn(),
+  getTiming: vi.fn(async () => ({ recording: null, seconds: 0, lines: [], faces: {} })),
+  setFaces: vi.fn(async () => null),
+  getSound: vi.fn(),
+}));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),
   listEntityTypes: vi.fn(async () => []),
@@ -165,7 +171,7 @@ beforeEach(() => {
     engine: "builtin",
     backend: "auto",
     advanced: false,
-    instructions: {}, people: [],
+    instructions: {}, people: [], timeline: true,
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));
@@ -1322,7 +1328,7 @@ test("TRN-04 TRN-09 an entry offers transcription only while AI is on, and not w
 const SPOKEN = "[0:00:01] **Speaker 1:** I open it.\n\n[0:00:05] **Me:** Speaker 1 dies.\n\n[0:00:09] **Speaker 2:** No.\n\n[0:00:12] **Speaker 1:** Ow.\n";
 
 async function nameThem(names: Record<string, string>) {
-  fireEvent.click(screen.getByRole("button", { name: "Name the Speakers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Names and Avatars" }));
   for (const [who, value] of Object.entries(names)) {
     fireEvent.change(await screen.findByLabelText(`New name for ${who}`), { target: { value } });
   }
@@ -1345,7 +1351,7 @@ test("TRN-13 speakers get new names with one save, after what was typed is saved
   expect(v.saveVersion.mock.lastCall?.slice(0, 2)).toEqual(["t1", swapped]);
   expect(c.updateSettings).toHaveBeenLastCalledWith({ people: ["Speaker 2", "Dana"] });
   expect(screen.queryByRole("form", { name: "Speakers" })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Name the Speakers" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Names and Avatars" }));
 });
 
 test("TRN-13 each speaker is told apart by how much and what they say, and can be found in the text", async () => {
@@ -1354,7 +1360,7 @@ test("TRN-13 each speaker is told apart by how much and what they say, and can b
   addVersions({ t1: `${SPOKEN}\n[0:01:20] **Speaker 1:** ${long}\n` }, [["t1", "transcript", NIGHT]]);
   await openEntry("Ruins");
   fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Name the Speakers" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Names and Avatars" }));
   const one = (await screen.findByLabelText("New name for Speaker 1")).closest("li") as HTMLElement;
   expect(one.textContent).toContain("3 lines");
   expect(one.textContent).toContain(long);

@@ -26,6 +26,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 }));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
+  listAvatars: vi.fn(async () => []),
   listMaps: vi.fn(async () => []),
   onImagesChanged: () => () => undefined,
 }));

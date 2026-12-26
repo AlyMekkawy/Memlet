@@ -1,6 +1,6 @@
 import { foldedRanges, unfoldEffect } from "@codemirror/language";
-import { type Extension, StateEffect, StateField, type Text } from "@codemirror/state";
-import { Decoration, EditorView, keymap, type Panel, showPanel } from "@codemirror/view";
+import { type EditorState, type Extension, Facet, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, keymap, type Panel, showPanel } from "@codemirror/view";
 import { findLinks } from "./references";
 
 type Match = { from: number; to: number };
@@ -41,8 +41,16 @@ export const FOUND = "md-find";
 const ask = StateEffect.define<Asked | null>();
 const step = StateEffect.define<number>();
 
-function look(doc: Text, asked: Asked): Finding {
-  const matches = matchesOf(doc.toString(), asked.query, asked.starts);
+export const unseen = Facet.define<DecorationSet, DecorationSet>({ combine: (values) => values[0] ?? Decoration.none });
+
+function look(state: EditorState, asked: Asked): Finding {
+  const gone = state.facet(unseen);
+  const seen = ({ from, to }: Match) => {
+    let shown = true;
+    gone.between(from, to, () => (shown = false));
+    return shown;
+  };
+  const matches = matchesOf(state.doc.toString(), asked.query, asked.starts).filter(seen);
   return { ...asked, matches, at: Math.max(0, matches.findIndex((m) => m.to >= asked.after)) };
 }
 
@@ -50,11 +58,11 @@ const finding = StateField.define<Finding | null>({
   create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) {
-      if (effect.is(ask)) return effect.value && look(tr.state.doc, effect.value);
+      if (effect.is(ask)) return effect.value && look(tr.state, effect.value);
       if (effect.is(step) && value) value = { ...value, at: effect.value };
     }
-    if (!value || !tr.docChanged) return value;
-    const next = look(tr.state.doc, value);
+    if (!value || (!tr.docChanged && tr.startState.facet(unseen) === tr.state.facet(unseen))) return value;
+    const next = look(tr.state, value);
     return { ...next, at: Math.max(0, Math.min(value.at, next.matches.length - 1)) };
   },
   provide: (field) => showPanel.from(field, (value) => (value ? panel : null)),

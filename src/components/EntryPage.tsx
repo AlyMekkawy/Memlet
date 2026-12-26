@@ -446,6 +446,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       key={entry.id}
       id={entry.id}
       ai={settings.ai && !entry.deleted}
+      settings={settings}
       style={appearanceStyle(settings.editor)}
       own={{ loaded, landing, onChange: write }}
       edit={editing}
