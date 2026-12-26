@@ -286,8 +286,7 @@ test("MAP-10 MAP-11 a drawn region is saved by itself, once, and Undo is saved t
 test("MAP-11 a map that can't be saved says why and tries again", async () => {
   await openMap();
   m.setMapDocument.mockRejectedValueOnce({ code: "IO", message: "The disk is full." });
-  fireEvent.pointerDown(drawn("r"), { button: 0, ...(await at(400, 400)) });
-  fireEvent.pointerUp(await sheet(), { button: 0, ...(await at(400, 400)) });
+  await click(400, 400, "r");
   key("Delete");
   expect(await screen.findByText("The disk is full.")).toBeTruthy();
   expect(screen.getByText("Not saved")).toBeTruthy();
@@ -531,7 +530,7 @@ test("MAP-13 a new marker's search has the keyboard at once, and Escape closes i
   const svg = await openMap();
   key("m");
   await click(1200, 700);
-  expect(focused()).toBe(screen.getByRole("searchbox"));
+  expect(focused()).toBe(screen.getByRole("searchbox", { name: "Search entities and entries" }));
   expect(fireEvent.mouseDown(svg)).toBe(false);
   expect(button("Select tool").getAttribute("aria-pressed")).toBe("true");
   const outside = screen.getByRole("button", { name: "Home" });
@@ -673,7 +672,7 @@ test("MAP-13 Enter picks the first result, and a name without a page can simply 
   await openMap();
   key("m");
   await click(1200, 700);
-  const words = () => screen.getByRole("searchbox");
+  const words = () => screen.getByRole("searchbox", { name: "Search entities and entries" });
   await screen.findByRole("button", { name: /^Elara/ });
   fireEvent.change(words(), { target: { value: "ela" } });
   tapped("Enter");
@@ -685,4 +684,59 @@ test("MAP-13 Enter picks the first result, and a name without a page can simply 
   tapped("Enter");
   expect(screen.queryByRole("dialog", { name: "Choose a link" })).toBeNull();
   await waitFor(() => expect(last()?.[1].elements[4]).toMatchObject({ name: "Old Mill", link: null }));
+});
+
+const stageSize = (width: number, height: number) =>
+  vi.spyOn(HTMLDivElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, width, height));
+
+test("MAP-09 a new window size keeps the zoom and what is in the middle", async () => {
+  await openMap();
+  press("Zoom in");
+  const before = await world();
+  stageSize(800, 550);
+  fireEvent(window, new Event("resize"));
+  expect(await world()).toEqual({ ...before, x: before.x - 100, y: before.y - 100 });
+});
+
+test("MAP-12 choosing something in the list brings it into view, and the list can be filtered", async () => {
+  await openMap();
+  key("e");
+  const list = within(await screen.findByRole("complementary", { name: "Elements" }));
+  await list.findByRole("option", { name: /Harbor/ });
+  const seen = await world();
+  fireEvent.click(list.getByRole("option", { name: /Harbor/ }));
+  expect(await world()).toEqual(seen);
+  for (let i = 0; i < 20; i++) tapped("ArrowRight");
+  await click(1900, 1400);
+  for (let i = 0; i < 20; i++) key("ArrowRight");
+  const away = await world();
+  fireEvent.click(list.getByRole("option", { name: /Vale/ }));
+  const now = await world();
+  expect(now.z).toBe(away.z);
+  expect(now.x + 400 * now.z).toBeGreaterThan(306);
+  expect(now.x + 400 * now.z).toBeLessThan(1000);
+  fireEvent.change(list.getByRole("searchbox", { name: "Filter elements" }), { target: { value: "marker" } });
+  expect(list.getAllByRole("option").map((row) => row.textContent)).toEqual([expect.stringContaining("Harbor")]);
+  expect(list.getByText("(1 of 3)")).toBeTruthy();
+  fireEvent.change(list.getByRole("searchbox", { name: "Filter elements" }), { target: { value: "zzz" } });
+  expect(list.getByText("Nothing matches.")).toBeTruthy();
+});
+
+test("MAP-12 in a narrow window only one panel is open, and a panel behind the link search takes no keys", async () => {
+  await openMap();
+  const open = (name: string) => button(name).getAttribute("aria-expanded");
+  key("e");
+  key("r");
+  expect([open("ELEMENTS (E)"), open("PROPERTIES (R)")]).toEqual(["true", "true"]);
+  await click(400, 400, "r");
+  press("Choose link…");
+  expect(document.querySelector("#map-properties")?.hasAttribute("inert")).toBe(true);
+  tapped("Escape");
+  expect(document.querySelector("#map-properties")?.hasAttribute("inert")).toBe(false);
+  key("r");
+  stageSize(700, 550);
+  key("r");
+  expect([open("ELEMENTS (E)"), open("PROPERTIES (R)")]).toEqual(["false", "true"]);
+  key("e");
+  expect([open("ELEMENTS (E)"), open("PROPERTIES (R)")]).toEqual(["true", "false"]);
 });

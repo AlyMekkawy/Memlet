@@ -18,15 +18,22 @@ const kindOf = (e: MapElement) => (e.kind === "marker" ? e.icon : e.kind === "li
 
 type Props = { editor: MapEditor; state: EditorState; targets: Target[] };
 
-export function Elements({ editor, state, targets }: Props) {
+export function Elements({ editor, state, targets, onShow }: Props & { onShow: (id: string) => void }) {
+  const [words, setWords] = useState("");
   const { elements } = state.map;
   const nameOf = nameIn(targets);
   const list = useRef<HTMLDivElement>(null);
-  const top = [...elements].reverse();
+  const wanted = words.trim().toLowerCase();
+  const about = (e: MapElement) => `${nameOf(e)} ${e.kind} ${kindOf(e)}`.toLowerCase();
+  const top = elements.filter((e) => about(e).includes(wanted)).reverse();
+  const choose = (id: string) => {
+    editor.select([id]);
+    onShow(id);
+  };
   const stop = top.find((e) => state.selected.includes(e.id)) ?? top[0];
   function keyed(e: KeyboardEvent<HTMLDivElement>) {
     const id = walk(e)?.dataset.row;
-    if (id) return editor.select([id]);
+    if (id) return choose(id);
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     const at = top.findIndex((element) => element.id === (e.target as HTMLElement).dataset.row);
     if (at < 0) return;
@@ -41,9 +48,19 @@ export function Elements({ editor, state, targets }: Props) {
   return (
     <>
       <h2>
-        Elements <span className="map-small">({elements.length})</span>
+        Elements <span className="map-small">({wanted && `${top.length} of `}{elements.length})</span>
       </h2>
       <div className="map-small">Top of list = drawn on top</div>
+      {elements.length > 0 && (
+        <input
+          className="map-input"
+          type="search"
+          placeholder="Filter"
+          aria-label="Filter elements"
+          value={words}
+          onChange={(e) => setWords(e.currentTarget.value)}
+        />
+      )}
       <div ref={list} className="map-list" role="listbox" aria-label="Elements, top first" aria-multiselectable="true" tabIndex={-1} onKeyDown={keyed}>
         {top.map((e) => (
           <button
@@ -55,7 +72,7 @@ export function Elements({ editor, state, targets }: Props) {
             tabIndex={e === stop ? 0 : -1}
             aria-selected={state.selected.includes(e.id)}
             onClick={(event) =>
-              event.shiftKey || event.ctrlKey || event.metaKey ? editor.toggle(e.id) : editor.select([e.id])
+              event.shiftKey || event.ctrlKey || event.metaKey ? editor.toggle(e.id) : choose(e.id)
             }
           >
             {SIGNS[e.kind]} {nameOf(e) || "(unnamed)"}
@@ -66,6 +83,7 @@ export function Elements({ editor, state, targets }: Props) {
           </button>
         ))}
         {elements.length === 0 && <div className="map-small">Nothing drawn yet.</div>}
+        {elements.length > 0 && top.length === 0 && <div className="map-small">Nothing matches.</div>}
       </div>
     </>
   );

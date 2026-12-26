@@ -28,6 +28,10 @@ const SPARE = 300;
 const REBASE = SPARE - 80;
 const ROOM = 110;
 const STRIDE = 60;
+const PANEL = 306;
+const HINTS = 52;
+const NARROW = 960;
+const EDGE = 40;
 const SETTLE = 140;
 const TOAST = 2600;
 const TOAST_UNDO = 6000;
@@ -143,13 +147,18 @@ export default function MapView(props: Props) {
   useKeep(keep, { view: view.current });
 
   const size = () => stage.current?.getBoundingClientRect() ?? new DOMRect();
+  const free = () => {
+    const { width, height } = size();
+    const from = left ? PANEL : 0;
+    return { from, width: width - from - (right || state.linking ? PANEL : 0), height: height - HINTS };
+  };
   const place = () => {
     const { x, y, z } = view.current;
     world.current?.setAttribute("transform", `translate(${x + SPARE} ${y + SPARE}) scale(${z})`);
     if (percent.current) percent.current.textContent = `${Math.round(z * 100)}%`;
   };
   const fit = () => {
-    const { width, height } = size();
+    const { from, width, height } = free();
     const { canvas, elements } = editor.state.map;
     const all = elements.flatMap(pointsOf);
     const box = boxOf(all);
@@ -157,7 +166,7 @@ export default function MapView(props: Props) {
       ? [box.x0 - ROOM, box.y0 - ROOM, box.x1 + ROOM, box.y1 + ROOM]
       : [0, 0, canvas.w, canvas.h];
     const z = Math.min(LARGEST, width / (x1 - x0), height / (y1 - y0)) || 1;
-    view.current = { z, x: (width - (x1 - x0) * z) / 2 - x0 * z, y: (height - (y1 - y0) * z) / 2 - y0 * z };
+    view.current = { z, x: from + (width - (x1 - x0) * z) / 2 - x0 * z, y: (height - (y1 - y0) * z) / 2 - y0 * z };
     place();
     setZoom(z);
   };
@@ -174,7 +183,21 @@ export default function MapView(props: Props) {
     view.current = { ...view.current, x: view.current.x + x, y: view.current.y + y };
     place();
   };
-  const middle = (): Point => [size().width / 2, size().height / 2];
+  const middle = (): Point => {
+    const { from, width, height } = free();
+    return [from + width / 2, height / 2];
+  };
+  const reveal = (id: string) => {
+    const element = editor.find(id);
+    if (!element) return;
+    const { x0, y0, x1, y1 } = boxOf(pointsOf(element));
+    const { x, y, z } = view.current;
+    const [atX, atY] = [x + ((x0 + x1) / 2) * z, y + ((y0 + y1) / 2) * z];
+    const { from, width, height } = free();
+    if (atX > from + EDGE && atX < from + width - EDGE && atY > EDGE && atY < height - EDGE) return;
+    const [midX, midY] = middle();
+    shift(midX - atX, midY - atY);
+  };
   const zoomMiddle = (by: number) => zoomBy(by, ...middle());
   const wheel = useEffectEvent((e: WheelEvent) => {
     e.preventDefault();
@@ -187,7 +210,13 @@ export default function MapView(props: Props) {
     else refit();
     const at = sheet.current;
     const turn = (e: WheelEvent) => wheel(e);
-    const resized = () => refit();
+    let last = size();
+    const resized = () => {
+      const now = size();
+      if (now.width === 0) return;
+      shift((now.width - last.width) / 2, (now.height - last.height) / 2);
+      last = now;
+    };
     at?.addEventListener("wheel", turn, { passive: false });
     window.addEventListener("resize", resized);
     return () => {
@@ -307,8 +336,16 @@ export default function MapView(props: Props) {
     }
   }
 
+  const openLeft = (open: boolean) => {
+    setLeft(open);
+    if (open && size().width < NARROW) setRight(false);
+  };
+  const openRight = (open: boolean) => {
+    setRight(open);
+    if (open && size().width < NARROW) setLeft(false);
+  };
   const properties = () => {
-    flushSync(() => setRight(true));
+    flushSync(() => openRight(true));
     stage.current?.querySelector<HTMLElement>("#map-name")?.focus({ preventScroll: true });
   };
 
@@ -357,8 +394,8 @@ export default function MapView(props: Props) {
       "]": () => editor.reorder(1, true),
     };
     const alone: Record<string, (() => void) | false | undefined> = {
-      e: () => setLeft(!left),
-      r: () => setRight(!right),
+      e: () => openLeft(!left),
+      r: () => openRight(!right),
       ...Object.fromEntries(TOOLS.map((t) => [t.key, () => editor.setTool(t.tool)])),
       " ": !button && (() => setSpace(true)),
       "+": () => zoomMiddle(1.25),
@@ -480,19 +517,31 @@ export default function MapView(props: Props) {
       </div>
       <span className="map-coords" ref={coords} />
       <div className="map-hints">
-        <div>{hints[tool]}</div>
+        <div className="map-toast" role="status" hidden={!state.toast}>
+          {gone ? (
+            <>
+              {gone.length > 1 ? `${gone.length} elements deleted.` : `${called(gone[0])} deleted.`}
+              <button type="button" onClick={editor.undo}>
+                Undo
+              </button>
+            </>
+          ) : (
+            state.toast?.text
+          )}
+        </div>
+        <div className="map-hint">{hints[tool]}</div>
       </div>
 
       <aside className="map-panel map-left" data-open={left} inert={!left} aria-label="Elements" id="map-elements">
-        <Elements editor={editor} state={state} targets={targets} />
+        <Elements editor={editor} state={state} targets={targets} onShow={reveal} />
       </aside>
-      <aside className="map-panel map-right" data-open={right} inert={!right} aria-label="Properties" id="map-properties">
+      <aside className="map-panel map-right" data-open={right} inert={!right || state.linking !== null} aria-label="Properties" id="map-properties">
         <Properties editor={editor} state={state} targets={targets} imageUrl={imageUrl} onPicture={onPicture} onOpen={openLinked} />
       </aside>
-      <button type="button" className="map-tab map-tab-left" data-open={left} aria-expanded={left} aria-controls="map-elements" onClick={() => setLeft(!left)}>
+      <button type="button" className="map-tab map-tab-left" data-open={left} aria-expanded={left} aria-controls="map-elements" onClick={() => openLeft(!left)}>
         ELEMENTS (E)
       </button>
-      <button type="button" className="map-tab map-tab-right" data-open={right} aria-expanded={right} aria-controls="map-properties" onClick={() => setRight(!right)}>
+      <button type="button" className="map-tab map-tab-right" data-open={right} aria-expanded={right} aria-controls="map-properties" onClick={() => openRight(!right)}>
         PROPERTIES (R)
       </button>
       {state.linking && <LinkPicker key={state.linking} editor={editor} state={state} targets={targets} />}
@@ -515,18 +564,6 @@ export default function MapView(props: Props) {
           {tip.text}
         </div>
       )}
-      <div className="map-toast" role="status" hidden={!state.toast}>
-        {gone ? (
-          <>
-            {gone.length > 1 ? `${gone.length} elements deleted.` : `${called(gone[0])} deleted.`}
-            <button type="button" onClick={editor.undo}>
-              Undo
-            </button>
-          </>
-        ) : (
-          state.toast?.text
-        )}
-      </div>
       {children}
     </div>
   );
