@@ -11,6 +11,7 @@ import * as entitiesApi from "./api/entities";
 import * as entriesApi from "./api/entries";
 import * as api from "./api/images";
 import { line, marker, region } from "./map/fixtures";
+import * as trace from "./map/trace";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
@@ -39,6 +40,7 @@ vi.mock("./api/entries", () => ({
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
 }));
+vi.mock("./map/trace", async (importOriginal) => ({ ...(await importOriginal<typeof trace>()), traced: vi.fn() }));
 vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
@@ -468,6 +470,7 @@ test("MAP-17 a picture is copied into the campaign only when it is added to the 
   press("Choose File…");
   expect(await screen.findByText("World.png (1000×500)")).toBeTruthy();
   expect(m.addMapPicture).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("radio", { name: /^On “Surface”/ }));
   press("Add to map");
   await waitFor(() => expect(m.addMapPicture).toHaveBeenCalledWith("C:/P/World.png"));
   await waitFor(() => expect(last()?.[1]).toMatchObject({ canvas: { w: 2000, h: 1000 }, background: { image: "copy", opacity: 1 } }));
@@ -800,4 +803,67 @@ test("MAP-12 Properties of the map can import a picture, and Help names every wa
   press("Help");
   const help = document.querySelector(".map-help")?.textContent ?? "";
   for (const word of ["Space", "Alt", "Shift", "corner", "Double-click", "Shift+F10", "Enter", "Ctrl+Z", "wheel"]) expect(help).toContain(word);
+});
+
+async function choose(path: string, file: Awaited<ReturnType<typeof api.readMapFile>>) {
+  m.pickMapFile.mockResolvedValue(path);
+  m.readMapFile.mockResolvedValue(file);
+  m.addMapPicture.mockResolvedValue("copy");
+  press("Map menu");
+  real(screen.getByRole("menuitem", { name: "Import a picture or SVG…" }));
+  press("Choose File…");
+  await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain(path.split("/").pop()));
+}
+const PNG = { url: "data:image/png;base64,AA==" };
+
+test("MAP-17 an import goes on a new map named after its file unless the user picks the open one", async () => {
+  maps.push(map("c", "world"));
+  await openMap();
+  await choose("C:/P/World.png", PNG);
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: /^On a new map/ }).checked).toBe(true);
+  press("Add to map");
+  await waitFor(() => expect(m.createMap).toHaveBeenCalledWith("World 2", expect.objectContaining({ canvas: { w: 2000, h: 1000 }, background: { image: "copy", opacity: 1 }, elements: [] })));
+  expect(await screen.findByRole("button", { name: "World 2" })).toBeTruthy();
+  expect(m.setMapDocument).not.toHaveBeenCalled();
+});
+
+test("MAP-17 an empty map takes the import without asking where", async () => {
+  maps = [];
+  await openMap();
+  await choose("C:/P/World.png", PNG);
+  expect(screen.queryByRole("radio", { name: /^On/ })).toBeNull();
+  press("Add to map");
+  await waitFor(() => expect(m.createMap).toHaveBeenCalledWith("New Map", expect.objectContaining({ background: { image: "copy", opacity: 1 } })));
+});
+
+test("MAP-17 a traced drawing is shown before it is accepted, and says what it replaces", async () => {
+  const pen = { drawImage: () => undefined, getImageData: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }) };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(pen as unknown as GPUCanvasContext);
+  vi.mocked(trace.traced).mockResolvedValue([region("t1", SQUARE), region("t2", SQUARE, { terrain: "water" })]);
+  await openMap();
+  await choose("C:/P/World.png", PNG);
+  fireEvent.click(screen.getByRole("radio", { name: /^Convert to drawing/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /^On “Surface”.*Everything on it is replaced/ }));
+  press("Trace picture");
+  expect(await screen.findByText("2 regions found.")).toBeTruthy();
+  expect(screen.getByRole("dialog").querySelectorAll(".map-preview path")).toHaveLength(2);
+  press("Accept drawing");
+  await waitFor(() => expect(last()?.[1].elements.map((e) => e.id)).toEqual(["t1", "t2"]));
+  expect(screen.getByText("The map was replaced by 2 traced regions.")).toBeTruthy();
+  real(within(document.querySelector(".map-toast") as HTMLElement).getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(last()[1].elements).toHaveLength(3));
+});
+
+test("MAP-17 the shapes of an SVG are shown before they are added, in their own proportions on a new map", async () => {
+  Object.assign(SVGElement.prototype, {
+    getTotalLength: () => 40,
+    getPointAtLength: (at: number) => ({ x: at < 20 ? Math.min(at, 10) : Math.max(30 - at, 0), y: at < 10 ? 0 : at < 20 ? at - 10 : at < 30 ? 10 : 40 - at }),
+    transform: { baseVal: { consolidate: () => null } },
+  });
+  await openMap();
+  await choose("C:/P/isle.svg", { svg: '<svg viewBox="0 0 10 20"><rect width="10" height="10"/></svg>' });
+  expect(screen.getByRole("dialog").querySelectorAll(".map-preview path")).toHaveLength(1);
+  press("Add to map");
+  await waitFor(() => expect(m.createMap).toHaveBeenCalledWith("isle", expect.objectContaining({ canvas: { w: 1000, h: 2000 } })));
+  expect(m.createMap.mock.calls[0][1].elements).toMatchObject([{ kind: "region", terrain: "land" }]);
 });

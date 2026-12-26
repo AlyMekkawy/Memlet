@@ -237,7 +237,7 @@ export default function MapView(props: Props) {
 
   useEffect(() => {
     if (!state.toast) return;
-    const timer = setTimeout(editor.quiet, state.toast.gone ? TOAST_UNDO : TOAST);
+    const timer = setTimeout(editor.quiet, state.toast.gone || state.toast.undo ? TOAST_UNDO : TOAST);
     return () => clearTimeout(timer);
   }, [editor, state.toast]);
 
@@ -547,15 +547,11 @@ export default function MapView(props: Props) {
       <span className="map-coords" ref={coords} />
       <div className="map-hints">
         <div className="map-toast" role="status" hidden={!state.toast}>
-          {gone ? (
-            <>
-              {gone.length > 1 ? `${gone.length} elements deleted.` : `${called(gone[0])} deleted.`}
-              <button type="button" onClick={editor.undo}>
-                Undo
-              </button>
-            </>
-          ) : (
-            state.toast?.text
+          {gone ? `${gone.length > 1 ? `${gone.length} elements` : called(gone[0])} deleted.` : state.toast?.text}
+          {(gone || state.toast?.undo) && (
+            <button type="button" onClick={editor.undo}>
+              Undo
+            </button>
           )}
         </div>
         {drawing && (

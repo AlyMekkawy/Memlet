@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { EntitySummary } from "../api/bindings/EntitySummary";
-import { canvasFor, converted, pieces, told } from "./convert";
+import { canvasFor, converted, pieces, stretched, told } from "./convert";
+import { marker, region } from "./fixtures";
 import type { Point } from "./geometry";
 
 const SVG = `<svg viewBox="0 10 100 50"><path id="dread-wood" d="M0 0" style="fill:red" data-entity="Dread"/>
@@ -38,4 +39,9 @@ test("MAP-16 islands of one shape stay, its holes don't", () => {
 test("MAP-16 the canvas is 2000 long and keeps the picture's shape", () => {
   expect(canvasFor({ w: 1920, h: 946 })).toEqual({ w: 2000, h: 985 });
   expect(canvasFor({ w: 500, h: 1000 })).toEqual({ w: 1000, h: 2000 });
+});
+
+test("MAP-17 shapes from another canvas are stretched onto this one", () => {
+  const shapes = [region("r", [[0, 0], [100, 0], [100, 50]]), marker("m", 50, 25)];
+  expect(stretched(shapes, { w: 100, h: 50 }, { w: 200, h: 200 })).toMatchObject([{ points: [[0, 0], [200, 0], [200, 200]] }, { x: 100, y: 100 }]);
 });

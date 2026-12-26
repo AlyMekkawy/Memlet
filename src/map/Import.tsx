@@ -3,22 +3,24 @@ import { useReturn } from "./Menus";
 import type { MapElement } from "../api/bindings/MapElement";
 import { messageOf } from "../api/campaign";
 import type { MapFile } from "../api/images";
-import { canvasFor, converted, type Size } from "./convert";
+import { canvasFor, converted, shapeSize, type Size } from "./convert";
+import { pathOf } from "./geometry";
 import { Slide } from "./Panels";
 import { LEAST_DETAIL, MOST_DETAIL, type Pixels, TRACE_SIDE, traced } from "./trace";
 
 export type Brought =
   | { kind: "picture"; path: string; canvas: Size }
   | { kind: "drawing"; path: string; canvas: Size; elements: MapElement[] }
-  | { kind: "shapes"; elements: MapElement[] };
+  | { kind: "shapes"; path: string; canvas: Size; elements: MapElement[] };
 type Props = {
   canvas: Size;
+  here: { name: string; picture: boolean } | null;
   pick: () => Promise<string | null>;
   read: (path: string) => Promise<MapFile>;
-  onDone: (brought: Brought) => Promise<void>;
+  onDone: (brought: Brought, fresh: boolean) => Promise<void>;
   onClose: () => void;
 };
-type Chosen = { path: string; name: string; image: HTMLImageElement | null; shapes: MapElement[] };
+type Chosen = { path: string; name: string; image: HTMLImageElement | null; canvas: Size; shapes: MapElement[] };
 type Mode = "keep" | "convert";
 
 function loaded(url: string) {
@@ -42,10 +44,11 @@ function pixelsOf(image: HTMLImageElement): Pixels {
   return pen.getImageData(0, 0, paper.width, paper.height);
 }
 
-export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
+export default function Import({ canvas, here, pick, read, onDone, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [mode, setMode] = useState<Mode>("keep");
+  const [fresh, setFresh] = useState(here !== null);
   const [detail, setDetail] = useState(5);
   const [percent, setPercent] = useState<number | null>(null);
   const [found, setFound] = useState<MapElement[] | null>(null);
@@ -53,7 +56,7 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
   const [problem, setProblem] = useState("");
   const svg = chosen !== null && chosen.image === null;
   const image = chosen?.image;
-  const size = image && canvasFor({ w: image.naturalWidth || 1, h: image.naturalHeight || 1 });
+  const outlines = svg ? chosen.shapes : (found ?? []);
 
   useEffect(() => dialog.current?.showModal(), []);
   useReturn();
@@ -77,33 +80,30 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
       const file = await read(path);
       const name = path.split(/[\\/]/).pop() ?? path;
       setFound(null);
-      if ("url" in file) return setChosen({ path, name, image: await loaded(file.url), shapes: [] });
-      const shapes = converted(file.svg, canvas, [], "land")?.elements;
+      if ("url" in file) {
+        const image = await loaded(file.url);
+        const size = canvasFor({ w: image.naturalWidth || 1, h: image.naturalHeight || 1 });
+        return setChosen({ path, name, image, canvas: size, shapes: [] });
+      }
+      const size = shapeSize(file.svg) ?? canvas;
+      const shapes = converted(file.svg, size, [], "land")?.elements;
       if (!shapes?.length) throw { message: "This SVG has no shapes that can be drawn." };
-      setChosen({ path, name, image: null, shapes });
+      setChosen({ path, name, image: null, canvas: size, shapes });
     });
 
   const go = () =>
     trying(async () => {
       if (!chosen) return;
-      if (svg) await onDone({ kind: "shapes", elements: chosen.shapes });
-      else if (image && size && mode === "keep") await onDone({ kind: "picture", path: chosen.path, canvas: size });
-      else if (image && size && found) await onDone({ kind: "drawing", path: chosen.path, canvas: size, elements: found });
-      else if (image && size) setFound(await traced(pixelsOf(image), detail, size, setPercent));
+      const { path, canvas: size, shapes } = chosen;
+      if (!image) await onDone({ kind: "shapes", path, canvas: size, elements: shapes }, fresh);
+      else if (mode === "keep") await onDone({ kind: "picture", path, canvas: size }, fresh);
+      else if (found) await onDone({ kind: "drawing", path, canvas: size, elements: found }, fresh);
+      else setFound(await traced(pixelsOf(image), detail, size, setPercent));
     });
 
-  const option = (value: Mode, title: string, text: string) => (
-    <label className={mode === value ? "map-option map-option-on" : "map-option"}>
-      <input
-        type="radio"
-        name="map-import"
-        value={value}
-        checked={mode === value}
-        onChange={() => {
-          setMode(value);
-          setFound(null);
-        }}
-      />
+  const option = (group: string, on: boolean, choose: () => void, title: string, text: string) => (
+    <label className={on ? "map-option map-option-on" : "map-option"}>
+      <input type="radio" name={group} checked={on} onChange={choose} />
       <span>
         <b>{title}</b>
         <br />
@@ -112,12 +112,31 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
     </label>
   );
 
+  const turn = (to: Mode) => () => {
+    setMode(to);
+    setFound(null);
+  };
+  const effect = svg
+    ? "The shapes are added on top of what is there."
+    : mode === "convert"
+      ? "Everything on it is replaced. Undo brings it back."
+      : here?.picture
+        ? "The picture takes the place of its background."
+        : "The picture goes behind what is there.";
+
   return (
     <dialog ref={dialog} className="map-dialog" aria-labelledby="map-import-title" onClose={onClose}>
       <div>
         <h2 id="map-import-title">Import a map picture</h2>
         <div className="map-chooser">
-          <div className="map-preview">{image && <img src={image.src} alt="" />}</div>
+          <div className="map-preview">
+            {image && <img src={image.src} alt="" />}
+            {chosen && outlines.length > 0 && (
+              <svg viewBox={`0 0 ${chosen.canvas.w} ${chosen.canvas.h}`} aria-hidden="true">
+                {outlines.map((e) => e.kind !== "marker" && <path key={e.id} d={pathOf(e.points, e.smooth, e.kind === "region")} />)}
+              </svg>
+            )}
+          </div>
           <div>
             <button type="button" className="map-btn" disabled={busy} onClick={() => void choose()}>
               Choose File…
@@ -132,14 +151,16 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
           </div>
         </div>
         {svg ? (
-          <div className="map-small">The shapes are added on top of what is on the map. You correct them with the normal tools.</div>
+          <div className="map-small">You correct the shapes with the normal tools.</div>
         ) : (
           <>
-            {option("keep", "Keep as picture", "The picture is the background. You draw over it.")}
+            {option("map-import", mode === "keep", turn("keep"), "Keep as picture", "The picture is the background. You draw over it.")}
             {option(
-              "convert",
+              "map-import",
+              mode === "convert",
+              turn("convert"),
               "Convert to drawing",
-              "The app guesses regions and lines from the picture. You correct them with the normal tools.",
+              "The app guesses regions from the picture. You correct them, and draw rivers and roads yourself.",
             )}
             {mode === "convert" && (
               <div>
@@ -158,6 +179,12 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
             )}
           </>
         )}
+        {here && (
+          <div className="map-options">
+            {option("map-place", fresh, () => setFresh(true), "On a new map", "This map stays as it is.")}
+            {option("map-place", !fresh, () => setFresh(false), `On “${here.name}”`, effect)}
+          </div>
+        )}
         {percent !== null && (
           <div>
             <progress className="map-progress" max={100} value={percent} aria-label="Tracing" />
@@ -168,7 +195,7 @@ export default function Import({ canvas, pick, read, onDone, onClose }: Props) {
           <div className="map-small" role="status">
             <b>{found.length === 1 ? "1 region found." : `${found.length} regions found.`}</b>{" "}
             {found.length > 0
-              ? "Terrain types are guesses; you correct them afterwards. Accept to replace the map with this drawing (the picture stays behind it at 40%), or move the Detail slider and trace again."
+              ? "Terrain types are guesses; you correct them afterwards. The picture stays behind them at 40%. Not close enough? Move the Detail slider and trace again."
               : "Move the Detail slider and trace again, or keep it as a picture."}
           </div>
         )}

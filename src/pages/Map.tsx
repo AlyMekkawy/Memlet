@@ -19,7 +19,7 @@ import {
   renameMap,
   setMapDocument,
 } from "../api/images";
-import { blankMap, canvasFor, converted, sizeOf, told } from "../map/convert";
+import { blankMap, canvasFor, converted, sizeOf, stretched, told } from "../map/convert";
 import { MapEditor } from "../map/editor";
 import Import, { type Brought } from "../map/Import";
 import { targetsOf } from "../map/links";
@@ -31,10 +31,10 @@ import { useEntries, useReloading } from "../state/entries";
 import type { Kept, Keeping } from "../state/places";
 
 const NONE: MapSummary[] = [];
-function newName(maps: MapSummary[]) {
+function newName(maps: MapSummary[], base = "New Map") {
   const taken = maps.map((m) => m.name.toLowerCase());
   for (let n = 1; ; n++) {
-    const name = n === 1 ? "New Map" : `New Map ${n}`;
+    const name = n === 1 ? base : `${base} ${n}`;
     if (!taken.includes(name.toLowerCase())) return name;
   }
 }
@@ -69,8 +69,10 @@ export default function MapPage({ kept, keep, mapId, onShow, onMade, onOpenEntry
   const { value: maps, error } = useReloading(listMaps, NONE, onImagesChanged);
   const [born, setBorn] = useState<{ id: string; key: string } | null>(null);
   const [count, setCount] = useState(0);
+  const [coming, setComing] = useState("");
   if (maps === NONE) return <section className="map-page">{error && <p role="alert">{error}</p>}</section>;
   const wanted = mapId ?? maps[0]?.id;
+  if (wanted === coming && !maps.some((m) => m.id === coming)) return <section className="map-page" />;
   const map = maps.find((m) => m.id === wanted) ?? (wanted === NEW_MAP || wanted === born?.id ? undefined : maps[0]);
   const fresh = `${NEW_MAP}${count}`;
   const key = !map ? (born?.id === wanted ? (born?.key ?? fresh) : fresh) : map.id === born?.id ? born.key : map.id;
@@ -91,6 +93,10 @@ export default function MapPage({ kept, keep, mapId, onShow, onMade, onOpenEntry
           setBorn({ id, key });
           onMade(id);
         }}
+        onImported={(id) => {
+          setComing(id);
+          onShow(id);
+        }}
         onOpenEntry={onOpenEntry}
       />
     </section>
@@ -105,6 +111,7 @@ type OpenedProps = {
   onShow: (id: string) => void;
   onBlank: () => void;
   onMade: (id: string) => void;
+  onImported: (id: string) => void;
   onOpenEntry: (entry: EntrySummary) => void;
 };
 
@@ -133,7 +140,7 @@ function Opened(props: OpenedProps) {
   );
 }
 
-function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, loaded }: OpenedProps & { loaded: Loaded }) {
+function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onImported, onOpenEntry, loaded }: OpenedProps & { loaded: Loaded }) {
   const known = useEntities();
   const { entries } = useEntries();
   const targets = useMemo(() => targetsOf(entries, known.entities, known.types), [entries, known.entities, known.types]);
@@ -194,27 +201,30 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
     }
   }
 
-  async function bring(brought: Brought) {
-    const now = editor.state.map;
+  async function bring(brought: Brought, fresh: boolean) {
+    const on = fresh ? new MapEditor(blankMap(brought.canvas), () => undefined) : editor;
+    const now = on.state.map;
     if (brought.kind === "shapes") {
-      editor.addAll(brought.elements);
-      editor.say(`${brought.elements.length} shapes added.`);
+      on.addAll(stretched(brought.elements, brought.canvas, now.canvas));
+      on.say(`${brought.elements.length === 1 ? "1 shape" : `${brought.elements.length} shapes`} added.`, true);
     } else {
       const image = await addMapPicture(brought.path);
-      const traced = brought.kind === "drawing";
-      editor.replace({
+      const drawing = brought.kind === "drawing";
+      on.replace({
         ...now,
         canvas: brought.canvas,
-        background: { image, opacity: traced ? 0.4 : 1 },
-        elements: traced ? brought.elements : now.elements,
+        background: { image, opacity: drawing ? 0.4 : 1 },
+        elements: drawing ? brought.elements : now.elements,
       });
-      editor.say(
-        traced
-          ? `${brought.elements.length} regions added. Fix terrain and names with the normal tools.`
-          : "Picture added as a locked background. Draw over it.",
-      );
-      setFits(fits + 1);
+      if (drawing) on.say(`The map was replaced by ${brought.elements.length} traced ${brought.elements.length === 1 ? "region" : "regions"}.`, true);
+      else on.say("The picture is now the background. Draw over it.", true);
     }
+    if (fresh) {
+      const file = brought.path.split(/[\\/]/).pop() ?? "";
+      const made = await createMap(newName(await listMaps(), file.replace(/\.[^.]+$/, "") || undefined), on.state.map);
+      return onImported(made.map.id);
+    }
+    if (brought.kind !== "shapes") setFits(fits + 1);
     setImporting(false);
   }
 
@@ -235,6 +245,9 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
       </>
     )
   );
+
+  const { elements, background } = editor.state.map;
+  const filled = elements.length > 0 || background.image !== null;
 
   return (
     <MapView
@@ -266,6 +279,7 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
       {importing && (
         <Import
           canvas={editor.state.map.canvas}
+          here={filled ? { name: map?.name ?? newName(maps), picture: background.image !== null } : null}
           pick={pickMapFile}
           read={readMapFile}
           onDone={bring}

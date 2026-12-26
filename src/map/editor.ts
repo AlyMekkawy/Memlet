@@ -29,7 +29,7 @@ export type EditorState = {
   snap: Point | null;
   copied: MapElement[];
   linking: string | null;
-  toast: { text: string; gone?: MapElement[] } | null;
+  toast: { text: string; gone?: MapElement[]; undo?: boolean } | null;
 };
 
 const STEPS = 200;
@@ -102,8 +102,8 @@ export class MapEditor {
     this.watching.forEach((run) => run());
   }
 
-  say(text: string) {
-    this.set({ toast: { text } });
+  say(text: string, undo = false) {
+    this.set({ toast: { text, undo } });
   }
   quiet = () => this.set({ toast: null });
 

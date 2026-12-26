@@ -80,6 +80,20 @@ export const outlineOf: Outline = ({ tag, shape, transform }) => {
   }
 };
 
+export function shapeSize(text: string): Size | null {
+  const [, , w, h] = readOverlay(text)?.viewBox?.split(" ").map(Number) ?? [];
+  return w > 0 && h > 0 ? canvasFor({ w, h }) : null;
+}
+
+export function stretched(elements: MapElement[], from: Size, to: Size): MapElement[] {
+  const place = ([x, y]: Point): Point => [Number(((x / from.w) * to.w).toFixed(1)), Number(((y / from.h) * to.h).toFixed(1))];
+  return elements.map((e) => {
+    if (e.kind !== "marker") return { ...e, points: e.points.map(place) };
+    const [x, y] = place([e.x, e.y]);
+    return { ...e, x, y };
+  });
+}
+
 export function converted(
   text: string,
   canvas: Size,
