@@ -91,7 +91,7 @@ test("TRN-14 unfinished jobs take one quiet button that leads to their entries",
 
 const showEntry = async (part: Partial<Jobs>) => {
   a.listJobs.mockResolvedValue(jobs(part));
-  render(<Transcribe entry="e" open={false} onClose={vi.fn()} />);
+  render(<Transcribe entry="e" date="" open={false} onClose={vi.fn()} />);
   await waitFor(() => expect(a.listJobs).toHaveBeenCalled());
 };
 

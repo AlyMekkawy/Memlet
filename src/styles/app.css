@@ -45,7 +45,12 @@ html,body,#root{height:100%}
 .app-work .at-meta{font-variant-numeric:tabular-nums}
 .app>.app-job{order:0;flex:none;align-items:stretch}
 .app-job-row{display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
-.app-transcribe{margin:var(--space-4) 0}
+.at-files~.app-form-title,.app-actions~h4.app-form-title,.at-meta~h4.app-form-title{margin-top:var(--space-5)}
+.app-form-title{margin:0;font:700 21px/1.3 var(--font-display);color:var(--ink)}
+:is(.app-transcribe,.app-version) .at-check-label{min-width:0;max-width:100%;min-height:24px}
+:is(.app-transcribe,.app-version) .at-select{min-width:0;max-width:100%;text-overflow:ellipsis}
+.app-transcribe .at-range{height:24px}
+.app-caveat p{margin:var(--space-1) 0 0}
 :is(.app-transcribe,.app-version) button:disabled{opacity:.7;cursor:default}
 .at-tabs{--tabs:44px;position:sticky;top:0;z-index:2;container-type:scroll-state;flex:none;align-items:center;min-height:var(--tabs);margin:var(--space-3) 0 0;background:var(--parchment)}
 @container scroll-state(stuck:top){.at-tabs::before{content:"";position:absolute;inset:auto 0 100%;height:var(--space-8);background:inherit}}
@@ -57,8 +62,6 @@ html,body,#root{height:100%}
 .app-places{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}
 .app-tracks{min-width:0;margin:var(--space-3) 0;padding:0;border:0}
 .app-tracks>.at-check-label{margin-top:var(--space-2)}
-:root .app-tracks .at-check[type=radio]{border-radius:50%}
-:root .app-tracks .at-check[type=radio]:checked{background:radial-gradient(var(--ink) 0 35%,transparent 42%)}
 .app-tracks .app-actions{margin:var(--space-2) 0}
 :is(.app-transcribe,.app-version .at-confirm){margin-block:var(--space-3) var(--space-4)}
 .app-speakers{flex-basis:100%}

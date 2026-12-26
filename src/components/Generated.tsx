@@ -222,8 +222,9 @@ function Caveat({ said, children }: { said: string; children: ReactNode }) {
 type Asks = { scripts: Version[]; from?: string; onClose?: () => void };
 
 export function Rewrite({ scripts, from = scripts[0]?.id, onClose }: Asks) {
-  const { running } = useJobs();
-  const [preset, setPreset] = useState("recap");
+  const { running, asked } = useJobs();
+  const [picked, setPicked] = useState<string | null>(null);
+  const preset = picked ?? asked?.preset ?? "recap";
   const [source, setSource] = useState(from);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -252,7 +253,7 @@ export function Rewrite({ scripts, from = scripts[0]?.id, onClose }: Asks) {
       }}
     >
       <div className="app-actions">
-        <PresetPick value={preset} onPick={setPreset} />
+        <PresetPick value={preset} onPick={setPicked} />
         {scripts.length > 1 && (
           <label className="at-check-label">
             From the transcript of

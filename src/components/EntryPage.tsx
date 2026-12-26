@@ -454,6 +454,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       {able && (
         <Transcribe
           entry={entry.id}
+          date={entry.type === "session" ? date : ""}
           open={transcribing}
           onClose={() => {
             setTranscribing(false);

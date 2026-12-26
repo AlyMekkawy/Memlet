@@ -4,6 +4,7 @@ import type { Jobs } from "../api/bindings/Jobs";
 import type { Preset } from "../api/bindings/Preset";
 import type { Unfinished } from "../api/bindings/Unfinished";
 import { listJobs, listPresets, onJobsChanged, stopJob } from "../api/ai";
+import { messageOf } from "../api/campaign";
 import { closeHeard, closePopouts } from "../api/entries";
 import { saveThenClose } from "./autosave";
 import { useReloading } from "./entries";
@@ -14,10 +15,11 @@ export const useJobs = () => useReloading(listJobs, NONE, onJobsChanged).value;
 
 export function usePresets() {
   const [presets, setPresets] = useState<Preset[]>([]);
+  const [error, setError] = useState("");
   useEffect(() => {
-    listPresets().then(setPresets, () => undefined);
+    listPresets().then(setPresets, (e) => setError(messageOf(e)));
   }, []);
-  return presets;
+  return { presets, error };
 }
 
 const STEPS: Record<Job["step"], [string, string]> = {
@@ -30,6 +32,10 @@ export const phaseOf = ({ step }: Job) => STEPS[step].join(", ");
 
 export const percentOf = ({ done }: Job) => `${Math.floor(done * 100)}%`;
 
+const minutesOf = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`);
+
+export const lengthOf = (seconds: number) => minutesOf(Math.max(1, Math.round(seconds / 60)));
+
 const ENOUGH = 0.02;
 let pace = { step: "", from: 0, began: 0, done: 0, left: "" };
 
@@ -37,8 +43,7 @@ export function leftOf({ id, step, done }: Job, now = Date.now()) {
   if (pace.step !== `${id} ${step}`) pace = { step: `${id} ${step}`, from: done, began: now, done, left: "" };
   if (done === pace.done || done - pace.from < ENOUGH) return pace.left;
   const minutes = Math.round(((1 - done) * (now - pace.began)) / (done - pace.from) / 60_000);
-  const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-  pace = { ...pace, done, left: `${minutes < 1 ? "less than a minute" : `about ${time}`} left in this step` };
+  pace = { ...pace, done, left: `${minutes < 1 ? "less than a minute" : `about ${minutesOf(minutes)}`} left in this step` };
   return pace.left;
 }
 
