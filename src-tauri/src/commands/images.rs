@@ -5,6 +5,7 @@ use tauri::{AppHandle, State};
 
 use super::campaign::AppState;
 use crate::campaign::images::{ImportedMaps, MapOverlay, Refused, read_image};
+use crate::campaign::timing::AddedAvatars;
 use crate::error::AppError;
 use crate::store::maps::MapSummary;
 use crate::store::portraits::Portrait;
@@ -73,6 +74,20 @@ pub fn portrait_reorder(
     later: bool,
 ) -> Result<(), AppError> {
     state.changing(&app, |s| s.move_portrait(&id, later))
+}
+
+#[tauri::command(async)]
+pub fn avatar_list(state: State<AppState>) -> Result<Vec<String>, AppError> {
+    state.with_session(|s| s.list_avatars())
+}
+
+#[tauri::command(async)]
+pub fn avatar_add(
+    app: AppHandle,
+    state: State<AppState>,
+    paths: Vec<PathBuf>,
+) -> Result<AddedAvatars, AppError> {
+    state.changing(&app, |s| s.add_avatars(&paths))
 }
 
 #[tauri::command(async)]

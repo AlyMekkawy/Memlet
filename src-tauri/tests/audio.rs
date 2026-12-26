@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use memlet_lib::ai::audio::{self, Wav, extract, preview};
+use memlet_lib::ai::audio::{self, Part, Wav, extract, mix, preview};
 use memlet_lib::ai::helper::Stop;
 
 fn fixture(name: &str) -> PathBuf {
@@ -149,4 +149,76 @@ fn trn_17_a_preview_is_a_short_piece_around_the_loudest_part_of_one_track() {
     assert!(loud(&samples).is_some());
     assert!(samples.len() <= 21 * 16_000);
     assert!(preview(&fixture("tones.mkv"), 5).is_err());
+}
+
+fn sound(wav: &[u8]) -> Vec<i16> {
+    assert_eq!(&wav[..4], b"RIFF");
+    let pairs = wav[44..].as_chunks().0.iter();
+    pairs.map(|pair| i16::from_le_bytes(*pair)).collect()
+}
+
+fn both(from: f64, to: f64) -> [Part; 2] {
+    [(0, 1.0, vec![(from, to)]), (1, 1.0, vec![(from, to)])]
+}
+
+#[test]
+fn trn_23_pieces_of_a_recording_fit_together_and_stay_in_step() {
+    for name in ["tones.mkv", "tones.mp4", "tones-opus.mkv"] {
+        let piece = |from, to| sound(&mix(&fixture(name), &both(from, to), from, to).unwrap());
+        let whole = piece(0.0, 5.0);
+        assert_eq!(whole.len(), 5 * 16_000, "{name}");
+        near(loud(&whole[..40_000]), 1.0, 2.0);
+        near(loud(&whole[40_000..]), 0.5, 1.5);
+        let mut joined = Vec::new();
+        for (from, to) in [(0.0, 1.3), (1.3, 1.7), (1.7, 3.4), (3.4, 5.0)] {
+            joined.extend(piece(from, to));
+        }
+        assert_eq!(joined.len(), whole.len(), "{name}");
+        let apart = |(a, b): (&i16, &i16)| (i32::from(*a) - i32::from(*b)).abs();
+        let most = whole.iter().zip(&joined).map(apart).max().unwrap();
+        let peak = whole.iter().map(|s| s.unsigned_abs()).max().unwrap();
+        assert!(most * 20 < i32::from(peak), "{name} {most} of {peak}");
+    }
+}
+
+#[test]
+fn trn_23_only_the_asked_times_of_each_track_are_heard() {
+    let parts: [Part; 2] = [
+        (0, 1.0, vec![(1.5, 1.8)]),
+        (1, 2.0, vec![(3.0, 3.2), (3.6, 9.0)]),
+    ];
+    let made = sound(&mix(&fixture("tones.mkv"), &parts, 1.0, 4.5).unwrap());
+    let level = |from: f64, to: f64| {
+        let at = |s: f64| ((s - 1.0) * 16_000.0) as usize;
+        made[at(from)..at(to)]
+            .iter()
+            .map(|s| s.unsigned_abs())
+            .max()
+    };
+    assert_eq!(level(1.0, 1.45), Some(0));
+    assert!(level(1.5, 1.8) > Some(600));
+    assert_eq!(level(1.85, 2.9), Some(0));
+    assert_eq!(level(3.25, 3.55), Some(0));
+    let louder = f32::from(level(3.65, 3.95).unwrap());
+    let plain = sound(&mix(&fixture("tones.mkv"), &both(3.0, 4.0), 3.0, 4.0).unwrap());
+    let plain = plain[4_000..12_000].iter().map(|s| s.unsigned_abs()).max();
+    let times = louder / f32::from(plain.unwrap());
+    assert!((times - 2.0).abs() < 0.1, "{times}");
+}
+
+#[test]
+fn trn_23_a_piece_stops_where_the_recording_ends() {
+    let made = sound(&mix(&fixture("tones.mkv"), &both(4.0, 9.0), 4.0, 9.0).unwrap());
+    assert!((made.len() as f64 / 16_000.0 - 1.0).abs() < 0.1);
+    let after = mix(&fixture("tones.mkv"), &both(60.0, 65.0), 60.0, 65.0).unwrap();
+    assert_eq!(sound(&after).len(), 0);
+    assert!(
+        mix(
+            &fixture("tones.mkv"),
+            &[(7, 1.0, vec![(0.0, 1.0)])],
+            0.0,
+            1.0
+        )
+        .is_err()
+    );
 }

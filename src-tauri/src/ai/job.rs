@@ -7,14 +7,15 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::audio::{RATE, extract, seconds};
+use super::audio::{RATE, Wav, extract, seconds};
 use super::engine::{self, Engine};
 use super::helper::Stop;
 use super::notes::{self, Writer, found_ollama, instructions, write_notes};
 use super::parts::{PartKind, enough_space, is_ready};
 use super::speakers::{Listen, Listener};
-use super::transcript::{Heard, Journal, Plan, Seen, plan_of, script, write};
+use super::transcript::{Heard, Journal, Plan, Seen, plan_of, script, spans, write};
 use super::{Ai, Told, held};
+use crate::campaign::timing::{Timing, Track, write_timing};
 use crate::campaign::versions::{VersionKind, version_file};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{failed, read_text, write_atomic};
@@ -145,7 +146,7 @@ impl Work {
         }
     }
 
-    fn transcribe(&mut self, journal: &mut Journal) -> Result<(), AppError> {
+    fn transcribe(&mut self, journal: &mut Journal) -> Result<Timing, AppError> {
         let plan = journal.plan.clone();
         if Seen::of(&plan.recording)? != plan.seen {
             return Err(refused(
@@ -183,7 +184,24 @@ impl Work {
             &temp,
             &stop,
             &mut |done, using| self.at(Step::Transcribing, done, Some(using)),
-        )
+        )?;
+        let heard = |track: usize, wav: &Wav| Track {
+            track,
+            gain: wav.gain(),
+        };
+        let name = plan.recording.file_name();
+        Ok(Timing {
+            recording: name.map(|name| name.to_string_lossy().into_owned()),
+            size: plan.seen.size,
+            seconds: wavs.iter().map(Wav::seconds).fold(0.0, f64::max),
+            mic: plan
+                .mic
+                .zip(wavs.get(1))
+                .map(|(track, wav)| heard(track, wav)),
+            others: Some(heard(plan.others, &wavs[0])),
+            lines: spans(&journal.plan, &journal.parts),
+            ..Default::default()
+        })
     }
 
     fn note(&mut self, plan: &Plan, script: &str) -> Result<(), AppError> {
@@ -210,7 +228,8 @@ impl Work {
     fn whole(&mut self, mut journal: Journal) -> Result<(), AppError> {
         let written = made(&journal.plan, VersionKind::Transcript);
         if !written.is_file() {
-            self.transcribe(&mut journal)?;
+            let timing = self.transcribe(&mut journal)?;
+            write_timing(&written, &timing)?;
             write_atomic(&written, script(&journal.plan, &journal.parts))?;
             self.ai.tell(Told::Made);
         }

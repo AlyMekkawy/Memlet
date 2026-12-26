@@ -12,6 +12,7 @@ pub mod recovery;
 mod rename;
 pub mod save;
 mod svg;
+pub mod timing;
 pub mod versions;
 
 use reconcile::FileTable;

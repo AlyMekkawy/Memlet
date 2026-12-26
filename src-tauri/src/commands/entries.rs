@@ -1,10 +1,18 @@
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State};
 
 use super::campaign::{AppState, EntryChanged};
+use crate::ai::audio::mix;
 use crate::campaign::save::{EntryFull, EntryPatch, EntrySaved};
+use crate::campaign::timing::Timing;
 use crate::campaign::versions::{Version, VersionText};
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::store::entries::{EntrySummary, EntryType};
+
+const LONGEST_PIECE: f64 = 30.0;
 
 pub fn changed(app: &AppHandle, id: String, revision: u64) {
     let _ = app.emit("entry-changed", EntryChanged { id, revision });
@@ -78,6 +86,75 @@ pub fn version_save(
         changed(&app, id, saved.revision);
     }
     Ok(saved)
+}
+
+#[tauri::command(async)]
+pub fn version_timing(state: State<AppState>, id: String) -> Result<Timing, AppError> {
+    state.with_session(|s| s.timing(&id))
+}
+
+#[tauri::command(async)]
+pub fn version_faces(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    faces: BTreeMap<String, String>,
+) -> Result<(), AppError> {
+    state.changing(&app, |s| s.set_faces(&id, faces))
+}
+
+#[tauri::command(async)]
+pub fn version_sound(
+    state: State<AppState>,
+    id: String,
+    from: f64,
+    to: f64,
+    mic: Vec<(f64, f64)>,
+    others: Vec<(f64, f64)>,
+) -> Result<Response, AppError> {
+    Ok(Response::new(state.sound(&id, from, to, &mic, &others)?))
+}
+
+impl AppState {
+    pub fn sound(
+        &self,
+        id: &str,
+        from: f64,
+        to: f64,
+        mic: &[(f64, f64)],
+        others: &[(f64, f64)],
+    ) -> Result<Vec<u8>, AppError> {
+        let refused = |message: &str| AppError::new(ErrorCode::Validation, message);
+        if !(from >= 0.0 && to > from && to - from <= LONGEST_PIECE) {
+            return Err(refused(
+                "Memlet can't play that much of a recording at once.",
+            ));
+        }
+        let timing = self.with_session(|s| s.timing(id))?;
+        let name = timing
+            .recording
+            .filter(|name| Path::new(name).file_name() == Some(name.as_ref()))
+            .ok_or_else(|| {
+                refused("This transcript doesn't say which recording it was made from, so it can't be played.")
+            })?;
+        let file = self.recordings_folder()?.join(&name);
+        let about = file.metadata().map_err(|e| AppError {
+            detail: Some(e.to_string()),
+            ..refused(&format!(
+                "The recording {name} isn't in the recordings folder any more. Put it back to play this transcript."
+            ))
+        })?;
+        if about.len() != timing.size {
+            return Err(refused(&format!(
+                "The recording {name} was changed after this transcript was made, so the two don't fit together any more."
+            )));
+        }
+        let parts: Vec<_> = [(timing.mic, mic), (timing.others, others)]
+            .into_iter()
+            .filter_map(|(heard, times)| Some((heard?.track, heard?.gain, times.to_vec())))
+            .collect();
+        mix(&file, &parts, from, to)
+    }
 }
 
 #[tauri::command(async)]

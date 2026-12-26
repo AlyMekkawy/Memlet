@@ -10,6 +10,7 @@ use super::audio::Wav;
 use super::engine::{Engine, Line};
 use super::helper::Stop;
 use super::speakers::{Listen, Turn, Voice, Voices, same_people};
+use crate::campaign::timing::Span;
 use crate::error::{AppError, ErrorCode};
 use crate::files::failed;
 
@@ -379,7 +380,7 @@ fn time(seconds: f64) -> String {
     format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-pub fn script(plan: &Plan, parts: &[Part]) -> String {
+fn merged(plan: &Plan, parts: &[Part]) -> Vec<Said> {
     let empty = Voices::default();
     let heard: Vec<&Voice> = parts
         .iter()
@@ -422,8 +423,23 @@ pub fn script(plan: &Plan, parts: &[Part]) -> String {
             _ => lines.push(next),
         }
     }
-    let mut seen: Vec<usize> = Vec::new();
     lines
+}
+
+pub fn spans(plan: &Plan, parts: &[Part]) -> Vec<Span> {
+    merged(plan, parts)
+        .iter()
+        .map(|line| Span {
+            start: line.start,
+            end: line.end,
+            mic: line.who.is_none(),
+        })
+        .collect()
+}
+
+pub fn script(plan: &Plan, parts: &[Part]) -> String {
+    let mut seen: Vec<usize> = Vec::new();
+    merged(plan, parts)
         .iter()
         .map(|line| {
             let who = line.who.map_or(ME.into(), |person| {

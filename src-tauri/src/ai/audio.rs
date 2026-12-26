@@ -8,7 +8,7 @@ use rubato::{Fft, FixedSync, Resampler};
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
-use symphonia::core::errors::Error;
+use symphonia::core::errors::{Error, SeekErrorKind};
 use symphonia::core::formats::{FormatReader, SeekMode, SeekTo, Track};
 use symphonia::core::units::{Time, TimeBase};
 
@@ -25,6 +25,8 @@ const CHUNK: usize = 4096;
 const HEADER: u64 = 44;
 const GAP: f64 = 0.05;
 const LATE_SEEK: f64 = 10.0;
+const EDGE: f64 = 0.1;
+const FADE: f64 = 0.02;
 const PREVIEW: f64 = 20.0;
 const PLACES: u32 = 8;
 
@@ -448,35 +450,91 @@ fn piece(recording: &Path, track: usize, from: f64, long: f64) -> Result<Vec<f32
     let track = tracks
         .get(track)
         .ok_or_else(|| unreadable("no such track"))?;
-    if from > 0.0
-        && let Some(time) = Time::try_from_secs_f64((from - LATE_SEEK).max(0.0))
-    {
+    let begin = (from - EDGE).max(0.0);
+    let sought = (begin - LATE_SEEK).max(0.0);
+    if let Some(time) = Time::try_from_secs_f64(sought) {
         let to = SeekTo::Time {
             time,
             track_id: Some(track.id),
         };
-        media.seek(SeekMode::Accurate, to).map_err(unreadable)?;
+        match media.seek(SeekMode::Accurate, to) {
+            Err(Error::SeekError(SeekErrorKind::OutOfRange)) => return Ok(Vec::new()),
+            Err(e) if sought > 0.0 => return Err(unreadable(e)),
+            _ => {}
+        }
     }
-    let mut converter: Option<Converter> = None;
-    let mut made = Vec::new();
     let mut voices = [Voice::new(track)?];
-    each_piece(&mut *media, &mut voices, |_, at, rate, samples| {
-        if at < from {
-            return Ok(true);
+    let (mut read, mut rate, mut starts): (Vec<f32>, usize, Vec<f64>) = (Vec::new(), 0, Vec::new());
+    each_piece(&mut *media, &mut voices, |_, at, now, samples| {
+        if starts.is_empty() {
+            rate = now;
         }
-        if converter.is_none() {
-            converter = Some(Converter::new(rate)?);
+        let start = |read: &[f32]| at - read.len() as f64 / rate as f64;
+        let behind = start(&read) - starts.last().copied().unwrap_or(at);
+        if behind > GAP {
+            read.resize(read.len() + (behind * rate as f64) as usize, 0.0);
         }
-        if let Some(converter) = &mut converter {
-            converter.feed(samples, |more| {
-                made.extend_from_slice(more);
-                Ok(())
-            })?;
-        }
-        Ok(at < from + long)
+        starts.push(start(&read));
+        read.extend_from_slice(samples);
+        Ok(now == rate && at < from + long + EDGE)
     })?;
-    made.truncate((long * RATE as f64) as usize);
+    if starts.is_empty() {
+        return Ok(Vec::new());
+    }
+    starts.sort_by(f64::total_cmp);
+    let early = ((begin - starts[starts.len() / 2]) * rate as f64).round() as i64;
+    if early > 0 {
+        read.drain(..(early as usize).min(read.len()));
+    } else {
+        read.splice(..0, vec![0.0; early.unsigned_abs() as usize]);
+    }
+    let mut made = Vec::new();
+    let mut give = |more: &[f32]| {
+        made.extend_from_slice(more);
+        Ok(())
+    };
+    let mut converter = Converter::new(rate)?;
+    converter.feed(&read, &mut give)?;
+    converter.finish(give)?;
+    let place = |at: f64| (at * RATE as f64).round() as usize;
+    made.drain(..place(from - begin).min(made.len()));
+    made.truncate(place(from + long) - place(from));
     Ok(made)
+}
+
+pub type Part = (usize, f32, Vec<(f64, f64)>);
+
+pub fn mix(recording: &Path, parts: &[Part], from: f64, to: f64) -> Result<Vec<u8>, AppError> {
+    let mut mixed: Vec<f32> = Vec::new();
+    for (track, gain, times) in parts {
+        let wanted = times
+            .iter()
+            .filter(|(start, end)| *start < to && *end > from);
+        let wanted: Vec<_> = wanted.collect();
+        if wanted.is_empty() {
+            continue;
+        }
+        let heard = piece(recording, *track, from, to - from)?;
+        mixed.resize(mixed.len().max(heard.len()), 0.0);
+        for (n, (sum, value)) in mixed.iter_mut().zip(heard).enumerate() {
+            let at = from + n as f64 / RATE as f64;
+            let inside = |(start, end): &&(f64, f64)| {
+                let start = if *start <= from {
+                    1.0
+                } else {
+                    (at - start) / FADE
+                };
+                let end = if *end >= to { 1.0 } else { (end - at) / FADE };
+                start.min(end).clamp(0.0, 1.0)
+            };
+            let open = wanted.iter().map(inside).fold(0.0, f64::max);
+            *sum += value * gain * open as f32;
+        }
+    }
+    let made: Vec<i16> = mixed.into_iter().map(sample).collect();
+    let mut wav = Vec::with_capacity(made.len() * 2 + HEADER as usize);
+    write_wav(&mut wav, &made)?;
+    Ok(wav)
 }
 
 pub fn seconds(recording: &Path, track: usize) -> Result<Option<f64>, AppError> {

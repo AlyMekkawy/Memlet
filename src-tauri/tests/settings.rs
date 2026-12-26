@@ -416,6 +416,13 @@ fn trn_18_trn_19_only_known_engines_and_backends_can_be_chosen() {
 fn trn_08_edited_instructions_are_kept_until_the_default_is_restored() {
     let mut settings = Settings::default();
     assert!(!settings.advanced && settings.instructions.is_empty());
+    assert!(settings.timeline);
+    let off = SettingsPatch {
+        timeline: Some(false),
+        ..Default::default()
+    };
+    settings.apply(off).unwrap();
+    assert!(!settings.timeline);
     let own = |preset: &str, text: &str| SettingsPatch {
         instructions: Some([(preset.to_string(), text.to_string())].into()),
         ..Default::default()

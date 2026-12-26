@@ -9,9 +9,10 @@ use memlet_lib::ai::engine::{Engine, Line, Word};
 use memlet_lib::ai::helper::Stop;
 use memlet_lib::ai::speakers::{Listen, Turn, Voice, Voices};
 use memlet_lib::ai::transcript::{
-    Heard, Journal, Part, Plan, Seen, Side, cut, hints, plain, plan_of, script, write,
+    Heard, Journal, Part, Plan, Seen, Side, cut, hints, plain, plan_of, script, spans, write,
 };
 use memlet_lib::campaign::open;
+use memlet_lib::campaign::timing::Span;
 use memlet_lib::error::{AppError, ErrorCode};
 
 struct Temp(PathBuf);
@@ -144,6 +145,37 @@ fn trn_10_a_line_is_split_where_the_speaker_changes_and_voices_keep_their_number
          [0:00:10] **Me:** I listen.\n\n\
          [1:01:40] **Speaker 1:** Too late.\n"
     );
+}
+
+#[test]
+fn trn_22_every_line_keeps_its_exact_times_and_whether_it_is_the_microphone() {
+    let part = others(
+        0.0,
+        vec![
+            line(1.0, &[("We", 0.4), ("go.", 0.3)]),
+            line(2.5, &[("Now.", 0.5)]),
+        ],
+        vec![turn(1.0, 3.0, 0)],
+        vec![voice([1.0, 0.0])],
+    );
+    let mic = Part {
+        side: Side::Mic,
+        from: 0.0,
+        to: 100.0,
+        lines: vec![line(1.25, &[("Wait.", 0.5)])],
+        voices: None,
+    };
+    let span = |start, end, mic| Span { start, end, mic };
+    let found = spans(&plan(1), &[part.clone(), mic]);
+    assert_eq!(
+        found,
+        [
+            span(1.0, 1.7, false),
+            span(1.25, 1.75, true),
+            span(2.5, 3.0, false)
+        ]
+    );
+    assert_eq!(spans(&plan(1), &[part]), [span(1.0, 3.0, false)]);
 }
 
 #[test]

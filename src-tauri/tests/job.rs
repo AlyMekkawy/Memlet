@@ -245,10 +245,54 @@ fn trn_04_trn_05_a_job_makes_a_transcript_and_notes_and_changes_nothing_else() {
     assert!(fake.asked.lock().unwrap()[0].contains("Me: words 0"));
 
     let after = snapshot(&desk.campaign.path().join("entries"));
-    assert_eq!(after.len(), before.len() + 2);
+    assert_eq!(after.len(), before.len() + 3);
     assert!(before.iter().all(|(file, text)| after[file] == *text));
     assert_eq!(snapshot(&desk.audio), recordings);
     assert!(!desk.own().join("temp").exists());
+}
+
+fn transcript_of(desk: &Desk) -> String {
+    let versions = desk.app.with_session(|s| s.list_versions(&desk.entry));
+    let all = versions.unwrap().into_iter();
+    all.filter(|v| v.kind == VersionKind::Transcript)
+        .map(|v| v.id)
+        .next()
+        .unwrap()
+}
+
+#[test]
+fn trn_22_trn_23_a_transcript_keeps_its_times_and_can_be_played_with_ai_off() {
+    let desk = Desk::new();
+    desk.start(&Fake::default());
+    desk.ended();
+    let id = transcript_of(&desk);
+    let timing = desk.app.with_session(|s| s.timing(&id)).unwrap();
+    assert_eq!(timing.recording.as_deref(), Some("talk.mkv"));
+    assert!(timing.seconds > 10.0, "{}", timing.seconds);
+    let lines: Vec<_> = timing.lines.iter().map(|l| (l.start, l.mic)).collect();
+    assert_eq!(lines, [(15.0, true), (15.0, false)]);
+
+    let off = SettingsPatch {
+        ai: Some(false),
+        ..Default::default()
+    };
+    desk.app.change_settings(off).unwrap();
+    let heard = [(0.0, 2.0)];
+    let wav = desk.app.sound(&id, 0.0, 2.0, &heard, &heard).unwrap();
+    assert_eq!(wav.len(), 44 + 2 * 2 * 16_000);
+    for (from, to) in [(-1.0, 1.0), (0.0, 600.0), (2.0, 1.0), (f64::NAN, 1.0)] {
+        let refused = desk.app.sound(&id, from, to, &heard, &heard);
+        assert_eq!(refused.unwrap_err().code, ErrorCode::Validation);
+    }
+
+    let mut bytes = fs::read(desk.audio.join("talk.mkv")).unwrap();
+    bytes.push(0);
+    fs::write(desk.audio.join("talk.mkv"), bytes).unwrap();
+    let changed = desk.app.sound(&id, 0.0, 2.0, &heard, &heard).unwrap_err();
+    assert!(changed.message.contains("changed"), "{}", changed.message);
+    fs::remove_file(desk.audio.join("talk.mkv")).unwrap();
+    let gone = desk.app.sound(&id, 0.0, 2.0, &heard, &heard).unwrap_err();
+    assert!(gone.message.contains("talk.mkv"), "{}", gone.message);
 }
 
 #[test]

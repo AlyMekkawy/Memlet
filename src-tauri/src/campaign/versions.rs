@@ -74,13 +74,19 @@ pub(super) fn notes_of(id: &str) -> Option<&str> {
         .map(|(entry, ..)| entry)
 }
 
+pub(super) fn kind_of(id: &str) -> Option<VersionKind> {
+    parts(id).map(|(.., kind)| kind)
+}
+
+pub(super) fn gone() -> AppError {
+    AppError::new(
+        ErrorCode::NotFound,
+        "This text isn't in the campaign's entries folder any more.",
+    )
+}
+
 fn known(id: &str) -> Result<(), AppError> {
-    parts(id).map(|_| ()).ok_or_else(|| {
-        AppError::new(
-            ErrorCode::NotFound,
-            "This text isn't in the campaign's entries folder any more.",
-        )
-    })
+    parts(id).map(|_| ()).ok_or_else(gone)
 }
 
 fn time_of(job: &str) -> String {

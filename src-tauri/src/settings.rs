@@ -55,6 +55,7 @@ pub struct Settings {
     pub advanced: bool,
     pub instructions: Instructions,
     pub people: Vec<String>,
+    pub timeline: bool,
     #[ts(skip)]
     pub asked: BTreeMap<String, Asked>,
     #[ts(skip)]
@@ -79,6 +80,7 @@ impl Default for Settings {
             advanced: false,
             instructions: Instructions::new(),
             people: Vec::new(),
+            timeline: true,
             asked: BTreeMap::new(),
             window: None,
         }
@@ -359,6 +361,9 @@ impl Settings {
         }
         if let Some(backend) = patch.backend {
             self.backend = backend;
+        }
+        if let Some(timeline) = patch.timeline {
+            self.timeline = timeline;
         }
         if let Some(advanced) = patch.advanced {
             self.advanced = advanced;
