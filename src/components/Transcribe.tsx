@@ -46,8 +46,11 @@ function Work({ entry }: { entry: string }) {
     work.catch((e) => setProblem(messageOf(e)));
   };
 
+  const lost = ended?.entry === entry && !unfinished.some(({ id }) => id === ended.id) && ended.problem;
+
   return (
     <>
+      {lost && <Status text={lost.message} />}
       {running?.entry === entry && (
         <div className="app-actions app-work">
           <span className="at-meta">{detailOf(running)}</span>

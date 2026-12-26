@@ -127,6 +127,13 @@ test("TRN-04 notes that could not be written can be tried again on the entry", a
   expect(a.continueJob).toHaveBeenCalledExactlyOnceWith("u");
 });
 
+test("TRN-04 a job that left nothing to continue still says on its entry why it failed", async () => {
+  const problem = { code: "HELPER" as const, message: "The text model stopped.", detail: null };
+  await showEntry({ ended: { id: "gone", entry: "e", title: "Session 3", problem } });
+  expect(await screen.findByText("The text model stopped.")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
 test("TRN-04 the end of a job is told with a way to open the entry, and can be put away", async () => {
   const ended = { id: "j", entry: "e", title: "Session 4", problem: null };
   const onOpen = await showBar({ ended });

@@ -27,7 +27,7 @@ export default function JobBar({ quiet, onOpen }: Props) {
   if (asked && running) return <Closing job={running} alone={quiet} onStay={() => setAsked(false)} />;
   if (quiet) return null;
   const told = ended && ended.id !== away ? ended : null;
-  const left = running ? [] : unfinished.filter(({ id }) => id !== told?.id);
+  const left = running || told ? [] : unfinished;
   const news = told && `${told.title}: ${told.problem ? told.problem.message : "the AI notes are ready."}`;
   const said = running ? `${running.title}: ${phaseOf(running)}` : (news ?? "");
   const shown = said !== "" || left.length > 0 || problem !== "";
