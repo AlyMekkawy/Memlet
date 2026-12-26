@@ -3,8 +3,8 @@ use std::path::Path;
 
 use serde::Serialize;
 use symphonia::core::codecs::CodecParameters;
-use symphonia::core::formats::{FormatReader, Track};
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatReader, Track};
 use symphonia::core::io::MediaSourceStream;
 use ts_rs::TS;
 
