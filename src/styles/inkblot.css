@@ -285,5 +285,6 @@
     .app-dock .app-dock-new{width:72px;height:72px;margin-top:-22px}
     .app-dock-new .at-icon{width:34px;height:34px}
   }
-  .map-stage{--map-around:var(--parchment);accent-color:var(--oxblood)}
+  .map-stage{--map-around:var(--parchment)}
+  .map-stage .map-input{padding:6px 14px;border:2px solid var(--field-line);border-radius:var(--radius-control)}
 }

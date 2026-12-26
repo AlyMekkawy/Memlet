@@ -381,6 +381,8 @@
     .stub-rail [aria-current=page],.at-row[aria-current=true],.stub-list .at-card[aria-pressed=true],.stub-chip[aria-pressed=true],.at-mood[aria-pressed=true],.stub-reflection .at-mood[aria-pressed=true]{--stub-deep:HighlightText;forced-color-adjust:none;background:Highlight;color:HighlightText}
     .at-check:checked,.stub-chip[aria-pressed=true]::before{forced-color-adjust:none}
   }
-  .map-stage{--map-around:var(--parchment);accent-color:var(--oxblood);--row-selected:var(--stub-hover);--leather-edge:var(--ink);--highlight:var(--stub-card)}
+  .map-stage{--map-around:var(--parchment);--map-shade:var(--stub-deep);--row-selected:var(--stub-hover);--leather-edge:var(--ink);--highlight:var(--stub-card)}
+  .map-stage .map-input{padding:6px 14px;border:1px solid var(--field-line);border-radius:var(--radius-control);background:var(--stub-raised)}
+  .map-stage :is(.map-btn,.map-row):not(:hover,.map-btn-on,[aria-selected=true]){background:var(--stub-raised)}
   .map-dialog::backdrop{background:color-mix(in srgb,var(--stub-deep) 70%,transparent)}
 }

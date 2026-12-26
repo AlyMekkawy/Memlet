@@ -415,6 +415,11 @@
     .threads-search:has(.threads-found){grid-template-columns:minmax(0,1fr)}
     .threads-entity>*{margin-bottom:var(--space-5)}
   }
-  .map-stage{--map-around:var(--parchment);accent-color:var(--oxblood);--leather-edge:var(--ink);--highlight:var(--leather-tab)}
+  .map-stage{--map-around:var(--parchment);--map-shade:var(--leather-tab);--leather-edge:var(--ink);--highlight:var(--leather-tab)}
+  .map-stage .map-input{padding:6px 10px;border:1px solid var(--field-line);border-radius:var(--radius-control);background:var(--field-fill)}
+  .map-stage :is(.map-btn,.map-row){border-color:var(--button-line)}
+  .map-stage .map-btn.map-danger{border-color:var(--threads-string);background:var(--threads-string);color:var(--cover-ink)}
+  .map-stage .map-btn.map-danger:hover{filter:brightness(.9)}
+  .map-stage .map-context .map-danger{color:color-mix(in srgb,var(--threads-string) 60%,var(--ink))}
   .map-dialog::backdrop{background:color-mix(in srgb,var(--leather-tab) 70%,transparent)}
 }

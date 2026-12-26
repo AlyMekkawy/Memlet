@@ -87,18 +87,20 @@ type ToolProps = {
   tip: string;
   label: string;
   pressed?: boolean;
+  idle?: boolean;
   expanded?: boolean;
   disabled?: boolean;
   onClick: () => void;
 };
 
-const ToolButton = ({ art, tip, label, pressed, expanded, disabled, onClick }: ToolProps) => (
+const ToolButton = ({ art, tip, label, pressed, idle, expanded, disabled, onClick }: ToolProps) => (
   <button
     type="button"
     className="map-tool"
     data-tip={tip}
     aria-label={label}
     aria-pressed={pressed}
+    data-idle={idle}
     aria-expanded={expanded}
     disabled={disabled}
     onClick={onClick}
@@ -446,6 +448,7 @@ export default function MapView(props: Props) {
     marker: "Marker: click to place, then pick what it links to.",
   };
   const gone = state.toast?.gone;
+  const drawing = tool === "pen" || tool === "freehand";
   const cursor = panning ? "panning" : space ? "pan" : tool;
 
   return (
@@ -482,8 +485,8 @@ export default function MapView(props: Props) {
           />
         ))}
         <hr />
-        <ToolButton art="region" tip="Draw closed regions" label="Draw as region" pressed={shape === "region"} onClick={() => editor.setShape("region")} />
-        <ToolButton art="line" tip="Draw open lines" label="Draw as line" pressed={shape === "line"} onClick={() => editor.setShape("line")} />
+        <ToolButton art="region" tip="Draw closed regions" label="Draw as region" pressed={shape === "region"} idle={!drawing} onClick={() => editor.setShape("region")} />
+        <ToolButton art="line" tip="Draw open lines" label="Draw as line" pressed={shape === "line"} idle={!drawing} onClick={() => editor.setShape("line")} />
         <hr />
         <ToolButton art="undo" tip="Undo (Ctrl+Z)" label="Undo" disabled={state.past.length === 0} onClick={editor.undo} />
         <ToolButton art="redo" tip="Redo (Ctrl+Shift+Z)" label="Redo" disabled={state.future.length === 0} onClick={editor.redo} />

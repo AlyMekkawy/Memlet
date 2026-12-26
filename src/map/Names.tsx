@@ -32,6 +32,7 @@ export default function Names({ map, maps, onShow, onBlank, rename, remove, onCl
             key={m.id}
             type="button"
             className="map-choice"
+            title={m.name}
             aria-current={m.id === map?.id}
             onClick={() => {
               onClose?.();
