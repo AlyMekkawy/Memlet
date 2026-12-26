@@ -25,7 +25,7 @@ export type EditorState = {
   snap: Point | null;
   copied: MapElement[];
   linking: string | null;
-  toast: { text: string } | null;
+  toast: { text: string; gone?: MapElement[] } | null;
 };
 
 const STEPS = 200;
@@ -63,11 +63,12 @@ export class MapEditor {
   constructor(
     map: MapDocument,
     private readonly onEdit: (map: MapDocument) => void,
+    history?: Pick<EditorState, "past" | "future">,
   ) {
     this.state = {
       map,
-      past: [],
-      future: [],
+      past: history?.past ?? [],
+      future: history?.future ?? [],
       tool: "select",
       shape: "region",
       selected: [],
@@ -103,7 +104,7 @@ export class MapEditor {
     const now = Date.now();
     const same = key !== "" && key === this.step.key && now - this.step.at < PAUSE;
     this.step = { key, at: now };
-    if (!same) this.set({ past: [...this.state.past, this.state.map].slice(-STEPS), future: [] });
+    if (!same) this.set({ past: [...this.state.past, this.state.map].slice(-STEPS), future: [], toast: null });
   }
 
   private change(map: MapDocument, part: Partial<EditorState> = {}, key?: string) {
@@ -152,6 +153,7 @@ export class MapEditor {
       [to]: [...this.state[to], this.state.map],
       selected: this.state.selected.filter((id) => map.elements.some((e) => e.id === id)),
       corner: null,
+      toast: null,
     });
     this.onEdit(map);
   }
@@ -346,7 +348,8 @@ export class MapEditor {
       return this.update(shape.id, { points: shape.points.filter((_, i) => i !== corner.index) });
     }
     if (selected.length === 0) return;
-    this.change(this.with(this.elements.filter((e) => !selected.includes(e.id))), { selected: [] });
+    const gone = this.elements.filter((e) => selected.includes(e.id));
+    this.change(this.with(this.elements.filter((e) => !gone.includes(e))), { selected: [], toast: { text: "", gone } });
   };
 
   reorder(by: 1 | -1, all = false) {

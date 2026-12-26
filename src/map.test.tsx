@@ -583,3 +583,65 @@ test("MAP-12 opening Properties from the menu never scrolls the page sideways", 
   await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
   expect(focused()).toBe(screen.getByLabelText("Name"));
 });
+
+async function drag(on: string, by: [number, number], more = {}) {
+  const from = await at(400, 400);
+  const to = { clientX: from.clientX + by[0], clientY: from.clientY + by[1] };
+  fireEvent.pointerDown(drawn(on), { button: 0, ...from, ...more });
+  for (const part of [0.5, 1])
+    fireEvent.pointerMove(await sheet(), { buttons: 1, clientX: from.clientX + by[0] * part, clientY: from.clientY + by[1] * part, ...more });
+  fireEvent.pointerUp(await sheet(), { button: 0, ...to, ...more });
+}
+
+test("MAP-11 dragging a shape that isn't selected moves the view, and only a selected one moves on the map", async () => {
+  await openMap();
+  const before = await world();
+  await drag("r", [80, -40]);
+  expect(await world()).toEqual({ ...before, x: before.x + 80, y: before.y - 40 });
+  expect(document.querySelector("[data-corner]")).toBeNull();
+  await click(400, 400, "r");
+  expect(document.querySelectorAll("[data-corner]")).toHaveLength(4);
+  await drag("r", [80, 0]);
+  await waitFor(() => expect(m.setMapDocument).toHaveBeenCalledTimes(1));
+  expect(last()[1].elements[0]).not.toMatchObject({ points: SQUARE });
+});
+
+test("MAP-11 Undo still works after leaving the map and coming back", async () => {
+  await openMap();
+  await click(400, 400, "r");
+  key("Delete");
+  press("Home");
+  await screen.findByRole("button", { name: "Home", current: "page" });
+  await waitFor(() => expect(m.setMapDocument).toHaveBeenCalledTimes(1));
+  press("Back");
+  await sheet();
+  expect(drawn("r")).toBeNull();
+  press("Undo");
+  expect(drawn("r")).toBeTruthy();
+  await waitFor(() => expect(last()[1].elements).toHaveLength(3));
+});
+
+test("MAP-11 history is dropped when the saved map is no longer the one it belongs to", async () => {
+  await openMap();
+  await click(400, 400, "r");
+  key("Delete");
+  press("Home");
+  await waitFor(() => expect(m.setMapDocument).toHaveBeenCalledTimes(1));
+  saved.a = { document: { ...drawing(), elements: [] }, version: "other" };
+  press("Back");
+  await sheet();
+  expect(button("Undo").hasAttribute("disabled")).toBe(true);
+});
+
+test("MAP-11 deleting says what is gone and offers to undo it", async () => {
+  await openMap();
+  await click(400, 400, "r");
+  key("Delete");
+  expect(screen.getByText("Vale deleted.")).toBeTruthy();
+  real(within(document.querySelector(".map-toast") as HTMLElement).getByRole("button", { name: "Undo" }));
+  expect(drawn("r")).toBeTruthy();
+  expect(screen.queryByText("Vale deleted.")).toBeNull();
+  key("a", { ctrlKey: true });
+  key("Delete");
+  expect(screen.getByText("3 elements deleted.")).toBeTruthy();
+});

@@ -29,10 +29,11 @@ const ROOM = 110;
 const STRIDE = 60;
 const SETTLE = 140;
 const TOAST = 2600;
+const TOAST_UNDO = 6000;
 const [SMALLEST, LARGEST] = [0.2, 5];
 
 type Shown = "map" | "help" | "names" | { x: number; y: number; id: string | null; at: Point };
-type Pan = { x: number; y: number; viewX: number; viewY: number; button: number; moved: boolean; based: Point; to: Point; id: string | null };
+type Pan = { x: number; y: number; viewX: number; viewY: number; button: number; moved: boolean; based: Point; to: Point; id: string | null; picks: Pointer | null };
 type Props = {
   editor: MapEditor;
   targets: Target[];
@@ -201,7 +202,7 @@ export default function MapView(props: Props) {
 
   useEffect(() => {
     if (!state.toast) return;
-    const timer = setTimeout(editor.quiet, TOAST);
+    const timer = setTimeout(editor.quiet, state.toast.gone ? TOAST_UNDO : TOAST);
     return () => clearTimeout(timer);
   }, [editor, state.toast]);
 
@@ -247,12 +248,14 @@ export default function MapView(props: Props) {
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const p = pointer(e);
-    if (e.button === 1 || e.button === 2 || space) {
+    const link = e.ctrlKey || e.metaKey;
+    const loose = tool === "select" && e.button === 0 && !p.corner && !p.shift && !link && p.id && !selected.includes(p.id);
+    if (e.button === 1 || e.button === 2 || space || loose) {
       const { x, y } = view.current;
-      pan.current = { x: e.clientX, y: e.clientY, viewX: x, viewY: y, button: e.button, moved: false, based: [0, 0], to: [0, 0], id: p.id ?? null };
-      setPanning(true);
+      pan.current = { x: e.clientX, y: e.clientY, viewX: x, viewY: y, button: e.button, moved: false, based: [0, 0], to: [0, 0], id: p.id ?? null, picks: loose && !space ? p : null };
+      if (!loose) setPanning(true);
     } else if (e.button !== 0) return;
-    else if (tool === "select" && !p.corner && p.id && (e.ctrlKey || e.metaKey)) openLinked(p.id);
+    else if (tool === "select" && !p.corner && p.id && link) openLinked(p.id);
     else editor.press(p);
   }
 
@@ -263,6 +266,7 @@ export default function MapView(props: Props) {
     if (held) {
       const [dx, dy] = [e.clientX - held.x, e.clientY - held.y];
       if (!held.moved && Math.hypot(dx, dy) < 5) return;
+      if (!held.moved) setPanning(true);
       held.moved = true;
       held.to = [dx, dy];
       if (Math.abs(dx - held.based[0]) > REBASE || Math.abs(dy - held.based[1]) > REBASE) {
@@ -290,6 +294,9 @@ export default function MapView(props: Props) {
       view.current = { ...view.current, x: held.viewX + held.to[0], y: held.viewY + held.to[1] };
       e.currentTarget.style.transform = "";
       place();
+    } else if (held.picks) {
+      editor.press(held.picks);
+      editor.release(held.picks);
     } else if (held.button === 2) {
       if (held.id && !selected.includes(held.id)) editor.select([held.id]);
       const box = size();
@@ -382,13 +389,14 @@ export default function MapView(props: Props) {
 
   const toggle = (which: "map" | "help" | "names") => setPopup(popup === which ? null : which);
   const hints: Record<Tool, string> = {
-    select: "Click to select. Drag to move. Right-click: menu, or drag to pan.",
+    select: "Click to select, then drag to move. Drag anything else to look around. Right-click for more.",
     pen: pen
       ? "Click to add points. Click the first point, Enter or double-click to finish. Backspace undoes a point, Esc cancels."
       : `Pen: click to start ${shape === "region" ? "a region." : "a line."}`,
     freehand: "Freehand: press, drag, release. It smooths itself.",
     marker: "Marker: click to place, then pick what it links to.",
   };
+  const gone = state.toast?.gone;
   const cursor = panning ? "panning" : space ? "pan" : tool;
 
   return (
@@ -495,7 +503,16 @@ export default function MapView(props: Props) {
         </div>
       )}
       <div className="map-toast" role="status" hidden={!state.toast}>
-        {state.toast?.text}
+        {gone ? (
+          <>
+            {gone.length > 1 ? `${gone.length} elements deleted.` : `${nameIn(targets)(gone[0]) || `Unnamed ${gone[0].kind}`} deleted.`}
+            <button type="button" onClick={editor.undo}>
+              Undo
+            </button>
+          </>
+        ) : (
+          state.toast?.text
+        )}
       </div>
       {children}
     </div>

@@ -34,6 +34,8 @@ const NONE: MapSummary[] = [];
 const NEW_NAME = "New Map";
 export const NEW_MAP = "new";
 
+const HISTORY = new Map<string, { version: string; document: MapDocument; editor: MapEditor }>();
+
 type Loaded = { document: MapDocument; version: string | null; note: string };
 
 async function load(map: MapSummary): Promise<Loaded> {
@@ -142,10 +144,12 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
       async (document) => {
         if (id) {
           version = await setMapDocument(id, document, version);
+          HISTORY.set(id, { version, document, editor });
           return;
         }
         const made = await createMap(NEW_NAME, document);
         [id, version] = [made.map.id, made.version];
+        HISTORY.set(id, { version: made.version, document, editor });
         onMade(id);
       },
       (text, problem) => {
@@ -153,10 +157,16 @@ function Drawing({ map, maps, kept, keep, onShow, onBlank, onMade, onOpenEntry, 
         setFailure(problem);
       },
     );
-    const editor = new MapEditor(loaded.document, (document) => {
-      setNote("");
-      buffer.edit(document);
-    });
+    const was = map && HISTORY.get(map.id);
+    const same = was && was.version === version && was.document === was.editor.state.map;
+    const editor = new MapEditor(
+      loaded.document,
+      (document) => {
+        setNote("");
+        buffer.edit(document);
+      },
+      same ? was.editor.state : undefined,
+    );
     return { editor, buffer };
   });
   useEffect(() => {

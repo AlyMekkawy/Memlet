@@ -88,6 +88,8 @@
 .map-tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--parchment);padding:4px 8px;font-size:13px;max-width:260px;z-index:12;white-space:pre-wrap}
 .map-toast{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);background:var(--ink);color:var(--parchment);padding:8px 14px;font-size:14px;z-index:15;max-width:80%}
 .map-toast[hidden]{display:none}
+.map-stage .map-toast button{margin-left:12px;padding:2px 10px;border:2px solid var(--parchment);background:transparent;font-weight:700;cursor:pointer}
+.map-stage .map-toast button:hover{background:color-mix(in srgb,var(--parchment) 20%,transparent)}
 @media (prefers-reduced-motion:reduce){.map-panel,.map-tab{transition:none}}
 .map-measure{position:absolute;width:0;height:0;visibility:hidden}
 .map-dialog{border:3px solid var(--ink);background:var(--parchment);color:var(--ink);padding:0;max-width:640px;width:92vw;box-sizing:border-box;font:400 15px/1.4 var(--font-ui)}
