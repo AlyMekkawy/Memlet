@@ -5,6 +5,7 @@ import type { MapElement } from "../api/bindings/MapElement";
 import type { MarkerIcon } from "../api/bindings/MarkerIcon";
 import type { Terrain } from "../api/bindings/Terrain";
 import { canBlend, type EditorState, type MapEditor } from "./editor";
+import { LONGEST_NAME } from "./convert";
 import { matching, nameIn, type Target, targetOf } from "./links";
 import { toMap, useReturn, walk } from "./Menus";
 
@@ -113,9 +114,9 @@ function removed(editor: MapEditor) {
   toMap();
 }
 
-type PropertyProps = Props & { imageUrl: (id: string) => string; onPicture: (id: string) => void };
+type PropertyProps = Props & { onOpen: (id: string) => void; imageUrl: (id: string) => string; onPicture: (id: string) => void };
 
-export function Properties({ editor, state, targets, imageUrl, onPicture }: PropertyProps) {
+export function Properties({ editor, state, targets, imageUrl, onPicture, onOpen }: PropertyProps) {
   const { map, selected } = state;
   const one = selected.length === 1 ? map.elements.find((e) => e.id === selected[0]) : undefined;
   if (selected.length > 1)
@@ -162,12 +163,12 @@ export function Properties({ editor, state, targets, imageUrl, onPicture }: Prop
       </>
     );
   }
-  return <One editor={editor} element={one} targets={targets} imageUrl={imageUrl} onPicture={onPicture} />;
+  return <One editor={editor} element={one} targets={targets} imageUrl={imageUrl} onPicture={onPicture} onOpen={onOpen} />;
 }
 
 type OneProps = Omit<PropertyProps, "state"> & { element: MapElement };
 
-function One({ editor, element: e, targets, imageUrl, onPicture }: OneProps) {
+function One({ editor, element: e, targets, imageUrl, onPicture, onOpen }: OneProps) {
   const target = targetOf(targets, e);
   const update = (changes: Parameters<MapEditor["update"]>[1], key?: string) => editor.update(e.id, changes, key);
   const image = e.kind === "marker" ? e.image : null;
@@ -182,7 +183,7 @@ function One({ editor, element: e, targets, imageUrl, onPicture }: OneProps) {
         id="map-name"
         className="map-input"
         autoComplete="off"
-        maxLength={120}
+        maxLength={LONGEST_NAME}
         placeholder={target?.name ?? (e.link ? "" : "Unnamed")}
         value={e.name}
         onChange={(event) => update({ name: event.currentTarget.value }, "name")}
@@ -248,11 +249,15 @@ function One({ editor, element: e, targets, imageUrl, onPicture }: OneProps) {
         </>
       ) : (
         <>
-          <span className="map-chip">{target?.name ?? "(missing)"}</span> <span className="map-small">{target?.kind}</span>
-          <div className="map-small">Ctrl+click on the map opens it.</div>
+          <span className="map-chip">{target?.name ?? "Its page is gone"}</span> <span className="map-small">{target?.kind}</span>
         </>
       )}
       <Buttons>
+        {target && (
+          <button type="button" className="map-btn map-btn-on" onClick={() => onOpen(e.id)}>
+            Open {target.name}
+          </button>
+        )}
         <button type="button" className="map-btn" onClick={() => editor.link(e.id)}>
           {e.link ? "Change link…" : "Choose link…"}
         </button>
@@ -298,6 +303,12 @@ export function LinkPicker({ editor, state, targets }: Props) {
     if (linking) editor.update(linking, { link });
     editor.link(null);
   };
+  const typed = words.trim().slice(0, LONGEST_NAME);
+  const known = found.some((target) => target.name.toLowerCase() === typed.toLowerCase());
+  const name = () => {
+    if (linking) editor.update(linking, { name: typed });
+    editor.link(null);
+  };
   return (
     <div className="map-panel map-picker" role="dialog" aria-label="Choose a link">
       <h2>Link to…</h2>
@@ -309,6 +320,12 @@ export function LinkPicker({ editor, state, targets }: Props) {
         aria-label="Search entities and entries"
         value={words}
         onChange={(e) => setWords(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !typed) return;
+          e.preventDefault();
+          if (found.length > 0) pick({ entryId: found[0].entry.id });
+          else name();
+        }}
       />
       <div className="map-list">
         {found.map(({ entry, name, kind }) => (
@@ -317,7 +334,12 @@ export function LinkPicker({ editor, state, targets }: Props) {
             <span className="map-meta">{kind}</span>
           </button>
         ))}
-        {found.length === 0 && <div className="map-small">No match.</div>}
+        {found.length === 0 && <div className="map-small">{typed ? "No page has this name yet." : "No pages yet."}</div>}
+        {typed && !known && (
+          <button type="button" className="map-btn" onClick={name}>
+            Name it “{typed}”
+          </button>
+        )}
       </div>
       <div className="map-buttons map-after">
         <button type="button" className="map-btn" onClick={() => pick(null)}>

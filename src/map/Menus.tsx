@@ -4,7 +4,7 @@ import type { Point } from "./geometry";
 
 export type Item = { label: string; run: () => void; keys?: string; off?: boolean; danger?: boolean };
 type Entry = Item | "line";
-type Uses = { properties: () => void; picture: (id: string) => void; fit: () => void; actual: () => void };
+type Uses = { open?: Item; properties: () => void; picture: (id: string) => void; fit: () => void; actual: () => void };
 
 export const toMap = () => document.querySelector<SVGSVGElement>(".map-sheet")?.focus({ preventScroll: true });
 
@@ -100,6 +100,7 @@ export function itemsFor(editor: MapEditor, id: string | null, at: Point, uses: 
     });
   if (!many && element.kind === "marker") one.push({ label: "Use a picture…", run: () => uses.picture(id) });
   return [
+    ...(uses.open && !many ? [uses.open] : []),
     { label: many ? `Select (${selected.length} selected)` : "Select", run: () => editor.select([id]), off: many },
     { label: "Properties…", run: uses.properties, keys: "R" },
     { label: "Choose link…", run: () => !many && editor.link(id) },

@@ -13,6 +13,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { EntrySummary } from "../api/bindings/EntrySummary";
+import type { MapElement } from "../api/bindings/MapElement";
 import { type Kept, useKeep } from "../state/places";
 import { type Pointer, pointsOf, type MapEditor, type Tool } from "./editor";
 import { boxOf, type Point } from "./geometry";
@@ -236,6 +237,7 @@ export default function MapView(props: Props) {
     };
   };
 
+  const called = (element: MapElement) => nameIn(targets)(element) || `Unnamed ${element.kind}`;
   const openLinked = (id: string) => {
     const element = editor.find(id);
     const target = element && targetOf(targets, element);
@@ -281,7 +283,8 @@ export default function MapView(props: Props) {
     const element = tool === "select" && e.buttons === 0 && p.id && editor.find(p.id);
     if (!element) return setTip(null);
     const box = size();
-    const text = (nameIn(targets)(element) || "(unnamed)") + (element.link ? "  • Ctrl+click opens" : "");
+    const goes = targetOf(targets, element) ? "  • Ctrl+click opens" : element.link ? "  • Link not found" : "";
+    const text = called(element) + goes;
     setTip({ text, x: Math.min(e.clientX - box.left + 14, box.width - 270), y: e.clientY - box.top + 16 });
   }
 
@@ -309,6 +312,11 @@ export default function MapView(props: Props) {
     stage.current?.querySelector<HTMLElement>("#map-name")?.focus({ preventScroll: true });
   };
 
+  const opens = (id: string | null): Item | undefined => {
+    const element = id === null ? undefined : editor.find(id);
+    const target = element && targetOf(targets, element);
+    return target && { label: `Open ${target.name}`, run: () => onOpen(target.entry), keys: "Enter" };
+  };
   const openMenu = () => {
     const [id] = editor.state.selected;
     const element = id && editor.find(id);
@@ -333,6 +341,10 @@ export default function MapView(props: Props) {
     if (typing(at) || at.closest(".map-popup,.map-context,.map-picker")) return;
     const button = at instanceof HTMLButtonElement;
     const step = e.shiftKey ? 10 : 1;
+    const enter: Partial<Record<Tool, () => void>> = {
+      marker: () => editor.addMarker(centre()),
+      ...(selected.length === 1 && { select: () => openLinked(selected[0]) }),
+    };
     const withCtrl: Record<string, () => void> = {
       z: e.shiftKey ? editor.redo : editor.undo,
       y: editor.redo,
@@ -344,7 +356,7 @@ export default function MapView(props: Props) {
       "[": () => editor.reorder(-1, true),
       "]": () => editor.reorder(1, true),
     };
-    const alone: Record<string, (() => void) | false> = {
+    const alone: Record<string, (() => void) | false | undefined> = {
       e: () => setLeft(!left),
       r: () => setRight(!right),
       ...Object.fromEntries(TOOLS.map((t) => [t.key, () => editor.setTool(t.tool)])),
@@ -355,7 +367,7 @@ export default function MapView(props: Props) {
       "0": fit,
       contextmenu: openMenu,
       f10: e.shiftKey && openMenu,
-      enter: pen !== null ? () => editor.finishPen() : !button && tool === "marker" && (() => editor.addMarker(centre())),
+      enter: pen !== null ? () => editor.finishPen() : !button && enter[tool],
       backspace: pen ? () => editor.unpen() : !button && editor.remove,
       delete: !button && editor.remove,
       "[": () => editor.reorder(-1),
@@ -389,7 +401,7 @@ export default function MapView(props: Props) {
 
   const toggle = (which: "map" | "help" | "names") => setPopup(popup === which ? null : which);
   const hints: Record<Tool, string> = {
-    select: "Click to select, then drag to move. Drag anything else to look around. Right-click for more.",
+    select: "Click to select, then drag to move. Drag land to look around, or sea to select several. Right-click for more.",
     pen: pen
       ? "Click to add points. Click the first point, Enter or double-click to finish. Backspace undoes a point, Esc cancels."
       : `Pen: click to start ${shape === "region" ? "a region." : "a line."}`,
@@ -475,7 +487,7 @@ export default function MapView(props: Props) {
         <Elements editor={editor} state={state} targets={targets} />
       </aside>
       <aside className="map-panel map-right" data-open={right} inert={!right} aria-label="Properties" id="map-properties">
-        <Properties editor={editor} state={state} targets={targets} imageUrl={imageUrl} onPicture={onPicture} />
+        <Properties editor={editor} state={state} targets={targets} imageUrl={imageUrl} onPicture={onPicture} onOpen={openLinked} />
       </aside>
       <button type="button" className="map-tab map-tab-left" data-open={left} aria-expanded={left} aria-controls="map-elements" onClick={() => setLeft(!left)}>
         ELEMENTS (E)
@@ -489,6 +501,7 @@ export default function MapView(props: Props) {
           x={popup.x}
           y={popup.y}
           items={itemsFor(editor, popup.id, popup.at, {
+            open: opens(popup.id),
             properties,
             picture: onPicture,
             fit,
@@ -505,7 +518,7 @@ export default function MapView(props: Props) {
       <div className="map-toast" role="status" hidden={!state.toast}>
         {gone ? (
           <>
-            {gone.length > 1 ? `${gone.length} elements deleted.` : `${nameIn(targets)(gone[0]) || `Unnamed ${gone[0].kind}`} deleted.`}
+            {gone.length > 1 ? `${gone.length} elements deleted.` : `${called(gone[0])} deleted.`}
             <button type="button" onClick={editor.undo}>
               Undo
             </button>

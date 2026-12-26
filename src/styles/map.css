@@ -51,7 +51,7 @@
 .map-stage .map-row:hover{background:color-mix(in srgb,var(--row-selected) 55%,var(--parchment))}
 .map-stage .map-row[aria-selected=true]{border:3px solid var(--oxblood);background:var(--row-selected);padding:6px 7px;font-weight:700}
 .map-meta{font-weight:400;font-size:12.5px;color:var(--muted);display:block}
-.map-stage .map-btn{padding:7px 11px;border:2px solid var(--ink);background:var(--parchment);cursor:pointer;font-size:14px;white-space:nowrap}
+.map-stage .map-btn{padding:7px 11px;border:2px solid var(--ink);background:var(--parchment);cursor:pointer;font-size:14px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .map-stage .map-btn:hover{background:var(--row-selected)}
 .map-stage .map-btn-on{border-color:var(--oxblood);background:var(--row-selected);font-weight:700}
 .map-stage .map-danger{border-color:var(--oxblood);color:var(--oxblood)}

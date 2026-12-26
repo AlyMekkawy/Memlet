@@ -12,7 +12,7 @@ const LONG_SIDE = 2000;
 const NAMESPACE = "http://www.w3.org/2000/svg";
 const SAMPLES = 400;
 const WITHIN = 1.5;
-const LONGEST_NAME = 120;
+export const LONGEST_NAME = 120;
 
 export const canvasFor = ({ w, h }: Size): Size => {
   const by = LONG_SIDE / Math.max(w, h);

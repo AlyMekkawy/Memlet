@@ -492,7 +492,7 @@ const tapped = (name: string, more = {}) => fireEvent.keyDown(focused(), { key: 
 
 test("MAP-12 arrow keys move through the open menu and never the map behind it", async () => {
   await openMap();
-  await click(800, 500, "k", { button: 2 });
+  await click(800, 300, "l", { button: 2 });
   expect(focused().textContent).toMatch(/^Select/);
   tapped("ArrowDown");
   expect(focused().textContent).toMatch(/^Properties…/);
@@ -505,7 +505,7 @@ test("MAP-12 arrow keys move through the open menu and never the map behind it",
   tapped("Escape");
   expect(screen.queryByRole("menu")).toBeNull();
   expect(focused()).toBe(await sheet());
-  expect(document.querySelectorAll(".map-overlay circle").length).toBeGreaterThan(0);
+  expect(document.querySelectorAll("[data-corner]")).toHaveLength(2);
   expect(screen.getByText("Saved")).toBeTruthy();
 });
 
@@ -644,4 +644,45 @@ test("MAP-11 deleting says what is gone and offers to undo it", async () => {
   key("a", { ctrlKey: true });
   key("Delete");
   expect(screen.getByText("3 elements deleted.")).toBeTruthy();
+});
+
+test("MAP-13 a linked place can be opened from its menu, from Properties and with Enter", async () => {
+  await openMap();
+  await waitFor(() => expect(drawn("k").parentElement?.textContent).toContain("HARBOR"));
+  await click(800, 500, "k", { button: 2 });
+  expect(focused().textContent).toBe("Open HarborEnter");
+  tapped("Escape");
+  await click(800, 500, "k");
+  expect(within(document.querySelector("#map-properties") as HTMLElement).getByText("Open Harbor")).toBeTruthy();
+  tapped("Enter");
+  expect(await screen.findByText("Elara's page")).toBeTruthy();
+  expect(entriesApi.getEntry).toHaveBeenCalledWith("p-Harbor");
+});
+
+test("MAP-13 a link whose page is gone says so in the tip and offers nothing to open", async () => {
+  saved.a.document.elements[2] = marker("k", 800, 500, { link: { entryId: "p-Gone" } });
+  await openMap();
+  const place = await at(800, 500);
+  fireEvent.pointerMove(drawn("k"), { buttons: 0, ...place });
+  expect(screen.getByText(/Unnamed marker.*Link not found/)).toBeTruthy();
+  await click(800, 500, "k", { button: 2 });
+  expect(focused().textContent).toMatch(/^Select/);
+});
+
+test("MAP-13 Enter picks the first result, and a name without a page can simply be used", async () => {
+  await openMap();
+  key("m");
+  await click(1200, 700);
+  const words = () => screen.getByRole("searchbox");
+  await screen.findByRole("button", { name: /^Elara/ });
+  fireEvent.change(words(), { target: { value: "ela" } });
+  tapped("Enter");
+  await waitFor(() => expect(last()?.[1].elements[3]).toMatchObject({ link: { entryId: "p-Elara" } }));
+  press("Marker tool");
+  await click(1300, 900);
+  fireEvent.change(words(), { target: { value: "Old Mill " } });
+  expect(button("Name it “Old Mill”")).toBeTruthy();
+  tapped("Enter");
+  expect(screen.queryByRole("dialog", { name: "Choose a link" })).toBeNull();
+  await waitFor(() => expect(last()?.[1].elements[4]).toMatchObject({ name: "Old Mill", link: null }));
 });
