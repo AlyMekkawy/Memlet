@@ -165,7 +165,7 @@ beforeEach(() => {
     engine: "builtin",
     backend: "auto",
     advanced: false,
-    instructions: {},
+    instructions: {}, people: [],
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));
@@ -1142,24 +1142,72 @@ test("VER-01 TRN-05 each version has its own tab and is saved on its own, also w
   expect(screen.queryByRole("combobox", { name: "Result" })).toBeNull();
 });
 
-test("VER-01 a kind that was never made is dimmed, and older results can be picked", async () => {
+test("VER-01 a kind that was never made says so, and older results can be picked", async () => {
   add("Ruins", "note", {}, "mine");
   addVersions({ n1: "old notes", n2: "new notes" }, [["n2", "notes", NEXT], ["n1", "notes", NIGHT]]);
   await openEntry("Ruins");
   await screen.findAllByRole("tab");
-  expect(versionTab("Raw Transcript").getAttribute("aria-disabled")).toBe("true");
   fireEvent.click(versionTab("Raw Transcript"));
-  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  expect(await screen.findByText(/^There is no transcript yet\./)).toBeTruthy();
+  expect(versionTab("Raw Transcript").getAttribute("aria-selected")).toBe("true");
+  expect(shownText()).toBeNull();
   fireEvent.click(versionTab("AI Notes"));
   await showsText("new notes");
-  fireEvent.click(versionTab("Raw Transcript"));
-  await act(flushAll);
-  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
   const pick = screen.getByRole<HTMLSelectElement>("combobox", { name: "Result" });
   expect(pick.options).toHaveLength(2);
   fireEvent.change(pick, { target: { value: "n1" } });
   await showsText("old notes");
   expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+});
+
+test("VER-01 the arrow keys go through the tabs, and the open one names its text", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "draft" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  const own = await screen.findByRole("tab", { name: "Your Notes" });
+  expect(screen.getAllByRole("tab").map((each) => each.tabIndex)).toEqual([0, -1, -1]);
+  own.focus();
+  fireEvent.keyDown(own, { key: "ArrowLeft" });
+  await showsText("draft");
+  expect(document.activeElement).toBe(versionTab("AI Notes"));
+  fireEvent.keyDown(versionTab("AI Notes"), { key: "Home" });
+  await showsText("mine");
+  fireEvent.keyDown(own, { key: "ArrowRight" });
+  await showsText(SPOKEN);
+  const panel = screen.getByRole("tabpanel", { name: "Raw Transcript" });
+  expect(versionTab("Raw Transcript").getAttribute("aria-controls")).toBe(panel.id);
+  expect(panel.querySelector(".cm-content")).toBeTruthy();
+});
+
+test("VER-01 what belongs to your own notes is hidden while another version is open", async () => {
+  add("Ruins", "session", {}, "mine");
+  addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  await screen.findByRole("button", { name: "Delete Entry" });
+  expect(screen.getByText("Reflection")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  expect(screen.queryByText("Reflection")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete Entry" })).toBeNull();
+  fireEvent.click(versionTab("Your Notes"));
+  await waitFor(() => expect(screen.getByText("Reflection")).toBeTruthy());
+});
+
+test("VER-01 TRN-05 AI notes are added to the end of your own only when you press the button", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "a draft\nof two lines" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("a draft\nof two lines");
+  fireEvent.click(screen.getByRole("button", { name: "Copy to Your Notes" }));
+  await waitFor(() => expect(screen.getByText(/^These notes were added at the end of Your Notes\./)).toBeTruthy());
+  await act(flushAll);
+  expect(m.saveEntry).toHaveBeenLastCalledWith("Ruins", { text: "mine\n\na draft\nof two lines" }, 0);
+  shownText()?.dispatch({ selection: { anchor: 2, head: 7 } });
+  fireEvent.click(screen.getByRole("button", { name: "Copy to Your Notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show Your Notes" }));
+  await showsText("mine\n\na draft\nof two lines\n\ndraft");
+  expect(v.saveVersion).not.toHaveBeenCalled();
 });
 
 test("VER-01 a version changed outside is shown again, and a conflict names the kept copy", async () => {
@@ -1241,26 +1289,77 @@ test("TRN-04 TRN-09 an entry offers transcription only while AI is on, and not w
 
 const SPOKEN = "[0:00:01] **Speaker 1:** I open it.\n\n[0:00:05] **Me:** Speaker 1 dies.\n\n[0:00:09] **Speaker 2:** No.\n\n[0:00:12] **Speaker 1:** Ow.\n";
 
-test("TRN-13 a speaker gets a new name in the whole transcript, after what was typed is saved", async () => {
+async function nameThem(names: Record<string, string>) {
+  fireEvent.click(screen.getByRole("button", { name: "Name the Speakers" }));
+  for (const [who, value] of Object.entries(names)) {
+    fireEvent.change(await screen.findByLabelText(`New name for ${who}`), { target: { value } });
+  }
+  fireEvent.submit(screen.getByRole("form", { name: "Speakers" }));
+}
+
+test("TRN-13 speakers get new names with one save, after what was typed is saved", async () => {
   add("Ruins", "note", {}, "mine");
   addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  c.getSettings.mockImplementation(async () => ({ ...settings, people: ["Noor"] }));
   await openEntry("Ruins");
   fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
   await showsText(SPOKEN);
   expect(screen.getByText(/labels can be wrong/)).toBeTruthy();
   typeText(shownText() as EditorView, SPOKEN.replace("Ow", "Ouch"));
-  fireEvent.click(screen.getByRole("button", { name: "Name the Speakers" }));
-  const name = screen.getByLabelText<HTMLInputElement>("New name for Speaker 1");
-  fireEvent.change(name, { target: { value: " Dana*: " } });
-  fireEvent.click(within(name.closest("li") as HTMLElement).getByRole("button", { name: "Rename" }));
-  const named = SPOKEN.replace("Ow", "Ouch").split("**Speaker 1:**").join("**Dana:**");
-  await showsText(named);
-  expect(named).toContain("Speaker 1 dies.");
-  expect(v.saveVersion.mock.lastCall?.slice(0, 2)).toEqual(["t1", named]);
-  const other = await screen.findByLabelText("New name for Speaker 2");
-  fireEvent.change(other, { target: { value: "Dana" } });
-  fireEvent.click(screen.getByRole("button", { name: "Join with Dana" }));
-  await showsText(named.replace("**Speaker 2:**", "**Dana:**"));
+  await nameThem({ "Speaker 1": " Speaker 2*: ", "Speaker 2": "Dana" });
+  const swapped = SPOKEN.replace("Ow", "Ouch").split("**Speaker 2:**").join("**Dana:**").split("**Speaker 1:**").join("**Speaker 2:**");
+  await showsText(swapped);
+  expect(swapped).toContain("Speaker 1 dies.");
+  expect(v.saveVersion.mock.lastCall?.slice(0, 2)).toEqual(["t1", swapped]);
+  expect(c.updateSettings).toHaveBeenLastCalledWith({ people: ["Speaker 2", "Dana"] });
+  expect(screen.queryByRole("form", { name: "Speakers" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Name the Speakers" }));
+});
+
+test("TRN-13 each speaker is told apart by how much and what they say, and can be found in the text", async () => {
+  add("Ruins", "note", {}, "mine");
+  const long = "We should ask the harbour master about the missing ledger.";
+  addVersions({ t1: `${SPOKEN}\n[0:01:20] **Speaker 1:** ${long}\n` }, [["t1", "transcript", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Name the Speakers" }));
+  const one = (await screen.findByLabelText("New name for Speaker 1")).closest("li") as HTMLElement;
+  expect(one.textContent).toContain("3 lines");
+  expect(one.textContent).toContain(long);
+  fireEvent.click(within(one).getByRole("button", { name: "Find Speaker 1 at 0:01:20" }));
+  await waitFor(() => expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("[0:01:20]"));
+});
+
+test("TRN-13 two speakers are joined only after a second yes", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  await showsText(SPOKEN);
+  await nameThem({ "Speaker 2": "Speaker 1" });
+  expect(await screen.findByText("Speaker 1 and Speaker 2 become one speaker. This can't be undone.")).toBeTruthy();
+  expect(v.saveVersion).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep Apart" }));
+  expect(screen.queryByText(/become one speaker/)).toBeNull();
+  fireEvent.submit(screen.getByRole("form", { name: "Speakers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Join and Save" }));
+  await showsText(SPOKEN.replace("**Speaker 2:**", "**Speaker 1:**"));
+});
+
+test("TRN-13 TRN-15 after naming, the AI notes that still use the old names are pointed out", async () => {
+  settings.ai = true;
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "Speaker 1 opened it. Speaker 2 said no." }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await screen.findByRole("button", { name: "Write New AI Notes" });
+  expect(screen.queryByText(/still say/)).toBeNull();
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText(SPOKEN);
+  await nameThem({ "Speaker 1": "Dana" });
+  expect(await screen.findByText(/^The AI notes still say Speaker 1\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open AI Notes" }));
+  expect(await screen.findByText("These notes still say Speaker 1. You have named that speaker since.")).toBeTruthy();
 });
 
 test("TRN-15 AI notes are shown as a draft, and new ones are written from the saved transcript", async () => {
@@ -1268,15 +1367,37 @@ test("TRN-15 AI notes are shown as a draft, and new ones are written from the sa
   add("Ruins", "note", {}, "mine");
   addVersions({ t1: SPOKEN, n1: "notes" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
   await openEntry("Ruins");
-  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
-  expect(await screen.findByText(/^Draft/)).toBeTruthy();
-  fireEvent.click(versionTab("Raw Transcript"));
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
   await showsText(SPOKEN);
+  expect(screen.queryByRole("button", { name: "Write New AI Notes" })).toBeNull();
   typeText(shownText() as EditorView, "typed");
-  fireEvent.change(await screen.findByLabelText("AI notes"), { target: { value: "short" } });
+  fireEvent.click(versionTab("AI Notes"));
+  expect(await screen.findByText(/^AI draft/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Write New AI Notes" }));
+  fireEvent.change(await screen.findByLabelText("AI notes"), { target: { value: "short" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start Writing" }));
   await waitFor(() => expect(ai.startNotes).toHaveBeenCalledExactlyOnceWith("t1", "short"));
   expect(v.saveVersion).toHaveBeenLastCalledWith("t1", "typed", 0);
+  await waitFor(() => expect(screen.queryByLabelText("AI notes")).toBeNull());
+});
+
+test("TRN-15 notes that were never written can be started from their own tab, but not while another job runs", async () => {
+  settings.ai = true;
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  const running = { id: "j", entry: "x", title: "Zoo", recording: "", step: "notes" as const, done: 0, using: null };
+  vi.mocked(ai.listJobs).mockResolvedValue({ running, ended: null, unfinished: [], asked: null });
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  expect(await screen.findByText(/^There are no AI notes yet\./)).toBeTruthy();
+  expect(await screen.findByText("You can start when the running job is done.")).toBeTruthy();
+  const start = screen.getByRole<HTMLButtonElement>("button", { name: "Start Writing" });
+  expect(start.disabled).toBe(true);
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended: null, unfinished: [], asked: null });
+  await act(async () => vi.mocked(ai.onJobsChanged).mock.calls.forEach(([run]) => run()));
+  await waitFor(() => expect(start.disabled).toBe(false));
+  fireEvent.click(start);
+  await waitFor(() => expect(ai.startNotes).toHaveBeenLastCalledWith("t1", "recap"));
 });
 
 test("TRN-04 Open on a finished job shows the text it made, also in the entry that is already open", async () => {
@@ -1287,7 +1408,7 @@ test("TRN-04 Open on a finished job shows the text it made, also in the entry th
   const list: [string, "transcript" | "notes", string][] = [[notes, "notes", NEXT], [script, "transcript", NEXT], [old, "notes", NIGHT]];
   addVersions({ [old]: "old", [script]: SPOKEN, [notes]: "fresh" }, list);
   const ended = { id: "2", entry: "Ruins", title: "Ruins", problem: null };
-  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended, unfinished: [] });
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended, unfinished: [], asked: null });
   await openEntry("Ruins");
   await screen.findAllByRole("tab");
   fireEvent.click(await screen.findByRole("button", { name: "Open" }));
@@ -1298,7 +1419,7 @@ test("TRN-04 Open on a finished job shows the text it made, also in the entry th
   await openEntry("Zoo");
   fireEvent.click(await screen.findByRole("button", { name: "Open" }));
   await showsText(SPOKEN);
-  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended: null, unfinished: [] });
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended: null, unfinished: [], asked: null });
 });
 
 test("VER-01 the version you were reading is still open when you come back", async () => {

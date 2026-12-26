@@ -310,6 +310,7 @@ pub struct SettingsPatch {
     pub backend: Option<String>,
     pub advanced: Option<bool>,
     pub instructions: Option<Instructions>,
+    pub people: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

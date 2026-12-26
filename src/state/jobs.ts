@@ -8,7 +8,7 @@ import { closeHeard, closePopouts } from "../api/entries";
 import { saveThenClose } from "./autosave";
 import { useReloading } from "./entries";
 
-const NONE: Jobs = { running: null, ended: null, unfinished: [] };
+const NONE: Jobs = { running: null, ended: null, unfinished: [], asked: null };
 
 export const useJobs = () => useReloading(listJobs, NONE, onJobsChanged).value;
 
@@ -86,5 +86,33 @@ export const speakersOf = (text: string) => [...new Set([...text.matchAll(LABEL)
 
 export const nameable = (name: string) => name.replace(/[*:\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 
-export const renamed = (text: string, from: string, to: string) =>
-  text.replace(LABEL, (all, time: string, who: string) => (who === from ? `${time}**${to}:**` : all));
+export const renamed = (text: string, names: Map<string, string>) =>
+  text.replace(LABEL, (_, time: string, who: string) => `${time}**${names.get(who) ?? who}:**`);
+
+const LINE = /^\[(\d+:\d\d:\d\d)\] \*\*(.+?):\*\*(.*)$/gm;
+const TELLING = 40;
+const LONGEST = 120;
+
+export function voicesOf(text: string) {
+  const voices = new Map<string, { name: string; lines: number; time: string; quote: string }>();
+  for (const [, time, name, said] of text.matchAll(LINE)) {
+    const quote = said.trim();
+    const voice = voices.get(name) ?? { name, lines: 0, time: "", quote: "" };
+    const better = voice.lines === 0 || (voice.quote.length < TELLING && quote.length > voice.quote.length);
+    voices.set(name, { ...voice, lines: voice.lines + 1, ...(better && { time, quote }) });
+  }
+  return [...voices.values()].map((voice) => ({
+    ...voice,
+    quote: voice.quote.length > LONGEST ? `${voice.quote.slice(0, LONGEST).trimEnd()}…` : voice.quote,
+  }));
+}
+
+export function staleNames(notes: string, script: string) {
+  const now = speakersOf(script);
+  if (now.length === 0) return [];
+  return [...new Set(notes.match(/\bSpeaker \d+\b/g))].filter((name) => !now.includes(name)).sort();
+}
+
+export const jobOf = (version: string) => /-job_(.+)\.(?:transcript|notes)$/.exec(version)?.[1];
+
+export const listed = (names: string[]) => names.join(", ").replace(/, ([^,]*)$/, " and $1");

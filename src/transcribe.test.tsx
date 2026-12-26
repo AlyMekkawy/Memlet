@@ -29,7 +29,7 @@ const start = () => screen.getByRole<HTMLButtonElement>("button", { name: "Start
 const people = (count: string) => fireEvent.change(screen.getByLabelText(/other people speak/), { target: { value: count } });
 
 test("TRN-17 a two-track recording starts only once the microphone and the speakers are given", async () => {
-  await openForm({ name: "four.mkv", tracks: 2 });
+  await openForm({ name: "four.mkv", tracks: 2, seconds: null });
   expect(start().disabled).toBe(true);
   expect(screen.getByText("To start, mark your microphone and enter how many other people speak.")).toBeTruthy();
   people("4");
@@ -47,7 +47,7 @@ test("TRN-17 a two-track recording starts only once the microphone and the speak
 });
 
 test("TRN-17 a one-track recording needs no microphone, and a third track asks who is on the call", async () => {
-  await openForm({ name: "one.mp3", tracks: 1 }, { name: "three.mkv", tracks: 3 }, { name: "broken.mkv", tracks: null });
+  await openForm({ name: "one.mp3", tracks: 1, seconds: null }, { name: "three.mkv", tracks: 3, seconds: null }, { name: "broken.mkv", tracks: null, seconds: null });
   expect(screen.queryByRole("radio")).toBeNull();
   people("5");
   await waitFor(() => expect(start().disabled).toBe(false));
@@ -70,7 +70,7 @@ test("TRN-17 a track can be played before it is marked", async () => {
       close = shut;
     },
   );
-  await openForm({ name: "four.mkv", tracks: 2 });
+  await openForm({ name: "four.mkv", tracks: 2, seconds: null });
   fireEvent.click(screen.getByRole("button", { name: "Play Track 2" }));
   await waitFor(() => expect(play).toHaveBeenCalledOnce());
   expect(a.previewTrack).toHaveBeenCalledExactlyOnceWith("four.mkv", 1);
@@ -83,7 +83,7 @@ test("TRN-17 a track can be played before it is marked", async () => {
 test("TRN-21 missing files are offered with their size, and nothing starts or downloads by itself", async () => {
   a.jobNeeds.mockResolvedValue(["whisper"]);
   a.listParts.mockResolvedValue({ parts: [{ kind: "whisper", size: 1_624_555_275, ready: false, getting: null, problem: null }], nvidia: false, folder: "" });
-  await openForm({ name: "one.mp3", tracks: 1 });
+  await openForm({ name: "one.mp3", tracks: 1, seconds: null });
   people("2");
   const get = await screen.findByRole("button", { name: "Download (1.6 GB)" });
   expect(start().disabled).toBe(true);
@@ -98,7 +98,7 @@ test("TRN-04 the reason is shown when there is no folder or the job can't start"
   expect(await screen.findByText(/no recordings folder yet/)).toBeTruthy();
   cleanup();
   a.startJob.mockRejectedValueOnce({ message: "Another job is still running." });
-  await openForm({ name: "one.mp3", tracks: 1 });
+  await openForm({ name: "one.mp3", tracks: 1, seconds: null });
   people("2");
   await waitFor(() => expect(start().disabled).toBe(false));
   fireEvent.click(start());

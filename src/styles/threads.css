@@ -119,6 +119,9 @@
   .at-card .at-title{font-size:20px}
   :is(.at-row,.at-card):focus-visible{outline:3px solid var(--focus-page);outline-offset:-6px}
   .at-types,.at-confirm{position:relative;padding:var(--space-4) var(--space-5);border:0;background:var(--parchment);box-shadow:var(--shadow-sheet)}
+  :is(.at-entry,.threads-sheet) .at-confirm{border:1px solid var(--rule);box-shadow:none}
+  :is(.at-entry,.threads-sheet) .at-confirm::before{content:none}
+  .threads-sheet:has(>.at-tabs)>.threads-tools>h2{visibility:hidden}
   .at-map{position:relative;border:0;background:var(--parchment);box-shadow:var(--shadow-sheet)}
   .at-mood{width:32px;height:32px;border:2px solid transparent;border-radius:50%}
   .at-mood[aria-pressed=true]{border-color:var(--ink);background:var(--threads-string);color:var(--cover-ink)}

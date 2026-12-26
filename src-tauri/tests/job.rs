@@ -487,3 +487,17 @@ fn trn_14_the_page_is_told_to_look_for_unfinished_jobs_when_a_campaign_opens() {
     app.change_settings(settings(false)).unwrap();
     assert_eq!(told.load(Ordering::SeqCst), 3);
 }
+
+#[test]
+fn trn_04_the_answers_of_the_last_job_are_kept_for_its_campaign_without_the_microphone() {
+    let desk = Desk::new();
+    assert_eq!(desk.jobs().asked, None);
+    desk.app.remember(&desk.ask()).unwrap();
+    let asked = desk.jobs().asked.unwrap();
+    assert_eq!((asked.speakers, asked.cutoff), (3, -55));
+    assert_eq!(asked.preset, "recap");
+
+    let parent = desk.campaign.parent();
+    desk.app.create_campaign(&parent, "Other").unwrap();
+    assert_eq!(desk.jobs().asked, None);
+}

@@ -22,7 +22,7 @@ vi.mock("./api/entries", () => ({
 
 const a = vi.mocked(ai);
 const job: Job = { id: "j", entry: "e", title: "Session 4", recording: "four.mkv", step: "transcribing", done: 0.43, using: "Vulkan" };
-const jobs = (part: Partial<Jobs>): Jobs => ({ running: null, ended: null, unfinished: [], ...part });
+const jobs = (part: Partial<Jobs>): Jobs => ({ running: null, ended: null, unfinished: [], asked: null, ...part });
 const left = { id: "u", entry: "e", title: "Session 3", recording: "three.mkv", reached: 3700, written: false };
 
 beforeEach(() => {

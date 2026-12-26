@@ -2,4 +2,4 @@
 import type { EditorAppearance } from "./EditorAppearance";
 import type { Recent } from "./Recent";
 
-export type Settings = { recent: Array<Recent>, defaultFolder: string | null, reflections: boolean, zoom: number, collapsedGroups: Array<string>, editor: EditorAppearance, shortcuts: { [key in string]: string | null }, theme: string, ai: boolean, recordings: { [key in string]: string }, engine: string, backend: string, advanced: boolean, instructions: { [key in string]: string }, };
+export type Settings = { recent: Array<Recent>, defaultFolder: string | null, reflections: boolean, zoom: number, collapsedGroups: Array<string>, editor: EditorAppearance, shortcuts: { [key in string]: string | null }, theme: string, ai: boolean, recordings: { [key in string]: string }, engine: string, backend: string, advanced: boolean, instructions: { [key in string]: string }, people: Array<string>, };

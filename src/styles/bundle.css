@@ -110,7 +110,9 @@ input[type=search]::-webkit-search-cancel-button{appearance:none;width:14px;heig
 .at-tabs{display:flex;gap:var(--space-5);font:italic 400 16px var(--font-body)}
 .at-tabs button{padding:var(--space-1) 0;border:0;border-bottom:2px solid transparent;background:transparent}
 .at-tabs [aria-selected=true]{border-bottom-color:var(--oxblood);font-weight:700;font-style:normal}
-.at-tabs [aria-disabled=true]{color:var(--ink-faint);cursor:default}
+.at-tabs button:hover{border-bottom-color:var(--rule)}
+.at-tabs [aria-selected=true]:hover{border-bottom-color:var(--oxblood)}
+.at-tabs [data-missing]{color:var(--muted)}
 
 /* Index tabs on the book's right edge */
 .at-tab-main{width:var(--size-tab-width);height:var(--size-tab-height);border:0;border-left:3px solid var(--gold);border-radius:0 var(--radius-tab) var(--radius-tab) 0;background:var(--leather-tab);color:var(--cover-ink);font:700 12px var(--font-ui);text-align:left;padding:0 0 0 var(--space-3);box-shadow:var(--shadow-tab)}

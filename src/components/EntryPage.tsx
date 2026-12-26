@@ -83,6 +83,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   const named = useRef("");
   const [transcribing, setTranscribing] = useState(false);
   const opener = useRef<HTMLElement>(null);
+  const [other, setOther] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -277,7 +278,8 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     edit({ reflection: next });
   }
 
-  const portraits = !bare && (
+  const mine = other === null || entry.deleted;
+  const portraits = !bare && mine && (
     <Portraits entryId={id} name={entity ? entity.name : title.trim() || entry.title} locked={entry.deleted} />
   );
   const kind = !entity && !bare && (
@@ -447,6 +449,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       style={appearanceStyle(settings.editor)}
       own={{ loaded, landing, onChange: write }}
       edit={editing}
+      onShow={setOther}
     >
       {able && (
         <Transcribe
@@ -478,7 +481,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       ))}
     </>
   );
-  const foot = !bare && (
+  const foot = !bare && mine && (
     <div
     className="app-actions"
     ref={footer}
@@ -589,7 +592,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
         {badNumber}
         {notices}
         {writing}
-        {session && settings.reflections && (
+        {mine && session && settings.reflections && (
           <details className="at-reflection">
             <summary className="at-row">
               <span className="md-fold" aria-hidden="true">
@@ -610,7 +613,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
     return (
       <div className="ink-open">
         {note}
-        <InkNote text={paused} known={known} onOpen={onOpenEntity} />
+        <InkNote text={other ?? paused} known={known} onOpen={onOpenEntity} />
       </div>
     );
   }
@@ -675,7 +678,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       {notices}
       {entity && layout !== "book" && portraits}
       {writing}
-      {reflected && !stub && (
+      {mine && reflected && !stub && (
         <section className="at-reflection">
           <h3 className="at-sechead">Reflection</h3>
           {reflecting}
@@ -688,7 +691,7 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
   if (stub) {
     const side = (
       <div className="stub-side" onBlur={flush}>
-        <InkNote text={paused} known={known} onOpen={onOpenEntity} />
+        <InkNote text={other ?? paused} known={known} onOpen={onOpenEntity} />
         {reflected && (
           <section className="stub-sand stub-reflection" aria-labelledby="stub-reflection">
             <h2 id="stub-reflection">Reflection</h2>
@@ -710,15 +713,17 @@ export default function EntryPage({ id, settings, known, onOpenEntity, onOpenEnt
       part?.querySelector("textarea")?.focus({ preventScroll: true });
     };
     return (
-      <ThreadsNote id={id} text={paused} known={known} onOpen={onOpenEntity} onOpenEntry={onOpenEntry}>
+      <ThreadsNote id={id} text={other ?? paused} known={known} onOpen={onOpenEntity} onOpenEntry={onOpenEntry}>
         {article}
         {bar(
           reflected && (
             <>
               {moods}
-              <button type="button" className="at-textlink" onClick={toReflection}>
-                Reflection
-              </button>
+              {mine && (
+                <button type="button" className="at-textlink" onClick={toReflection}>
+                  Reflection
+                </button>
+              )}
             </>
           ),
         )}

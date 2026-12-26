@@ -228,6 +228,7 @@
   .ink-foot .at-portrait-main img{height:84px}
   .ink-notices:empty{display:none}
   .ink-facts .at-writing{min-height:0}
+  .ink-card:has(>.at-tabs)>.at-sechead{display:none}
   .ink-facts .cm-content{min-height:9em}
   .ink-facts .at-noteline{margin:0}
 

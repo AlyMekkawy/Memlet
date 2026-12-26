@@ -15,7 +15,7 @@ use symphonia::core::units::{Time, TimeBase};
 use super::helper::Stop;
 use crate::error::{AppError, ErrorCode};
 use crate::files::failed;
-use crate::recordings;
+use crate::recordings::{self, length, sounds};
 
 pub const RATE: usize = 16_000;
 pub const MOST_GAIN: f32 = 30.0;
@@ -46,19 +46,6 @@ fn codecs() -> &'static CodecRegistry {
         all.register_audio_decoder::<symphonia_opus::OpusDecoder>();
         all
     })
-}
-
-fn sounds(media: &dyn FormatReader) -> Vec<Track> {
-    let audio = |track: &&Track| matches!(track.codec_params, Some(CodecParameters::Audio(_)));
-    media.tracks().iter().filter(audio).cloned().collect()
-}
-
-fn length(media: &dyn FormatReader, track: &Track) -> Option<f64> {
-    let info = media.media_info();
-    let whole = info.time_base.zip(info.duration);
-    let own = track.time_base.zip(track.duration);
-    let (base, long) = own.or(whole)?;
-    Some(base.calc_duration(long)?.as_secs_f64()).filter(|s| *s > 0.0)
 }
 
 struct Voice {

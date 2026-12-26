@@ -429,3 +429,22 @@ fn trn_08_edited_instructions_are_kept_until_the_default_is_restored() {
     assert!(settings.apply(own("poem", "Rhyme.")).is_err());
     assert!(settings.apply(own("recap", &"a".repeat(4001))).is_err());
 }
+
+#[test]
+fn trn_13_names_typed_for_speakers_are_remembered_newest_first() {
+    let mut settings = Settings::default();
+    let people = |names: &[&str]| SettingsPatch {
+        people: Some(names.iter().map(|name| name.to_string()).collect()),
+        ..Default::default()
+    };
+    settings.apply(people(&["Dana", "Ilse"])).unwrap();
+    settings.apply(people(&["Noor", "Dana"])).unwrap();
+    assert_eq!(settings.people, ["Noor", "Dana", "Ilse"]);
+    let many: Vec<String> = (0..60).map(|n| n.to_string()).collect();
+    settings
+        .apply(people(&many.iter().map(String::as_str).collect::<Vec<_>>()))
+        .unwrap();
+    assert_eq!(settings.people.len(), 40);
+    assert_eq!(settings.people[0], "0");
+    assert!(settings.apply(people(&["a".repeat(201).as_str()])).is_err());
+}

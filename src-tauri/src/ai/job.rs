@@ -18,6 +18,7 @@ use super::{Ai, Told, held};
 use crate::campaign::versions::{VersionKind, version_file};
 use crate::error::{AppError, ErrorCode};
 use crate::files::{failed, read_text, write_atomic};
+use crate::settings::Asked;
 
 const LONGEST: f64 = 8.0 * 3600.0;
 const TOLD_EVERY: Duration = Duration::from_millis(300);
@@ -97,6 +98,7 @@ pub struct Jobs {
     pub running: Option<Job>,
     pub ended: Option<Ended>,
     pub unfinished: Vec<Unfinished>,
+    pub asked: Option<Asked>,
 }
 
 #[derive(Default)]
@@ -295,6 +297,7 @@ impl Ai {
             running,
             ended,
             unfinished,
+            asked: None,
         }
     }
 

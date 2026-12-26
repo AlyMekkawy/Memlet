@@ -103,6 +103,8 @@
   .at-mood[aria-pressed=true]{background:var(--stub-sand);color:var(--stub-deep)}
   .at-moods{flex-wrap:wrap}
   .at-tabs button[aria-selected=true]{color:var(--stub-sand)}
+  .stub-open .at-tabs{background:var(--stub-card)}
+  .stub-open .at-confirm{--stub-raised:var(--stub-card);background:var(--parchment)}
   .at-calendar th{border-bottom:1px solid var(--rule)}
   .at-calendar .at-textlink{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;margin:0;padding:0 var(--space-2);border-block:var(--space-1) solid transparent;font-size:13px;overflow-wrap:break-word}
   .at-noteline .at-field{margin-top:var(--space-1)}

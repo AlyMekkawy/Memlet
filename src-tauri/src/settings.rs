@@ -18,6 +18,8 @@ pub type Instructions = BTreeMap<String, String>;
 
 const MAX_RECENT: usize = 12;
 const MOST_INSTRUCTIONS: usize = 4000;
+const MOST_PEOPLE: usize = 40;
+const LONGEST_NAME: usize = 200;
 
 const SHORTCUT_PAGES: [&str; 9] = [
     "Home", "Journal", "Entities", "Sessions", "Settings", "Map", "Search", "Import", "Recovery",
@@ -52,6 +54,9 @@ pub struct Settings {
     pub backend: String,
     pub advanced: bool,
     pub instructions: Instructions,
+    pub people: Vec<String>,
+    #[ts(skip)]
+    pub asked: BTreeMap<String, Asked>,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -73,9 +78,19 @@ impl Default for Settings {
             backend: BACKENDS[0].into(),
             advanced: false,
             instructions: Instructions::new(),
+            people: Vec::new(),
+            asked: BTreeMap::new(),
             window: None,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct Asked {
+    pub speakers: usize,
+    pub cutoff: i16,
+    pub preset: String,
 }
 
 fn parse(bytes: &[u8]) -> serde_json::Result<Settings> {
@@ -304,6 +319,17 @@ impl Settings {
                 "These instructions can't be used. Keep them under 4,000 characters.",
             ));
         }
+        if patch
+            .people
+            .iter()
+            .flatten()
+            .any(|name| name.chars().count() > LONGEST_NAME)
+        {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That name is too long. Keep it under 200 characters.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -346,6 +372,12 @@ impl Settings {
             } else {
                 self.instructions.insert(preset, text);
             }
+        }
+        if let Some(mut people) = patch.people {
+            self.people.retain(|name| !people.contains(name));
+            people.append(&mut self.people);
+            people.truncate(MOST_PEOPLE);
+            self.people = people;
         }
         if let Some(recordings) = patch.recordings {
             self.recordings.extend(recordings);

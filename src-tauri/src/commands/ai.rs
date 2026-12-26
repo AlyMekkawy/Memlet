@@ -19,7 +19,7 @@ use crate::campaign::versions::entry_of;
 use crate::error::{AppError, ErrorCode};
 use crate::files::failed;
 use crate::recordings;
-use crate::settings::{Instructions, Settings};
+use crate::settings::{Asked, Instructions, Settings};
 
 const STOPPING: Duration = Duration::from_secs(5);
 const MOST_SPEAKERS: usize = 20;
@@ -143,12 +143,27 @@ impl AppState {
     }
 
     pub fn jobs(&self) -> Result<Jobs, AppError> {
-        let on = Settings::load(&self.settings_file)?.ai;
-        if !on && !self.ai.is_working() {
+        let mut settings = Settings::load(&self.settings_file)?;
+        if !settings.ai && !self.ai.is_working() {
             return Ok(Jobs::default());
         }
         let campaign = self.with_session(|s| s.id()).ok();
-        Ok(self.ai.jobs(campaign.as_deref()))
+        Ok(Jobs {
+            asked: campaign.as_ref().and_then(|id| settings.asked.remove(id)),
+            ..self.ai.jobs(campaign.as_deref())
+        })
+    }
+
+    pub fn remember(&self, ask: &JobAsk) -> Result<(), AppError> {
+        let campaign = self.with_session(|s| s.id())?;
+        let asked = Asked {
+            speakers: ask.speakers,
+            cutoff: ask.cutoff.round() as i16,
+            preset: ask.preset.clone(),
+        };
+        let mut settings = Settings::load(&self.settings_file)?;
+        settings.asked.insert(campaign, asked);
+        settings.save(&self.settings_file)
     }
 
     fn models(&self) -> Result<(Instructions, Box<Models>), AppError> {
@@ -228,7 +243,10 @@ pub fn job_needs(state: State<AppState>, speakers: usize) -> Result<Vec<PartKind
 pub fn job_start(state: State<AppState>, ask: JobAsk) -> Result<(), AppError> {
     state.nothing_missing(ask.speakers)?;
     let (own, models) = state.models()?;
-    state.ai.start_job(state.plan(ask)?, own, models)
+    let plan = state.plan(ask.clone())?;
+    state.ai.start_job(plan, own, models)?;
+    let _ = state.remember(&ask);
+    Ok(())
 }
 
 #[tauri::command(async)]

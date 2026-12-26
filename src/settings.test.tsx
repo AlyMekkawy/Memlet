@@ -65,7 +65,7 @@ beforeEach(() => {
     engine: "builtin",
     backend: "auto",
     advanced: false,
-    instructions: {},
+    instructions: {}, people: [],
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -265,10 +265,10 @@ test("TRN-02 the recordings folder of this campaign can be chosen and shown, als
 test("TRN-03 the recordings are listed with their tracks, and read again when Memlet comes back to the front", async () => {
   settings.recordings = { c1: "D:/Audio" };
   m.listRecordings.mockResolvedValueOnce([
-    { name: "Session 2.mkv", tracks: 2 },
-    { name: "Session 1.mp3", tracks: 1 },
-    { name: "Holiday.mp4", tracks: 0 },
-    { name: "Broken.mp4", tracks: null },
+    { name: "Session 2.mkv", tracks: 2, seconds: null },
+    { name: "Session 1.mp3", tracks: 1, seconds: null },
+    { name: "Holiday.mp4", tracks: 0, seconds: null },
+    { name: "Broken.mp4", tracks: null, seconds: null },
   ]);
   const heard = new Set<() => void>();
   vi.mocked(onReconcileFinished).mockImplementation((run) => {

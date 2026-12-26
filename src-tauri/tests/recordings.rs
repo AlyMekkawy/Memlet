@@ -124,3 +124,18 @@ fn trn_01_listing_leaves_every_file_as_it_was() {
     folder.listed();
     assert_eq!(state(), before);
 }
+
+#[test]
+fn trn_04_a_listed_recording_says_how_long_it_is() {
+    let folder = Folder::new("long");
+    for name in ["one.mp3", "one.m4a", "one.ogg", "two.mkv", "two.mp4"] {
+        folder.add(name, &sound(name), 1);
+    }
+    folder.add("broken.mkv", b"nothing", 2);
+    for found in list(&folder.0).unwrap() {
+        match found.seconds {
+            Some(long) => assert!((0.1..60.0).contains(&long), "{}: {long}", found.name),
+            None => assert_eq!(found.name, "broken.mkv"),
+        }
+    }
+}

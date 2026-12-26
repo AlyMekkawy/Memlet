@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde::Serialize;
 use symphonia::core::codecs::CodecParameters;
-use symphonia::core::formats::FormatReader;
+use symphonia::core::formats::{FormatReader, Track};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
 use ts_rs::TS;
@@ -17,6 +17,7 @@ const KINDS: [&str; 5] = ["mp3", "m4a", "ogg", "mkv", "mp4"];
 pub struct Recording {
     pub name: String,
     pub tracks: Option<usize>,
+    pub seconds: Option<f64>,
 }
 
 pub fn list(folder: &Path) -> Result<Vec<Recording>, AppError> {
@@ -34,13 +35,21 @@ pub fn list(folder: &Path) -> Result<Vec<Recording>, AppError> {
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     Ok(found
         .into_iter()
-        .map(|(_, path)| Recording {
-            name: path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
-            tracks: tracks(&path),
+        .map(|(_, path)| {
+            let sounds = open(&path).ok().map(|media| {
+                let sounds = sounds(&*media);
+                let long = sounds.first().and_then(|track| length(&*media, track));
+                (sounds.len(), long)
+            });
+            Recording {
+                name: path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                tracks: sounds.map(|(tracks, _)| tracks),
+                seconds: sounds.and_then(|(_, long)| long),
+            }
         })
         .collect())
 }
@@ -68,10 +77,18 @@ pub fn open(path: &Path) -> Result<Box<dyn FormatReader>, AppError> {
 }
 
 pub fn tracks(path: &Path) -> Option<usize> {
-    let media = open(path).ok()?;
-    let sounds = media
-        .tracks()
-        .iter()
-        .filter(|track| matches!(track.codec_params, Some(CodecParameters::Audio(_))));
-    Some(sounds.count())
+    Some(sounds(&*open(path).ok()?).len())
+}
+
+pub fn sounds(media: &dyn FormatReader) -> Vec<Track> {
+    let audio = |track: &&Track| matches!(track.codec_params, Some(CodecParameters::Audio(_)));
+    media.tracks().iter().filter(audio).cloned().collect()
+}
+
+pub fn length(media: &dyn FormatReader, track: &Track) -> Option<f64> {
+    let info = media.media_info();
+    let whole = info.time_base.zip(info.duration);
+    let own = track.time_base.zip(track.duration);
+    let (base, long) = own.or(whole)?;
+    Some(base.calc_duration(long)?.as_secs_f64()).filter(|s| *s > 0.0)
 }
