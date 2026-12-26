@@ -98,6 +98,8 @@ pub fn run() {
             images::map_overlay_get,
             images::map_overlay_set,
             images::map_region_link,
+            images::map_document_get,
+            images::map_document_set,
             search::search_query,
             ai_cmd::part_list,
             ai_cmd::preset_list,

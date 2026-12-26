@@ -496,12 +496,18 @@ impl Session {
             return Ok(Vec::new());
         }
         let texts = self.every_text().ok();
+        let drawings = self.drawing_texts().ok();
         let mut same = Vec::new();
         for (hash, mut pictures) in groups {
             for picture in &mut pictures {
                 let name = picture.file.file_name().unwrap_or_default();
                 let name = index::plain(&name.to_string_lossy()).to_lowercase();
                 picture.needed |= texts.as_ref().is_none_or(|texts| texts.contains(&name));
+                picture.needed |= picture.asset.as_ref().is_some_and(|id| {
+                    drawings
+                        .as_ref()
+                        .is_none_or(|all| all.iter().any(|text| text.contains(id)))
+                });
             }
             let best = (0..pictures.len()).min_by_key(|n| {
                 let p = &pictures[*n];

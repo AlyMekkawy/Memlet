@@ -5,6 +5,7 @@ use tauri::{AppHandle, State};
 
 use super::campaign::AppState;
 use crate::campaign::images::{ImportedMaps, MapOverlay, Refused, read_image};
+use crate::campaign::map_document::{MapDocument, SavedMap};
 use crate::campaign::timing::AddedAvatars;
 use crate::error::AppError;
 use crate::store::maps::MapSummary;
@@ -151,4 +152,19 @@ pub fn map_region_link(
     state.changing(&app, |s| {
         s.link_region(&id, region, key.as_deref(), &version)
     })
+}
+
+#[tauri::command(async)]
+pub fn map_document_get(state: State<AppState>, id: String) -> Result<Option<SavedMap>, AppError> {
+    state.with_session(|s| s.map_document(&id))
+}
+
+#[tauri::command(async)]
+pub fn map_document_set(
+    state: State<AppState>,
+    id: String,
+    document: MapDocument,
+    version: Option<String>,
+) -> Result<String, AppError> {
+    state.with_session(|s| s.save_map_document(&id, &document, version.as_deref()))
 }

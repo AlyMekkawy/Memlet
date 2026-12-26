@@ -1,0 +1,166 @@
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+
+use common::{Campaign, png};
+use memlet_lib::campaign::map_document::MapDocument;
+use memlet_lib::campaign::{Session, open};
+use memlet_lib::error::ErrorCode;
+use serde_json::{Value, json};
+
+fn setup(campaign: &Campaign) -> (Session, String, PathBuf) {
+    let image = campaign.parent().join("Surface.png");
+    fs::write(&image, png("surface")).unwrap();
+    let mut session = open(&campaign.path()).unwrap();
+    let map = session.import_maps(&[image]).unwrap().maps.remove(0).id;
+    let file = campaign.path().join(format!("map/{map}.json"));
+    (session, map, file)
+}
+
+fn sample() -> Value {
+    json!({
+        "canvas": { "w": 2000.0, "h": 1500.0 },
+        "style": "inked",
+        "background": { "image": null, "opacity": 1.0 },
+        "elements": [
+            { "kind": "region", "id": "r1", "name": "Elara's Reach", "terrain": "land", "smooth": true, "blend": false,
+              "link": { "entryId": "e1" }, "points": [[260.0, 420.5], [430.0, 250.0], [720.0, 210.0]] },
+            { "kind": "line", "id": "l1", "name": "", "line": "river", "smooth": false,
+              "link": { "unresolvedKey": "The Ashen Coast" }, "points": [[1.0, 2.0], [3.0, 4.0]] },
+            { "kind": "marker", "id": "m1", "name": "Elara", "icon": "city", "x": 620.0, "y": 930.0,
+              "image": { "id": "a1", "scale": 1.5 }, "link": { "entryId": "p1" } },
+        ],
+    })
+}
+
+fn document(value: Value) -> MapDocument {
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn map_07_a_map_nobody_drew_on_has_no_document() {
+    let campaign = Campaign::copy();
+    let (session, map, file) = setup(&campaign);
+    assert_eq!(session.map_document(&map).unwrap(), None);
+    assert!(!file.exists());
+    assert_eq!(
+        session.map_document("gone").unwrap_err().code,
+        ErrorCode::NotFound
+    );
+}
+
+#[test]
+fn map_07_a_document_comes_back_exactly_as_it_was_saved() {
+    let campaign = Campaign::copy();
+    let (mut session, map, file) = setup(&campaign);
+    let version = session
+        .save_map_document(&map, &document(sample()), None)
+        .unwrap();
+    let written: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(written, sample());
+    drop(session);
+    let saved = open(&campaign.path())
+        .unwrap()
+        .map_document(&map)
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.version, version);
+    assert_eq!(saved.document, document(sample()));
+}
+
+#[test]
+fn map_07_a_document_changed_by_something_else_is_not_overwritten() {
+    let campaign = Campaign::copy();
+    let (mut session, map, file) = setup(&campaign);
+    let first = session
+        .save_map_document(&map, &document(sample()), None)
+        .unwrap();
+    let mut moved = sample();
+    moved["elements"][2]["x"] = json!(5.5);
+    let second = session
+        .save_map_document(&map, &document(moved), Some(&first))
+        .unwrap();
+    let now = fs::read(&file).unwrap();
+    for old in [None, Some(first.as_str())] {
+        let refused = session.save_map_document(&map, &document(sample()), old);
+        assert_eq!(refused.unwrap_err().code, ErrorCode::Validation);
+        assert_eq!(fs::read(&file).unwrap(), now);
+    }
+    fs::remove_file(&file).unwrap();
+    session
+        .save_map_document(&map, &document(sample()), Some(&second))
+        .unwrap();
+    assert!(file.exists());
+}
+
+#[test]
+fn map_07_a_document_that_makes_no_sense_is_refused_and_changes_nothing() {
+    let campaign = Campaign::copy();
+    let (mut session, map, file) = setup(&campaign);
+    let version = session
+        .save_map_document(&map, &document(sample()), None)
+        .unwrap();
+    let before = fs::read(&file).unwrap();
+    let wrong: [(&str, Value); 11] = [
+        ("/canvas/w", json!(0.0)),
+        ("/canvas/h", json!(1e9)),
+        ("/background/opacity", json!(1.5)),
+        ("/elements/0/id", json!("")),
+        ("/elements/0/id", json!("m1")),
+        ("/elements/0/name", json!("x".repeat(121))),
+        ("/elements/0/points", json!([[1.0, 2.0], [3.0, 4.0]])),
+        ("/elements/0/points/0", json!([1e9, 0.0])),
+        ("/elements/1/points", json!([[1.0, 2.0]])),
+        ("/elements/2/x", json!(-1e9)),
+        ("/elements/2/image/scale", json!(9.0)),
+    ];
+    for (at, value) in wrong {
+        let mut bad = sample();
+        *bad.pointer_mut(at).unwrap() = value;
+        let refused = session.save_map_document(&map, &document(bad), Some(&version));
+        assert_eq!(refused.unwrap_err().code, ErrorCode::Validation, "{at}");
+    }
+    assert_eq!(fs::read(&file).unwrap(), before);
+}
+
+#[test]
+fn map_07_a_damaged_document_is_reported_and_kept() {
+    let campaign = Campaign::copy();
+    let (mut session, map, file) = setup(&campaign);
+    let mut newer = sample();
+    newer["layers"] = json!([]);
+    let mut short = sample();
+    short["elements"][0]["points"] = json!([]);
+    for text in ["{ \"canvas\"", &newer.to_string(), &short.to_string()] {
+        fs::write(&file, text).unwrap();
+        let refused = session.map_document(&map).unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Validation);
+        let refused = session.save_map_document(&map, &document(sample()), None);
+        assert_eq!(refused.unwrap_err().code, ErrorCode::Validation);
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    }
+}
+
+#[test]
+fn map_07_recovery_keeps_a_picture_that_a_drawing_uses() {
+    let campaign = Campaign::copy();
+    let (mut session, map, _) = setup(&campaign);
+    let image = session.list_maps().unwrap()[0].image_id.clone();
+    let stored = session.image_file(&image).unwrap().unwrap();
+    let second = stored.with_file_name("second.png");
+    fs::copy(&stored, &second).unwrap();
+    session
+        .db
+        .execute(
+            "INSERT INTO assets VALUES ('a1', 'assets/maps/second.png', 'image/png', 'uploaded')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(session.scan().unwrap().duplicates.len(), 1);
+    session
+        .save_map_document(&map, &document(sample()), None)
+        .unwrap();
+    assert!(session.scan().unwrap().duplicates.is_empty());
+    assert!(second.exists());
+}

@@ -7,6 +7,7 @@ use rusqlite::Connection;
 
 pub mod images;
 pub mod import;
+pub mod map_document;
 mod reconcile;
 pub mod recovery;
 mod rename;
