@@ -484,9 +484,8 @@ export default function App() {
                   kept={place.kept}
                   keep={keep}
                   mapId={place.mapId}
-                  settings={settings}
                   onShow={(mapId) => void go({ page: "Map", mapId })}
-                  onOpenEntity={openEntity}
+                  onMade={(mapId) => setTrail((now) => ({ ...now, now: { ...now.now, mapId } }))}
                   onOpenEntry={openSummary}
                 />
               </Suspense>

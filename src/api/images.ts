@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AddedAvatars } from "./bindings/AddedAvatars";
-import type { ImportedMaps } from "./bindings/ImportedMaps";
+import type { MadeMap } from "./bindings/MadeMap";
 import type { MapDocument } from "./bindings/MapDocument";
 import type { MapOverlay } from "./bindings/MapOverlay";
 import type { MapSummary } from "./bindings/MapSummary";
@@ -19,22 +19,34 @@ export const listAvatars = () => invoke<string[]>("avatar_list");
 export const addAvatars = (paths: string[]) => invoke<AddedAvatars>("avatar_add", { paths });
 export const removeAvatar = (id: string) => invoke<null>("avatar_remove", { id });
 export const listMaps = () => invoke<MapSummary[]>("map_list");
-export const importMaps = (paths: string[]) => invoke<ImportedMaps>("map_import", { paths });
 export const renameMap = (id: string, name: string) => invoke<null>("map_rename", { id, name });
 export const removeMap = (id: string) => invoke<null>("map_remove", { id });
 export const getOverlay = (id: string) => invoke<MapOverlay>("map_overlay_get", { id });
-export const setOverlay = (id: string, path: string) => invoke<string | null>("map_overlay_set", { id, path });
-export const linkRegion = (id: string, region: number, key: string | null, version: string) =>
-  invoke<null>("map_region_link", { id, region, key, version });
 export const getMapDocument = (id: string) => invoke<SavedMap | null>("map_document_get", { id });
 export const setMapDocument = (id: string, document: MapDocument, version: string | null) =>
   invoke<string>("map_document_set", { id, document, version });
+export const createMap = (name: string, document: MapDocument) => invoke<MadeMap>("map_create", { name, document });
+export const addMapPicture = (path: string) => invoke<string>("map_picture_add", { path });
 export const onImagesChanged = (run: () => void) => on<null>("images-changed", run);
 export const imageUrl = (id: string) => convertFileSrc(id, "atreya-asset");
 
+const PICTURES = ["png", "jpg", "jpeg", "webp", "gif"];
+
 export async function pickImages(): Promise<string[]> {
-  const extensions = ["png", "jpg", "jpeg", "webp", "gif"];
-  return (await open({ multiple: true, filters: [{ name: "Pictures", extensions }] })) ?? [];
+  return (await open({ multiple: true, filters: [{ name: "Pictures", extensions: PICTURES }] })) ?? [];
 }
 
-export const pickSvg = () => open({ filters: [{ name: "SVG", extensions: ["svg"] }] });
+export const pickPicture = () => open({ filters: [{ name: "Pictures", extensions: PICTURES }] });
+export const pickMapFile = () => open({ filters: [{ name: "Pictures and SVG", extensions: [...PICTURES, "svg"] }] });
+
+export type MapFile = { url: string } | { svg: string };
+export async function readMapFile(path: string): Promise<MapFile> {
+  const bytes = new Uint8Array(await invoke<ArrayBuffer | number[]>("map_file_read", { path }));
+  if (/\.svg$/i.test(path)) return { svg: new TextDecoder().decode(bytes) };
+  const reader = new FileReader();
+  return new Promise((done, failed) => {
+    reader.onload = () => done({ url: String(reader.result) });
+    reader.onerror = () => failed({ message: "This picture couldn't be read." });
+    reader.readAsDataURL(new Blob([bytes], { type: "image/png" }));
+  });
+}

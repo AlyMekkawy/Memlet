@@ -5,7 +5,6 @@ import type { EntitySummary } from "./api/bindings/EntitySummary";
 import type { EntrySummary } from "./api/bindings/EntrySummary";
 import * as api from "./api/campaign";
 import { createEntry, getEntry, listEntries, popOut, saveEntry } from "./api/entries";
-import { linkRegion } from "./api/images";
 import { searchEntries } from "./api/search";
 import { DEFAULT_SETTINGS } from "./state/settings";
 
@@ -32,12 +31,6 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 vi.mock("./api/images", () => ({
   imageUrl: (id: string) => `image:${id}`,
   listPortraits: vi.fn(async () => []),
-  listMaps: vi.fn(async () => [{ id: "m1", name: "Vale", imageId: "i1", overlay: true }]),
-  getOverlay: vi.fn(async () => ({
-    text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect data-name="North" data-entity="mill" width="4" height="4"/><rect data-name="South" width="4" height="4"/></svg>',
-    version: "1",
-  })),
-  linkRegion: vi.fn(async () => null),
   onImagesChanged: () => () => undefined,
 }));
 vi.mock("./api/entries", () => ({
@@ -361,29 +354,6 @@ test("SESS-02 SESS-07 the calendar in Loose Threads ties each session to the nex
   expect(within(screen.getByRole("region", { name: "Sessions" })).getAllByRole("button", { name: /Night/ }).length).toBe(4);
   fireEvent.click(calendar.getByRole("button", { name: /Night 5/ }));
   expect(await screen.findByDisplayValue("Night 5")).toBeTruthy();
-});
-
-test("MAP-03 REF-02 a linked region in Loose Threads is tied to its entity's card, and an unlinked one can still be linked", async () => {
-  await import("./pages/Map");
-  await openTab("Map");
-  fireEvent.load(await screen.findByRole("img", { name: "Map of Vale" }));
-  const side = within(await screen.findByRole("complementary", { name: "Linked entity" }));
-  expect(side.getByText(/Click a region/)).toBeTruthy();
-  fireEvent.wheel(screen.getByRole("group", { name: "Vale" }), { deltaY: -400 });
-  expect(screen.getByText("200%")).toBeTruthy();
-  fireEvent.click(await button("North"));
-  expect(strings()).toBe(1);
-  expect(await side.findByRole("button", { name: /What turns the wheel/ })).toBeTruthy();
-  const bar = within(screen.getByRole("contentinfo"));
-  for (const control of ["Zoom In", "Zoom Out", "Reset View"]) expect(bar.getByRole("button", { name: control })).toBeTruthy();
-  fireEvent.click(await button("South"));
-  expect(strings()).toBe(0);
-  fireEvent.change(bar.getByRole("combobox", { name: "Entity" }), { target: { value: "key" } });
-  await waitFor(() => expect(linkRegion).toHaveBeenCalledWith("m1", expect.any(Number), "key", "1"));
-  for (const control of ["Import Maps…", "Edit Map"]) expect(await button(control)).toBeTruthy();
-  fireEvent.click(await button("North"));
-  fireEvent.click(side.getByRole("button", { name: "Open Page" }));
-  expect(await screen.findByDisplayValue("Mill")).toBeTruthy();
 });
 
 test("SRCH-01 Search in Loose Threads also shows the cards whose names hold every word", async () => {

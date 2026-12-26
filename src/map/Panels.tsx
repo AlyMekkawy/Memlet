@@ -1,0 +1,306 @@
+import { type ReactNode, useState } from "react";
+import type { LineKind } from "../api/bindings/LineKind";
+import type { MapElement } from "../api/bindings/MapElement";
+import type { MarkerIcon } from "../api/bindings/MarkerIcon";
+import type { Terrain } from "../api/bindings/Terrain";
+import type { EditorState, MapEditor } from "./editor";
+import { matching, nameIn, type Target, targetOf } from "./links";
+
+const TERRAINS: Terrain[] = ["land", "water", "forest", "mountain", "desert", "urban", "none"];
+const LINES: LineKind[] = ["river", "road", "coast", "border", "path"];
+const ICONS: MarkerIcon[] = ["city", "town", "fort", "dungeon", "ruin", "camp", "landmark", "danger", "port"];
+const SIGNS = { marker: "●", line: "∿", region: "■" };
+
+const kindOf = (e: MapElement) => (e.kind === "marker" ? e.icon : e.kind === "line" ? e.line : e.terrain);
+export const canBlend = (e: MapElement) => e.kind === "region" && e.terrain !== "water" && e.terrain !== "none";
+
+type Props = { editor: MapEditor; state: EditorState; targets: Target[] };
+
+export function Elements({ editor, state, targets }: Props) {
+  const { elements } = state.map;
+  const nameOf = nameIn(targets);
+  return (
+    <>
+      <h2>
+        Elements <span className="map-small">({elements.length})</span>
+      </h2>
+      <div className="map-small">Top of list = drawn on top</div>
+      <div className="map-list" role="listbox" aria-label="Elements, top first" aria-multiselectable="true">
+        {[...elements].reverse().map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            className="map-row"
+            role="option"
+            aria-selected={state.selected.includes(e.id)}
+            onClick={(event) =>
+              event.shiftKey || event.ctrlKey || event.metaKey ? editor.toggle(e.id) : editor.select([e.id])
+            }
+          >
+            {SIGNS[e.kind]} {nameOf(e) || "(unnamed)"}
+            <span className="map-meta">
+              {e.kind}, {kindOf(e)}
+              {e.link && ("unresolvedKey" in e.link ? ", link not found" : ", linked")}
+            </span>
+          </button>
+        ))}
+        {elements.length === 0 && <div className="map-small">Nothing drawn yet.</div>}
+      </div>
+    </>
+  );
+}
+
+type Pick<T extends string> = { id: string; label: string; value: T; options: T[]; onPick: (value: T) => void };
+
+function Choice<T extends string>({ id, label, value, options, onPick }: Pick<T>) {
+  return (
+    <>
+      <label className="map-label" htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="map-input" value={value} onChange={(e) => onPick(e.currentTarget.value as T)}>
+        {options.map((option) => (
+          <option key={option}>{option}</option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+type SlideProps = { id: string; label: string; value: number; min: number; max: number; onSlide: (value: number) => void };
+
+export function Slide({ id, label, value, min, max, onSlide }: SlideProps) {
+  return (
+    <>
+      <label className="map-label" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type="range"
+        className="map-slide"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onSlide(Number(e.currentTarget.value))}
+      />
+    </>
+  );
+}
+
+type PropertyProps = Props & { imageUrl: (id: string) => string; onPicture: (id: string) => void };
+
+export function Properties({ editor, state, targets, imageUrl, onPicture }: PropertyProps) {
+  const { map, selected } = state;
+  const one = selected.length === 1 ? map.elements.find((e) => e.id === selected[0]) : undefined;
+  if (selected.length > 1)
+    return (
+      <>
+        <h2>{selected.length} selected</h2>
+        <div className="map-small">Drag to move together. Arrow keys nudge.</div>
+        <button type="button" className="map-btn" onClick={editor.remove}>
+          Delete selected
+        </button>
+      </>
+    );
+  if (!one) {
+    const { image, opacity } = map.background;
+    const percent = Math.round(opacity * 100);
+    return (
+      <>
+        <h2>Map</h2>
+        <div className="map-small">Nothing selected.</div>
+        <div className="map-label">Canvas</div>
+        <div className="map-small">
+          {map.canvas.w} × {map.canvas.h}
+        </div>
+        <div className="map-label">Background picture</div>
+        {image ? (
+          <>
+            <div className="map-small">Locked behind the drawing.</div>
+            <Slide
+              id="map-opacity"
+              label={`Opacity: ${percent}%`}
+              value={percent}
+              min={0}
+              max={100}
+              onSlide={(value) => editor.setBackground({ opacity: value / 100 }, "opacity")}
+            />
+            <button type="button" className="map-btn" onClick={() => editor.setBackground({ image: null })}>
+              Remove picture
+            </button>
+          </>
+        ) : (
+          <div className="map-small">None. Use the map menu to import one.</div>
+        )}
+        <div className="map-small map-after">Autosaves after every change. No Save button.</div>
+      </>
+    );
+  }
+  return <One editor={editor} element={one} targets={targets} imageUrl={imageUrl} onPicture={onPicture} />;
+}
+
+type OneProps = Omit<PropertyProps, "state"> & { element: MapElement };
+
+function One({ editor, element: e, targets, imageUrl, onPicture }: OneProps) {
+  const target = targetOf(targets, e);
+  const update = (changes: Parameters<MapEditor["update"]>[1], key?: string) => editor.update(e.id, changes, key);
+  const image = e.kind === "marker" ? e.image : null;
+  const percent = Math.round((image?.scale ?? 1) * 100);
+  return (
+    <>
+      <h2>{e.kind[0].toUpperCase() + e.kind.slice(1)}</h2>
+      <label className="map-label" htmlFor="map-name">
+        Name
+      </label>
+      <input
+        id="map-name"
+        className="map-input"
+        autoComplete="off"
+        maxLength={120}
+        placeholder={target?.name ?? (e.link ? "" : "Unnamed")}
+        value={e.name}
+        onChange={(event) => update({ name: event.currentTarget.value }, "name")}
+      />
+      {e.kind === "region" && (
+        <Choice id="map-terrain" label="Terrain" value={e.terrain} options={TERRAINS} onPick={(terrain) => update({ terrain })} />
+      )}
+      {e.kind === "region" && canBlend(e) && (
+        <>
+          <Check label="Blend into touching shapes" on={e.blend} onCheck={(blend) => update({ blend })} />
+          <div className="map-small">
+            Overlapping shapes of the same kind show one outline, like a single landmass. They stay separate elements.
+          </div>
+        </>
+      )}
+      {e.kind === "line" && (
+        <Choice id="map-line" label="Line type" value={e.line} options={LINES} onPick={(line) => update({ line })} />
+      )}
+      {e.kind === "marker" && (
+        <>
+          <Choice id="map-icon" label="Icon" value={e.icon} options={ICONS} onPick={(icon) => update({ icon })} />
+          <div className="map-label">Picture</div>
+          {image ? (
+            <>
+              <img className="map-thumb" src={imageUrl(image.id)} alt="" />
+              <Slide
+                id="map-scale"
+                label={`Size: ${percent}%`}
+                value={percent}
+                min={40}
+                max={400}
+                onSlide={(value) => update({ image: { ...image, scale: value / 100 } }, "scale")}
+              />
+            </>
+          ) : (
+            <div className="map-small">None. The style's icon is used.</div>
+          )}
+          <Buttons>
+            <button type="button" className="map-btn" onClick={() => onPicture(e.id)}>
+              {image ? "Change picture…" : "Use a picture…"}
+            </button>
+            {image && (
+              <button type="button" className="map-btn" onClick={() => update({ image: null })}>
+                Remove
+              </button>
+            )}
+          </Buttons>
+        </>
+      )}
+      {e.kind !== "marker" && (
+        <>
+          <Check label="Smooth curve" on={e.smooth} onCheck={(smooth) => update({ smooth })} />
+          <div className="map-small">{e.points.length} points</div>
+        </>
+      )}
+      <div className="map-label">Link</div>
+      {!e.link ? (
+        <div className="map-small">Not linked.</div>
+      ) : "unresolvedKey" in e.link ? (
+        <>
+          <span className="map-chip">Not found: {e.link.unresolvedKey}</span>
+          <div className="map-small">From the old map. Pick a link to fix it.</div>
+        </>
+      ) : (
+        <>
+          <span className="map-chip">{target?.name ?? "(missing)"}</span> <span className="map-small">{target?.kind}</span>
+          <div className="map-small">Ctrl+click on the map opens it.</div>
+        </>
+      )}
+      <Buttons>
+        <button type="button" className="map-btn" onClick={() => editor.link(e.id)}>
+          {e.link ? "Change link…" : "Choose link…"}
+        </button>
+        {e.link && (
+          <button type="button" className="map-btn" onClick={() => update({ link: null })}>
+            Clear
+          </button>
+        )}
+      </Buttons>
+      <Buttons after>
+        <button type="button" className="map-btn" onClick={() => editor.reorder(1)}>
+          Forward <kbd>]</kbd>
+        </button>
+        <button type="button" className="map-btn" onClick={() => editor.reorder(-1)}>
+          Back <kbd>[</kbd>
+        </button>
+      </Buttons>
+      <button type="button" className="map-btn map-danger map-after" onClick={editor.remove}>
+        Delete <kbd>Del</kbd>
+      </button>
+    </>
+  );
+}
+
+const Buttons = ({ after, children }: { after?: boolean; children: ReactNode }) => (
+  <div className={after ? "map-buttons map-after" : "map-buttons"}>{children}</div>
+);
+
+function Check({ label, on, onCheck }: { label: string; on: boolean; onCheck: (on: boolean) => void }) {
+  return (
+    <label className="map-label">
+      <input type="checkbox" checked={on} onChange={(e) => onCheck(e.currentTarget.checked)} /> {label}
+    </label>
+  );
+}
+
+export function LinkPicker({ editor, state, targets }: Props) {
+  const [words, setWords] = useState("");
+  const { linking } = state;
+  const found = matching(targets, words);
+  const pick = (link: MapElement["link"]) => {
+    if (linking) editor.update(linking, { link });
+    editor.link(null);
+  };
+  return (
+    <div className="map-panel map-picker" role="dialog" aria-label="Choose a link">
+      <h2>Link to…</h2>
+      <input
+        className="map-input"
+        type="search"
+        autoFocus
+        placeholder="Search entities and entries"
+        aria-label="Search entities and entries"
+        value={words}
+        onChange={(e) => setWords(e.currentTarget.value)}
+      />
+      <div className="map-list">
+        {found.map(({ entry, name, kind }) => (
+          <button key={entry.id} type="button" className="map-row" onClick={() => pick({ entryId: entry.id })}>
+            {name}
+            <span className="map-meta">{kind}</span>
+          </button>
+        ))}
+        {found.length === 0 && <div className="map-small">No match.</div>}
+      </div>
+      <div className="map-buttons map-after">
+        <button type="button" className="map-btn" onClick={() => pick(null)}>
+          No link
+        </button>
+        <button type="button" className="map-btn" onClick={() => editor.link(null)}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -22,7 +22,6 @@ export type Kept = {
   month?: string | null;
   mood?: number | null;
   view?: View;
-  region?: number | null;
   scroll?: Record<string, number>;
   writing?: boolean;
   listed?: boolean;

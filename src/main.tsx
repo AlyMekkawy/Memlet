@@ -19,6 +19,7 @@ import "@fontsource/outfit/700.css";
 import "./styles/tokens.css";
 import "./styles/bundle.css";
 import "./styles/app.css";
+import "./styles/map.css";
 import "./styles/inkblot.css";
 import "./styles/stub.css";
 import "./styles/threads.css";
