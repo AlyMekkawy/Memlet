@@ -5,7 +5,7 @@ use std::process::Command;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
@@ -89,6 +89,30 @@ pub struct At {
     pub joining: bool,
     pub part: usize,
     pub of: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Piece {
+    pub to: usize,
+    pub text: String,
+}
+
+pub trait Keeper {
+    fn at(&mut self, at: At);
+
+    fn kept(&self) -> Vec<Piece> {
+        Vec::new()
+    }
+
+    fn keep(&mut self, _: &Piece) -> Result<(), AppError> {
+        Ok(())
+    }
+}
+
+impl<F: FnMut(At)> Keeper for F {
+    fn at(&mut self, at: At) {
+        self(at);
+    }
 }
 
 pub enum Answer {
@@ -245,7 +269,7 @@ pub fn write_notes(
     script: &str,
     names: &[String],
     stop: &Stop,
-    told: &mut dyn FnMut(At),
+    keeper: &mut dyn Keeper,
 ) -> Result<String, AppError> {
     let lines = broken_up(script, 300);
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
@@ -262,26 +286,30 @@ pub fn write_notes(
         pace: FIRST_GUESS,
         stop,
     };
-    let (mut from, mut parts) = (0, Vec::new());
+    let mut pieces = keeper.kept();
+    let mut from = pieces.last().map_or(0, |piece| piece.to);
     while from < lines.len() {
         let share = if preset == "timeline" { 1.0 } else { WRITTEN };
         let done = share * from as f64 / lines.len() as f64;
-        let number = parts.len() + 1;
+        let number = pieces.len() + 1;
         let (notes, to) = work.part(&lines, from, &mut |after| {
-            told(At {
+            keeper.at(At {
                 done,
                 joining: false,
                 part: number,
                 of: number + after,
             });
         })?;
-        parts.push(notes);
+        let piece = Piece { to, text: notes };
+        keeper.keep(&piece)?;
+        pieces.push(piece);
         from = to;
     }
+    let parts: Vec<String> = pieces.into_iter().map(|piece| piece.text).collect();
     if preset == "timeline" {
         return Ok(parts.join("\n") + "\n");
     }
-    Ok(work.joined(parts, told)? + "\n")
+    Ok(work.joined(parts, &mut |at| keeper.at(at))? + "\n")
 }
 
 impl Work<'_> {

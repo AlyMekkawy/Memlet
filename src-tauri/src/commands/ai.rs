@@ -120,16 +120,17 @@ impl AppState {
                 cutoff: ask.cutoff,
                 names: s.names()?,
                 preset: ask.preset,
+                script: None,
             })
         })
     }
 
-    pub fn notes_plan(&self, version: &str, preset: &str) -> Result<(Plan, String), AppError> {
+    pub fn notes_plan(&self, version: &str, preset: &str) -> Result<Plan, AppError> {
         instructions(preset, &Instructions::new())?;
         self.with_session(|s| {
-            let script = s.get_version(version)?.text;
+            s.get_version(version)?;
             let entry = entry_of(version).unwrap_or_default().to_string();
-            let plan = Plan {
+            Ok(Plan {
                 id: job_id()?,
                 campaign: s.path.clone(),
                 campaign_id: s.id()?,
@@ -146,8 +147,8 @@ impl AppState {
                 cutoff: 0.0,
                 names: s.names()?,
                 preset: preset.into(),
-            };
-            Ok((plan, script))
+                script: Some(version.into()),
+            })
         })
     }
 
@@ -284,7 +285,7 @@ pub fn notes_start(state: State<AppState>, id: String, preset: String) -> Result
     state.with_ai()?;
     let (own, models) = state.models()?;
     let plan = state.notes_plan(&id, &preset)?;
-    state.ai.notes_job(plan, own, models)
+    state.ai.start_job(plan, own, models)
 }
 
 #[tauri::command(async)]

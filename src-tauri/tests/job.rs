@@ -27,6 +27,7 @@ struct Fake {
     asked: Arc<Mutex<Vec<String>>>,
     alive: Arc<AtomicUsize>,
     parts: Arc<Mutex<Vec<Option<(usize, usize)>>>>,
+    hang_at_question: Option<usize>,
 }
 
 struct Ears {
@@ -68,7 +69,7 @@ impl Listen for Nobody {
     }
 }
 
-struct Pen(Fake, Ai);
+struct Pen(Fake, Ai, Stop);
 
 impl Writer for Pen {
     fn room(&self) -> usize {
@@ -79,6 +80,10 @@ impl Writer for Pen {
         assert_eq!(self.0.alive.load(Ordering::SeqCst), 0);
         let part = self.1.jobs(None).running.unwrap().part;
         self.0.parts.lock().unwrap().push(part);
+        while self.0.hang_at_question == Some(self.0.asked.lock().unwrap().len()) {
+            self.2.check()?;
+            std::thread::sleep(Duration::from_millis(5));
+        }
         self.0
             .asked
             .lock()
@@ -86,7 +91,7 @@ impl Writer for Pen {
             .push(format!("{rules}\n{asked}"));
         Ok(Answer::Text {
             text: "They met a dragon.".into(),
-            read: 100,
+            read: (rules.len() + asked.len()) / 4,
             cut: false,
         })
     }
@@ -105,11 +110,11 @@ impl Tools for Fake {
         Ok(Box::new(Nobody))
     }
 
-    fn writer(&self, ai: &Ai, _: &Path, _: &Stop) -> Result<Box<dyn Writer>, AppError> {
+    fn writer(&self, ai: &Ai, _: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError> {
         if self.no_writer {
             return Err(AppError::new(ErrorCode::Helper, "No text model."));
         }
-        Ok(Box::new(Pen(self.clone(), ai.clone())))
+        Ok(Box::new(Pen(self.clone(), ai.clone(), stop.clone())))
     }
 }
 
@@ -484,7 +489,7 @@ fn trn_15_new_notes_use_the_edited_transcript_and_keep_the_old_notes() {
     let own = [("short".to_string(), "Only the dragon.".to_string())].into();
     desk.app
         .ai
-        .notes_job(plan, own, Box::new(fake.clone()))
+        .start_job(plan, own, Box::new(fake.clone()))
         .unwrap();
     assert!(desk.ended().ended.unwrap().problem.is_none());
     let asked = fake.asked.lock().unwrap().concat();
@@ -492,6 +497,138 @@ fn trn_15_new_notes_use_the_edited_transcript_and_keep_the_old_notes() {
     assert_eq!(desk.made(VersionKind::Notes).len(), 2);
     assert_eq!(desk.made(VersionKind::Transcript).len(), 1);
     assert!(desk.app.notes_plan("../campaign", "short").is_err());
+}
+
+const LINES: usize = 2000;
+
+fn lines_read(asked: &[String]) -> Vec<usize> {
+    let own = asked
+        .iter()
+        .filter_map(|a| a.split("on this part only:").nth(1));
+    let lines = own.flat_map(|part| part.lines().filter(|line| line.contains("Kira: ")));
+    lines
+        .map(|line| line.split(' ').nth(3).unwrap().parse().unwrap())
+        .collect()
+}
+
+fn long_script(first: &str) -> String {
+    let line = |n| format!("[0:00:00] **Kira:** {first} {n} was said by someone here.\n\n");
+    (0..LINES).map(line).collect()
+}
+
+impl Desk {
+    fn long_transcript(&self) -> String {
+        self.start(&Fake::default());
+        self.ended();
+        let id = transcript_of(self);
+        self.rewrite(&id, &long_script("Line"));
+        for notes in fs::read_dir(self.campaign.path().join("entries")).unwrap() {
+            let path = notes.unwrap().path();
+            if path.to_string_lossy().ends_with(".notes.md") {
+                fs::remove_file(path).unwrap();
+            }
+        }
+        id
+    }
+
+    fn rewrite(&self, id: &str, text: &str) {
+        self.app
+            .with_session(|s| {
+                let old = s.get_version(id)?;
+                s.save_version(id, text, old.revision)
+            })
+            .unwrap();
+    }
+
+    fn notes(&self, id: &str, fake: &Fake) -> Vec<String> {
+        let plan = self.app.notes_plan(id, "recap").unwrap();
+        let tools = Box::new(fake.clone());
+        self.app
+            .ai
+            .start_job(plan, Default::default(), tools)
+            .unwrap();
+        self.until(|jobs| {
+            jobs.running.is_none()
+                || fake.hang_at_question == Some(fake.asked.lock().unwrap().len())
+        });
+        self.app.ai.stop_job();
+        self.ended();
+        fake.asked.lock().unwrap().clone()
+    }
+
+    fn job_files(&self) -> Vec<String> {
+        let files = fs::read_dir(self.own().join("jobs")).unwrap();
+        let names = files.map(|f| f.unwrap().file_name().into_string().unwrap());
+        names.filter(|name| name != "lock").collect()
+    }
+}
+
+#[test]
+fn trn_14_stopped_notes_go_on_after_their_last_finished_part() {
+    let desk = Desk::new();
+    let id = desk.long_transcript();
+    let whole = desk.notes(&id, &Fake::default());
+    assert!(whole.len() > 4, "{}", whole.len());
+    assert_eq!(desk.made(VersionKind::Notes).len(), 1);
+    assert!(desk.job_files().is_empty());
+
+    let first = desk.notes(
+        &id,
+        &Fake {
+            hang_at_question: Some(2),
+            ..Default::default()
+        },
+    );
+    assert_eq!(first, whole[..2]);
+    assert_eq!(lines_read(&whole).len(), LINES);
+    let left = desk.jobs().unfinished;
+    assert_eq!((left.len(), left[0].written), (1, true));
+    assert_eq!(desk.made(VersionKind::Notes).len(), 1);
+    let parts = desk.job_files();
+    let parts = parts.iter().find(|name| name.ends_with(".parts")).unwrap();
+    let parts = desk.own().join("jobs").join(parts);
+    let mut torn = fs::read(&parts).unwrap();
+    torn.extend(b"{\"to\":899,\"te");
+    fs::write(&parts, torn).unwrap();
+
+    let rest = Fake::default();
+    desk.go_on(&left[0].id, &rest).unwrap();
+    assert!(desk.ended().ended.unwrap().problem.is_none());
+    let mut read = lines_read(&first);
+    read.extend(lines_read(&rest.asked.lock().unwrap()));
+    assert_eq!(read, (0..LINES).collect::<Vec<_>>());
+    assert_eq!(rest.parts.lock().unwrap()[0].unwrap().0, 3);
+    assert_eq!(desk.made(VersionKind::Notes).len(), 2);
+    assert!(desk.job_files().is_empty());
+}
+
+#[test]
+fn trn_14_stopped_notes_start_over_when_the_transcript_changed_and_can_be_discarded() {
+    let desk = Desk::new();
+    let id = desk.long_transcript();
+    let stopped = Fake {
+        hang_at_question: Some(2),
+        ..Default::default()
+    };
+    desk.notes(&id, &stopped);
+    desk.rewrite(&id, &long_script("Words"));
+    let again = Fake::default();
+    let left = desk.jobs().unfinished[0].id.clone();
+    desk.go_on(&left, &again).unwrap();
+    assert!(desk.ended().ended.unwrap().problem.is_none());
+    let asked = again.asked.lock().unwrap().clone();
+    assert!(asked[0].contains("Words 0 was said"));
+    assert!(!asked.concat().contains("Line 0 was said"));
+
+    stopped.asked.lock().unwrap().clear();
+    desk.notes(&id, &stopped);
+    let left = desk.jobs().unfinished[0].id.clone();
+    desk.app.with_session(|s| s.delete_version(&id)).unwrap();
+    desk.go_on(&left, &Fake::default()).unwrap();
+    let problem = desk.ended().ended.unwrap().problem.unwrap();
+    assert!(problem.message.contains("deleted"), "{}", problem.message);
+    desk.app.ai.discard_job(&left).unwrap();
+    assert!(desk.job_files().is_empty());
 }
 
 #[test]
