@@ -18,7 +18,8 @@ struct Pretend {
     silent: bool,
     chatty: usize,
     cut_calls: Vec<usize>,
-    cut_joins: bool,
+    cut_writes: bool,
+    events: usize,
     questions: Vec<String>,
     most: usize,
 }
@@ -33,7 +34,8 @@ impl Pretend {
             silent: false,
             chatty: usize::MAX,
             cut_calls: Vec::new(),
-            cut_joins: false,
+            cut_writes: false,
+            events: 1,
             questions: Vec::new(),
             most: 0,
         }
@@ -62,7 +64,7 @@ impl Writer for Pretend {
         }
         if asked.len() > self.chatty
             || self.cut_calls.contains(&self.questions.len())
-            || self.cut_joins && asked.contains("Join them")
+            || self.cut_writes && asked.contains("once, for the whole session")
         {
             return Ok(Answer::Text {
                 text: "half of".into(),
@@ -71,8 +73,13 @@ impl Writer for Pretend {
             });
         }
         self.asked.push(asked.into());
+        let events = if asked.contains("Line number") {
+            self.events
+        } else {
+            1
+        };
         Ok(Answer::Text {
-            text: format!("notes {}", self.asked.len()),
+            text: vec![format!("notes {}", self.asked.len()); events].join("\n"),
             read,
             cut: false,
         })
@@ -108,7 +115,7 @@ fn go(writer: &mut Pretend, preset: &str, script: &str, names: &[&str]) -> Strin
 #[test]
 fn trn_15_a_short_transcript_is_read_in_one_go_with_the_real_speaker_names() {
     let mut writer = Pretend::new(8192, 3);
-    assert_eq!(go(&mut writer, "recap", &script(5), &[]), "notes 1\n");
+    assert_eq!(go(&mut writer, "timeline", &script(5), &[]), "notes 1\n");
     assert_eq!(writer.asked.len(), 1);
     assert!(writer.asked[0].contains("[0:00:04] Kira: Line number 4 was said"));
     assert!(writer.asked[0].starts_with("Do it well."));
@@ -133,7 +140,7 @@ fn trn_15_every_line_is_read_once_whatever_a_token_is_worth() {
         go(&mut writer, "timeline", &script(900), &[]);
         let mut next = 0;
         for asked in &writer.asked {
-            let own = asked.split("Write notes on this part only:").nth(1);
+            let own = asked.split("The transcript of this part:").nth(1);
             for line in own.unwrap().lines().filter(|l| l.contains("Line number")) {
                 assert!(line.contains(&format!("Line number {next} ")), "{line}");
                 next += 1;
@@ -147,18 +154,42 @@ fn trn_15_every_line_is_read_once_whatever_a_token_is_worth() {
 }
 
 #[test]
-fn trn_15_notes_on_many_parts_are_joined_but_a_timeline_is_only_put_in_order() {
-    let mut writer = Pretend::new(4000, 3);
-    let joined = go(&mut writer, "recap", &script(900), &[]);
-    let last = writer.asked.last().unwrap();
-    assert!(last.contains("Join them into one set of notes"));
-    assert!(last.contains("notes 1") && last.contains("notes 2"));
-    assert_eq!(joined, format!("notes {}\n", writer.asked.len()));
+fn trn_15_what_the_user_asked_for_is_used_once_on_what_happened_in_every_part() {
+    for lines in [5, 900] {
+        let mut writer = Pretend::new(4000, 3);
+        let notes = go(&mut writer, "recap", &script(lines), &[]);
+        let (last, read) = writer.asked.split_last().unwrap();
+        assert!(last.contains("Do it well.") && !last.contains("Line number"));
+        for (n, asked) in read.iter().enumerate() {
+            assert!(!asked.contains("Do it well.") && asked.contains("Line number"));
+            assert!(last.contains(&format!("notes {}", n + 1)));
+        }
+        assert_eq!(notes, format!("notes {}\n", writer.asked.len()));
+    }
+}
 
+#[test]
+fn trn_15_a_timeline_is_only_put_in_order() {
     let mut writer = Pretend::new(4000, 3);
     let listed = go(&mut writer, "timeline", &script(900), &[]);
     assert!(listed.starts_with("notes 1\nnotes 2\n"));
-    assert!(!writer.asked.iter().any(|a| a.contains("Join them")));
+    assert!(writer.asked.iter().all(|a| a.starts_with("Do it well.")));
+    assert!(writer.asked.iter().all(|a| a.contains("Line number")));
+}
+
+#[test]
+fn trn_15_a_list_that_is_too_long_is_made_shorter_first() {
+    let mut writer = Pretend {
+        events: 100,
+        ..Pretend::new(4000, 3)
+    };
+    let notes = go(&mut writer, "recap", &script(900), &[]);
+    let with = |words: &str| writer.asked.iter().filter(|a| a.contains(words)).count();
+    assert!(with("with at most") > 0);
+    assert_eq!(with("Do it well."), 1);
+    assert_eq!(writer.refused, 0);
+    assert!(writer.asked.last().unwrap().contains("Do it well."));
+    assert_eq!(notes, format!("notes {}\n", writer.asked.len()));
 }
 
 #[test]
@@ -186,7 +217,7 @@ fn trn_15_the_same_question_is_never_asked_twice_and_no_notes_are_lost() {
         let mut writer = Pretend {
             cut_calls,
             chatty,
-            cut_joins: true,
+            cut_writes: true,
             ..Pretend::new(4000, 3)
         };
         let notes = go(&mut writer, "recap", &script(900), &[]);
@@ -194,7 +225,8 @@ fn trn_15_the_same_question_is_never_asked_twice_and_no_notes_are_lost() {
         different.sort();
         different.dedup();
         assert_eq!(different.len(), writer.questions.len());
-        for n in 1..=writer.asked.len() {
+        let read = writer.asked.iter().filter(|a| a.contains("Line number"));
+        for n in 1..=read.count() {
             assert!(notes.contains(&format!("notes {n}")), "{n}");
         }
     }

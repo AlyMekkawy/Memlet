@@ -511,7 +511,7 @@ const LINES: usize = 2000;
 fn lines_read(asked: &[String]) -> Vec<usize> {
     let own = asked
         .iter()
-        .filter_map(|a| a.split("on this part only:").nth(1));
+        .filter_map(|a| a.split("The transcript of this part:").nth(1));
     let lines = own.flat_map(|part| part.lines().filter(|line| line.contains("Kira: ")));
     lines
         .map(|line| line.split(' ').nth(3).unwrap().parse().unwrap())

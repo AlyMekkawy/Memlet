@@ -26,7 +26,8 @@ const FULL: f64 = 0.92;
 const TRIES: usize = 6;
 const CUTS: usize = 3;
 const LEAST: usize = 400;
-const WRITTEN: f64 = 0.8;
+const READING: f64 = 0.8;
+const SHORTENED: usize = 4;
 const BIGGEST_MODEL: u64 = 9_000_000_000;
 const NOT_WRITERS: [&str; 5] = ["embed", "vision", "vl", "llava", "clip"];
 const LITTLE_WORDS: [&str; 4] = ["the", "of", "and", "old"];
@@ -34,6 +35,12 @@ const PAUSE: Duration = Duration::from_millis(100);
 const THINKING: Duration = Duration::from_secs(1800);
 
 const RULES: &str = "You write notes from tabletop RPG session transcripts. Only use what is in the transcript. Do not invent names, events or details. Use past tense and third person. Every line of a transcript starts with its time and who said it: \"Me\" is the person who keeps the journal, the others are the other people at the table. Never list \"Me\" or a label like \"Speaker 1\" as a character. Output only the notes, in Markdown.";
+
+const READ: &str = "You turn the transcript of a tabletop RPG session into a list of what happened in the story. Only use what is in the transcript. Do not invent names, events or details. Use past tense and third person. Every line of a transcript starts with its time and who said it: \"Me\" is the person who keeps the journal, the others are the other people at the table. Never list \"Me\" or a label like \"Speaker 1\" as a character.";
+
+const EVENTS: &str = "List what happened in the story in this part of the session, in order. Write one bullet point per event: one full sentence in your own words that says who did what, and why it matters if that was said. Never quote or copy what somebody said, and never write that somebody said, asked, described or commented something about the game. The DM is not a character. Skip everything that is not part of the story: greetings, food, computers, the players' own lives, dice, rules, feedback. If a whole stretch is chatter, write nothing about it. Write no times, no headings, no introduction and no summary.";
+
+const WRITE: &str = "You write notes on a tabletop RPG session from a list of what happened. Only use what is in the list. Do not invent names, events, details, dates or times. Use past tense and third person. Never list \"Me\" or a label like \"Speaker 1\" as a character. Output only the notes, in Markdown.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../src/api/bindings/")]
@@ -162,6 +169,7 @@ enum Reply {
 struct Work<'a> {
     writer: &'a mut dyn Writer,
     names: &'a [String],
+    rules: &'a str,
     instructions: &'a str,
     pace: f64,
     stop: &'a Stop,
@@ -173,7 +181,7 @@ impl Work<'_> {
     }
 
     fn budget(&self) -> usize {
-        let other = RULES.len() + self.instructions.len() + 900;
+        let other = self.rules.len() + self.instructions.len() + 900;
         let room = (self.writer.room() - self.most()) as f64 * FULL;
         ((room / self.pace) as usize)
             .saturating_sub(other)
@@ -182,9 +190,9 @@ impl Work<'_> {
 
     fn ask(&mut self, asked: &str) -> Result<Reply, AppError> {
         self.stop.check()?;
-        let long = (RULES.len() + asked.len()) as f64;
+        let long = (self.rules.len() + asked.len()) as f64;
         let most = self.most();
-        let answer = self.writer.write(RULES, asked, most)?;
+        let answer = self.writer.write(self.rules, asked, most)?;
         self.stop.check()?;
         if let Answer::Text { text, read, cut } = answer {
             let fits = read + most <= self.writer.room();
@@ -233,13 +241,12 @@ fn fitting(lines: &[&str], budget: usize) -> usize {
         .count()
 }
 
-fn groups(parts: &[(String, bool)], limit: usize) -> Vec<&[(String, bool)]> {
+fn groups(lists: &[String], limit: usize) -> Vec<&[String]> {
     let (mut found, mut from) = (Vec::new(), 0);
-    while from < parts.len() {
-        let open = parts[from..].iter().take_while(|(_, open)| *open);
-        let texts: Vec<&str> = open.map(|(text, _)| text.as_str()).collect();
+    while from < lists.len() {
+        let texts: Vec<&str> = lists[from..].iter().map(String::as_str).collect();
         let to = from + fitting(&texts, limit).max(1);
-        found.push(&parts[from..to]);
+        found.push(&lists[from..to]);
         from = to;
     }
     found
@@ -280,17 +287,19 @@ pub fn write_notes(
             "This transcript has no text, so there is nothing to write notes about.",
         ));
     }
+    let timeline = preset == "timeline";
     let mut work = Work {
         writer,
         names,
-        instructions,
+        rules: if timeline { RULES } else { READ },
+        instructions: if timeline { instructions } else { EVENTS },
         pace: FIRST_GUESS,
         stop,
     };
     let mut pieces = keeper.kept();
     let mut from = pieces.last().map_or(0, |piece| piece.to);
     while from < lines.len() {
-        let share = if preset == "timeline" { 1.0 } else { WRITTEN };
+        let share = if timeline { 1.0 } else { READING };
         let done = share * from as f64 / lines.len() as f64;
         let number = pieces.len() + 1;
         let (notes, to) = work.part(&lines, from, &mut |after| {
@@ -307,10 +316,12 @@ pub fn write_notes(
         from = to;
     }
     let parts: Vec<String> = pieces.into_iter().map(|piece| piece.text).collect();
-    if preset == "timeline" {
+    if timeline {
         return Ok(parts.join("\n") + "\n");
     }
-    Ok(work.joined(parts, &mut |at| keeper.at(at))? + "\n")
+    work.rules = WRITE;
+    work.instructions = instructions;
+    Ok(work.written(parts, &mut |at| keeper.at(at))? + "\n")
 }
 
 impl Work<'_> {
@@ -325,7 +336,7 @@ impl Work<'_> {
             String::new()
         } else {
             format!(
-                "Just before this part, already in the notes and only here for context:\n{}\n\n",
+                "Just before this part, already dealt with and only here for context:\n{}\n\n",
                 context.join("\n")
             )
         };
@@ -340,7 +351,7 @@ impl Work<'_> {
             let part = if count == lines.len() {
                 "The transcript:"
             } else {
-                "This is one part of a longer session. Write notes on this part only:"
+                "This is one part of a longer session. The transcript of this part:"
             };
             let asked = format!(
                 "{}\n\n{}{before}{part}\n\n{text}",
@@ -363,47 +374,77 @@ impl Work<'_> {
         kept.ok_or_else(too_long)
     }
 
-    fn joined(&mut self, parts: Vec<String>, told: &mut dyn FnMut(At)) -> Result<String, AppError> {
-        let mut parts: Vec<(String, bool)> = parts.into_iter().map(|text| (text, true)).collect();
-        let mut done = WRITTEN;
-        loop {
-            let limit = (self.most() as f64 * FULL / self.pace) as usize;
-            let groups = groups(&parts, limit);
-            let of = groups.iter().filter(|group| group.len() > 1).count();
-            if of == 0 {
+    fn written(
+        &mut self,
+        parts: Vec<String>,
+        told: &mut dyn FnMut(At),
+    ) -> Result<String, AppError> {
+        let read: Vec<String> = parts.into_iter().filter(|list| !list.is_empty()).collect();
+        if read.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "The text model found nothing of the story in this transcript, so there is nothing to write notes about.",
+            ));
+        }
+        let mut done = READING;
+        let mut at = |part, of| {
+            told(At {
+                done,
+                joining: true,
+                part,
+                of,
+            });
+            done += (1.0 - done) / 5.0;
+        };
+        let mut lists = read.clone();
+        for _ in 0..=SHORTENED {
+            let text = lists.join("\n");
+            let budget = self.budget();
+            if text.len() <= budget {
+                at(1, 1);
+                let asked = format!(
+                    "{}This is what happened in one whole session, in order:\n\n{text}\n\nWrite the following from it, once, for the whole session:\n{}",
+                    self.spelling(&text),
+                    self.instructions
+                );
+                if let Reply::Whole(notes) = self.ask(&asked)? {
+                    return Ok(notes);
+                }
+            }
+            let share = (budget as f64 / text.len() as f64).min(1.0) * 0.8;
+            let shorter = self.shorter(&lists, share, &mut at)?;
+            if shorter.join("\n").len() >= text.len() {
                 break;
             }
-            let (mut next, mut part) = (Vec::new(), 0);
-            for group in groups {
-                if group.len() == 1 {
-                    next.push(group[0].clone());
-                    continue;
-                }
-                part += 1;
-                told(At {
-                    done: done + (1.0 - done) * WRITTEN * (part - 1) as f64 / of as f64,
-                    joining: true,
-                    part,
-                    of,
-                });
-                let count = group.len();
-                let texts: Vec<&str> = group.iter().map(|(text, _)| text.as_str()).collect();
-                let text = texts.join("\n\n---\n\n");
-                let asked = format!(
-                    "These are the notes on {count} parts of one session, in order. Join them into one set of notes. Keep everything that is in them, say repeated things once, and add nothing.\n\nThe notes were asked for like this: {}\n\n{}{text}",
-                    self.instructions,
-                    self.spelling(&text)
-                );
-                match self.ask(&asked)? {
-                    Reply::Whole(notes) => next.push((notes, true)),
-                    _ => next.extend(group.iter().map(|(text, _)| (text.clone(), false))),
-                }
-            }
-            done += (1.0 - done) * WRITTEN;
-            parts = next;
+            lists = shorter;
         }
-        let texts: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
-        Ok(texts.join("\n\n"))
+        Ok(read.join("\n"))
+    }
+
+    fn shorter(
+        &mut self,
+        lists: &[String],
+        share: f64,
+        at: &mut dyn FnMut(usize, usize),
+    ) -> Result<Vec<String>, AppError> {
+        let limit = (self.most() as f64 * FULL / self.pace) as usize;
+        let groups = groups(lists, limit);
+        let of = groups.len();
+        let mut next = Vec::new();
+        for (n, group) in groups.into_iter().enumerate() {
+            at(n + 1, of);
+            let text = group.join("\n");
+            let most = ((text.lines().count() as f64 * share) as usize).max(1);
+            let asked = format!(
+                "{}This is a list of what happened in one stretch of a session, in order. Write it again with at most {most} bullet points: put events that belong together into one sentence, leave out the least important ones, and add nothing. Keep the order and the names. Write no headings and no summary.\n\n{text}",
+                self.spelling(&text)
+            );
+            match self.ask(&asked)? {
+                Reply::Whole(list) if !list.is_empty() => next.push(list),
+                _ => next.extend_from_slice(group),
+            }
+        }
+        Ok(next)
     }
 }
 
