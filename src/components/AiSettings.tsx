@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { Part } from "../api/bindings/Part";
 import type { Settings } from "../api/bindings/Settings";
 import type { SettingsPatch } from "../api/bindings/SettingsPatch";
-import { downloadParts, jobNeeds, revealModels, stopDownload } from "../api/ai";
+import type { TextModel } from "../api/bindings/TextModel";
+import { downloadParts, jobNeeds, listModels, revealModels, stopDownload } from "../api/ai";
 import { messageOf } from "../api/campaign";
 import { doneOf, PARTS, sizeOf, useParts } from "../state/ai";
 import Action from "./Action";
@@ -22,10 +23,16 @@ export default function AiSettings({ settings, onSettings }: Props) {
   const { value: found, error } = useParts();
   const [problem, setProblem] = useState("");
   const [ollama, setOllama] = useState(false);
+  const [models, setModels] = useState<TextModel[] | null>(null);
   const busy = found?.parts.some((part) => part.getting) ?? false;
 
   useEffect(() => {
-    jobNeeds(1).then((needs) => setOllama(!needs.includes("notes")), (e: unknown) => setProblem(messageOf(e)));
+    const look = async () => {
+      if ((await jobNeeds(1)).includes("notes")) return;
+      setOllama(true);
+      setModels(await listModels());
+    };
+    look().catch((e: unknown) => setProblem(messageOf(e)));
   }, []);
 
   async function run(work: () => Promise<unknown>) {
@@ -81,6 +88,7 @@ export default function AiSettings({ settings, onSettings }: Props) {
     );
   };
 
+  const missing = settings.model !== "" && !models?.some(({ name }) => name === settings.model);
   const optional = (part: Part) => part.kind === "cuda" || part.kind === "names";
   const waiting = (part: Part) => !part.ready && !(part.kind === "notes" && ollama);
   const needed = found?.parts.filter((part) => !optional(part)) ?? [];
@@ -102,6 +110,21 @@ export default function AiSettings({ settings, onSettings }: Props) {
           </div>
           <h4 className="app-form-title">Instructions for the AI notes</h4>
           <Instructions settings={settings} onSettings={onSettings} />
+          {ollama && (
+            <div className="app-actions">
+              <label className="at-check-label">
+                Text model
+                <select className="at-select" value={settings.model} onChange={(e) => onSettings({ model: e.currentTarget.value })}>
+                  <option value="">Automatic</option>
+                  {missing && <option value={settings.model}>{models ? `${settings.model} (not found)` : settings.model}</option>}
+                  {models?.map(({ name, size }) => (
+                    <option key={name} value={name}>{`${name} (${sizeOf(size)})`}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="at-meta">Writes the AI notes. Automatic uses the largest model under 9 GB in your Ollama.</span>
+            </div>
+          )}
           <h4 className="app-form-title">How recordings are read</h4>
           <p className="at-meta">Memlet picks the fastest way by itself. Change this only when a job is slow, fails, or gets many names wrong.</p>
           <div className="app-actions">

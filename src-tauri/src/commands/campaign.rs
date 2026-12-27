@@ -326,6 +326,7 @@ pub struct SettingsPatch {
     pub instructions: Option<Instructions>,
     pub people: Option<Vec<String>>,
     pub timeline: Option<bool>,
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

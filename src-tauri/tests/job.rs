@@ -19,6 +19,8 @@ use memlet_lib::commands::campaign::{AppState, SettingsPatch};
 use memlet_lib::error::{AppError, ErrorCode};
 use memlet_lib::settings::Settings;
 
+type Shown = Option<(usize, usize)>;
+
 #[derive(Clone, Default)]
 struct Fake {
     windows: Arc<AtomicUsize>,
@@ -26,8 +28,9 @@ struct Fake {
     no_writer: bool,
     asked: Arc<Mutex<Vec<String>>>,
     alive: Arc<AtomicUsize>,
-    parts: Arc<Mutex<Vec<Option<(usize, usize)>>>>,
+    parts: Arc<Mutex<Vec<Shown>>>,
     hang_at_question: Option<usize>,
+    model: String,
 }
 
 struct Ears {
@@ -108,6 +111,10 @@ impl Tools for Fake {
 
     fn listener(&self, _: &Ai, _: &Path, _: &Stop) -> Result<Box<dyn Listen>, AppError> {
         Ok(Box::new(Nobody))
+    }
+
+    fn model(&self) -> &str {
+        &self.model
     }
 
     fn writer(&self, ai: &Ai, _: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError> {
@@ -619,6 +626,17 @@ fn trn_14_stopped_notes_start_over_when_the_transcript_changed_and_can_be_discar
     let asked = again.asked.lock().unwrap().clone();
     assert!(asked[0].contains("Words 0 was said"));
     assert!(!asked.concat().contains("Line 0 was said"));
+
+    stopped.asked.lock().unwrap().clear();
+    desk.notes(&id, &stopped);
+    let other = Fake {
+        model: "other:4b".into(),
+        ..Default::default()
+    };
+    let left = desk.jobs().unfinished[0].id.clone();
+    desk.go_on(&left, &other).unwrap();
+    desk.ended();
+    assert!(other.asked.lock().unwrap()[0].contains("Words 0 was said"));
 
     stopped.asked.lock().unwrap().clear();
     desk.notes(&id, &stopped);

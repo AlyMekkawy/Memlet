@@ -11,6 +11,7 @@ vi.mock("./api/ai", () => ({
   revealModels: vi.fn(async () => null),
   onPartsChanged: vi.fn(() => () => undefined),
   listJobs: vi.fn(async () => ({ running: null, ended: null, unfinished: [], asked: null })),
+  listModels: vi.fn(async () => []),
   jobNeeds: vi.fn(async () => []),
   startJob: vi.fn(async () => null),
   continueJob: vi.fn(async () => null),

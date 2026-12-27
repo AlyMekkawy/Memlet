@@ -31,6 +31,7 @@ const PARTS: &str = "parts";
 type Own = BTreeMap<String, String>;
 
 pub trait Tools: Send {
+    fn model(&self) -> &str;
     fn engine(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Engine>, AppError>;
     fn listener(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Listen>, AppError>;
     fn writer(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError>;
@@ -39,9 +40,14 @@ pub trait Tools: Send {
 pub struct Models {
     pub engine: String,
     pub backend: String,
+    pub model: String,
 }
 
 impl Tools for Models {
+    fn model(&self) -> &str {
+        &self.model
+    }
+
     fn engine(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Engine>, AppError> {
         engine::choose(ai, &self.engine, &self.backend, temp, stop)
     }
@@ -51,7 +57,7 @@ impl Tools for Models {
     }
 
     fn writer(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError> {
-        notes::choose(ai, temp, stop)
+        notes::choose(ai, &self.model, temp, stop)
     }
 }
 
@@ -289,7 +295,7 @@ impl Work {
         let asked = instructions(&plan.preset, &self.own)?;
         let stop = self.stop.clone();
         let mut writer = self.tools.writer(&self.ai, &self.temp, &stop)?;
-        let basis = json!([plan.preset, asked, script]).to_string();
+        let basis = json!([plan.preset, asked, script, self.tools.model()]).to_string();
         let mut parts = Parts::open(self, self.ai.parts_file(&plan.id), &basis)?;
         let text = write_notes(
             writer.as_mut(),
@@ -328,15 +334,16 @@ impl Work {
     }
 }
 
-pub fn needs(ai: &Ai, engine: &str, backend: &str, speakers: usize) -> Vec<PartKind> {
-    let mut needs = engine::needed(engine, backend);
+pub fn needs(ai: &Ai, chosen: &Models, speakers: usize) -> Vec<PartKind> {
+    let mut needs = engine::needed(&chosen.engine, &chosen.backend);
     if speakers > 1 {
         needs.push(PartKind::Speakers);
     }
     needs.push(PartKind::Notes);
     let root = &ai.places.root;
     needs.retain(|kind| {
-        !is_ready(*kind, root) && (*kind != PartKind::Notes || found_ollama().is_none())
+        !is_ready(*kind, root)
+            && (*kind != PartKind::Notes || found_ollama(&chosen.model).is_none())
     });
     needs
 }

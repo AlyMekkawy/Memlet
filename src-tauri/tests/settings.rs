@@ -391,6 +391,22 @@ fn set_04_every_window_may_change_its_size() {
 }
 
 #[test]
+fn trn_27_the_model_for_the_notes_is_kept_and_starts_as_automatic() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.model, "");
+    let choose = |model: String| SettingsPatch {
+        model: Some(model),
+        ..Default::default()
+    };
+    settings.apply(choose("qwen2.5:7b".into())).unwrap();
+    assert_eq!(settings.model, "qwen2.5:7b");
+    assert!(settings.apply(choose("x".repeat(201))).is_err());
+    assert_eq!(settings.model, "qwen2.5:7b");
+    settings.apply(choose(String::new())).unwrap();
+    assert_eq!(settings.model, "");
+}
+
+#[test]
 fn trn_18_trn_19_only_known_engines_and_backends_can_be_chosen() {
     let mut settings = Settings::default();
     assert_eq!(

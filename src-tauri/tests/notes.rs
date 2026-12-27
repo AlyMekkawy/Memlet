@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use memlet_lib::ai::helper::Stop;
 use memlet_lib::ai::notes::{
-    Answer, At, PRESETS, Writer, built_in, choose, instructions, names_in, pick, start_llama,
-    write_notes,
+    Answer, At, PRESETS, Writer, built_in, choose, instructions, models_in, names_in, pick,
+    start_llama, write_notes,
 };
 use memlet_lib::ai::{Ai, Places};
 use memlet_lib::error::{AppError, ErrorCode};
@@ -315,8 +315,28 @@ fn od_17_the_largest_fitting_text_model_of_ollama_is_used() {
         model("huge:70b", 40_000_000_000u64), model("llava:7b", 5_000_000_000u64),
         { "name": "reader:8b", "size": 6_000_000_000u64, "capabilities": ["embedding"] },
     ]});
-    assert_eq!(pick(&tags).as_deref(), Some("qwen2.5:7b"));
-    assert_eq!(pick(&json!({ "models": [] })), None);
+    assert_eq!(pick(&tags, "").as_deref(), Some("qwen2.5:7b"));
+    assert_eq!(pick(&json!({ "models": [] }), ""), None);
+}
+
+#[test]
+fn trn_27_a_chosen_model_is_used_whatever_its_size_and_never_replaced_by_another() {
+    let model = |name: &str, size: u64| json!({ "name": name, "size": size });
+    let far = json!({ "name": "far:120b", "size": 384, "remote_host": "https://ollama.com:443" });
+    let tags = json!({ "models": [
+        model("small:4b", 3_300_000_000), model("qwen2.5:7b", 4_683_087_332),
+        model("huge:70b", 40_000_000_000u64), model("nomic-embed-text:latest", 270_000_000), far,
+    ]});
+    for name in ["small:4b", "huge:70b"] {
+        assert_eq!(pick(&tags, name).as_deref(), Some(name));
+    }
+    for name in ["gone:7b", "far:120b", "nomic-embed-text:latest"] {
+        assert_eq!(pick(&tags, name), None, "{name}");
+    }
+    let listed = models_in(&tags);
+    let names: Vec<&str> = listed.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["huge:70b", "qwen2.5:7b", "small:4b"]);
+    assert_eq!(listed[2].size, 3_300_000_000);
 }
 
 #[test]
@@ -324,9 +344,9 @@ fn ai_08_a_model_that_ollama_runs_on_the_internet_is_never_used() {
     let host = json!({ "name": "far:120b", "size": 384, "remote_host": "https://ollama.com:443" });
     let model = json!({ "name": "far:20b", "size": 5_000_000_000u64, "remote_model": "far:20b" });
     let near = json!({ "name": "qwen2.5:7b", "size": 4_683_087_332u64, "remote_host": "" });
-    assert_eq!(pick(&json!({ "models": [host, model] })), None);
+    assert_eq!(pick(&json!({ "models": [host, model] }), ""), None);
     assert_eq!(
-        pick(&json!({ "models": [host, model, near] })).as_deref(),
+        pick(&json!({ "models": [host, model, near] }), "").as_deref(),
         Some("qwen2.5:7b")
     );
 }
@@ -379,7 +399,7 @@ fn storage() -> PathBuf {
 fn od_17_the_real_ollama_writes_notes() {
     let ai = Ai::new(Places::in_folder(&storage()));
     let temp = std::env::temp_dir();
-    real(choose(&ai, &temp, &Stop::default()).unwrap());
+    real(choose(&ai, "", &temp, &Stop::default()).unwrap());
 }
 
 #[test]

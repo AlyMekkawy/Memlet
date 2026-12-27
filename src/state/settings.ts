@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   instructions: {},
   people: [],
   timeline: true,
+  model: "",
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;

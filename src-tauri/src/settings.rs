@@ -56,6 +56,7 @@ pub struct Settings {
     pub instructions: Instructions,
     pub people: Vec<String>,
     pub timeline: bool,
+    pub model: String,
     #[ts(skip)]
     pub asked: BTreeMap<String, Asked>,
     #[ts(skip)]
@@ -81,6 +82,7 @@ impl Default for Settings {
             instructions: Instructions::new(),
             people: Vec::new(),
             timeline: true,
+            model: String::new(),
             asked: BTreeMap::new(),
             window: None,
         }
@@ -332,6 +334,16 @@ impl Settings {
                 "That name is too long. Keep it under 200 characters.",
             ));
         }
+        if patch
+            .model
+            .as_ref()
+            .is_some_and(|name| name.chars().count() > LONGEST_NAME)
+        {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That text model can't be used.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -364,6 +376,9 @@ impl Settings {
         }
         if let Some(timeline) = patch.timeline {
             self.timeline = timeline;
+        }
+        if let Some(model) = patch.model {
+            self.model = model;
         }
         if let Some(advanced) = patch.advanced {
             self.advanced = advanced;

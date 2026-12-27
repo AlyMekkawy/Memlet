@@ -106,6 +106,7 @@ pub fn run() {
             search::search_query,
             ai_cmd::part_list,
             ai_cmd::preset_list,
+            ai_cmd::model_list,
             ai_cmd::part_download,
             ai_cmd::part_stop,
             ai_cmd::models_reveal_folder,

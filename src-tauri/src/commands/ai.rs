@@ -10,7 +10,7 @@ use ts_rs::TS;
 use super::campaign::{AppState, reconcile_and_tell, reveal};
 use crate::ai::audio::preview;
 use crate::ai::job::{Jobs, Models, needs};
-use crate::ai::notes::{Preset, instructions, presets};
+use crate::ai::notes::{Preset, TextModel, instructions, models, presets};
 use crate::ai::parts::{PartKind, Parts};
 use crate::ai::transcript::{Plan, Seen};
 use crate::ai::{Ai, Places, Told};
@@ -184,6 +184,7 @@ impl AppState {
         let models = Models {
             engine: settings.engine,
             backend: settings.backend,
+            model: settings.model,
         };
         Ok((own.unwrap_or_default(), Box::new(models)))
     }
@@ -191,7 +192,7 @@ impl AppState {
     fn needs(&self, speakers: usize) -> Result<Vec<PartKind>, AppError> {
         let ai = self.with_ai()?;
         let (_, models) = self.models()?;
-        Ok(needs(ai, &models.engine, &models.backend, speakers))
+        Ok(needs(ai, &models, speakers))
     }
 
     fn nothing_missing(&self, speakers: usize) -> Result<(), AppError> {
@@ -222,6 +223,12 @@ pub fn part_list(state: State<AppState>) -> Result<Parts, AppError> {
 #[tauri::command]
 pub fn preset_list() -> Vec<Preset> {
     presets()
+}
+
+#[tauri::command(async)]
+pub fn model_list(state: State<AppState>) -> Result<Vec<TextModel>, AppError> {
+    state.with_ai()?;
+    models()
 }
 
 #[tauri::command(async)]

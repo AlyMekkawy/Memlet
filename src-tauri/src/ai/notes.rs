@@ -440,24 +440,46 @@ fn ask_ollama(url: &str, path: &str, body: Option<Value>) -> Option<Value> {
     answer.ok()?.body_mut().read_json().ok()
 }
 
-pub fn pick(tags: &Value) -> Option<String> {
-    let models = tags["models"].as_array()?.iter();
-    models
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct TextModel {
+    pub name: String,
+    #[ts(type = "number")]
+    pub size: u64,
+}
+
+pub fn models_in(tags: &Value) -> Vec<TextModel> {
+    let models = tags["models"].as_array().into_iter().flatten();
+    let mut found: Vec<TextModel> = models
         .filter_map(|model| {
             let (name, size) = (model["name"].as_str()?, model["size"].as_u64()?);
             let writes = model["capabilities"]
                 .as_array()
                 .is_none_or(|all| all.iter().any(|c| c == "completion"));
             let small = name.to_lowercase();
-            let fit = size < BIGGEST_MODEL && size > 0;
             let other = NOT_WRITERS.iter().any(|word| small.contains(word));
             let elsewhere = ["remote_host", "remote_model"]
                 .iter()
                 .any(|mark| model[*mark].as_str().is_some_and(|at| !at.is_empty()));
-            (writes && fit && !other && !elsewhere).then_some((size, name.to_string()))
+            (writes && size > 0 && !other && !elsewhere).then(|| TextModel {
+                name: name.into(),
+                size,
+            })
         })
-        .max()
-        .map(|(_, name)| name)
+        .collect();
+    found.sort_by(|a, b| (b.size, &b.name).cmp(&(a.size, &a.name)));
+    found
+}
+
+pub fn pick(tags: &Value, wanted: &str) -> Option<String> {
+    let fits = |model: &TextModel| match wanted {
+        "" => model.size < BIGGEST_MODEL,
+        name => model.name == name,
+    };
+    models_in(tags)
+        .into_iter()
+        .find(fits)
+        .map(|model| model.name)
 }
 
 fn ollama_program() -> Option<PathBuf> {
@@ -472,17 +494,23 @@ fn ollama_program() -> Option<PathBuf> {
     (program.is_file() && any).then_some(program)
 }
 
-pub fn found_ollama() -> Option<String> {
+pub fn found_ollama(wanted: &str) -> Option<String> {
     let running = ask_ollama(OLLAMA, "/api/tags", None);
     match running {
-        Some(tags) => pick(&tags),
+        Some(tags) => pick(&tags, wanted).or_else(|| pick(&tags, "")),
         None => ollama_program().map(|_| "Ollama".into()),
     }
 }
 
 impl Server {
-    fn ollama(url: &str, helper: Option<Helper>, log: &Path, stop: &Stop) -> Option<Server> {
-        let model = pick(&ask_ollama(url, "/api/tags", None)?)?;
+    fn ollama(
+        url: &str,
+        wanted: &str,
+        helper: Option<Helper>,
+        log: &Path,
+        stop: &Stop,
+    ) -> Option<Server> {
+        let model = pick(&ask_ollama(url, "/api/tags", None)?, wanted)?;
         let about = ask_ollama(url, "/api/show", Some(json!({ "model": model })))?;
         let limits = about["model_info"].as_object()?;
         let room = limits
@@ -649,31 +677,61 @@ pub fn start_llama(
     )?))
 }
 
-pub fn choose(ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError> {
+fn serving(log: &Path, stop: &Stop) -> Result<Option<(String, Option<Helper>)>, AppError> {
+    if ask_ollama(OLLAMA, "/api/tags", None).is_some() {
+        return Ok(Some((OLLAMA.into(), None)));
+    }
+    let Some(program) = ollama_program() else {
+        return Ok(None);
+    };
+    let at = format!("127.0.0.1:{}", free_port()?);
+    let helper = Helper::start(
+        Command::new(program).arg("serve").env("OLLAMA_HOST", &at),
+        stop,
+        log,
+    )?;
+    let url = format!("http://{at}");
+    for _ in 0..200 {
+        stop.check()?;
+        if ask_ollama(&url, "/api/tags", None).is_some() {
+            return Ok(Some((url, Some(helper))));
+        }
+        if !helper.running() {
+            break;
+        }
+        std::thread::sleep(PAUSE);
+    }
+    Ok(None)
+}
+
+pub fn models() -> Result<Vec<TextModel>, AppError> {
+    let log = std::env::temp_dir().join("memlet-ollama.log");
+    let Some((url, _helper)) = serving(&log, &Stop::default())? else {
+        return Ok(Vec::new());
+    };
+    let tags = ask_ollama(&url, "/api/tags", None);
+    Ok(tags.map(|tags| models_in(&tags)).unwrap_or_default())
+}
+
+pub fn choose(
+    ai: &Ai,
+    wanted: &str,
+    temp: &Path,
+    stop: &Stop,
+) -> Result<Box<dyn Writer>, AppError> {
     let log = temp.join("notes.log");
-    if let Some(server) = Server::ollama(OLLAMA, None, &log, stop) {
+    if let Some((url, helper)) = serving(&log, stop)?
+        && let Some(server) = Server::ollama(&url, wanted, helper, &log, stop)
+    {
         return Ok(Box::new(server));
     }
-    if ask_ollama(OLLAMA, "/api/tags", None).is_none()
-        && let Some(program) = ollama_program()
-    {
-        let at = format!("127.0.0.1:{}", free_port()?);
-        let helper = Helper::start(
-            Command::new(program).arg("serve").env("OLLAMA_HOST", &at),
-            stop,
-            &log,
-        )?;
-        let url = format!("http://{at}");
-        for _ in 0..200 {
-            stop.check()?;
-            if ask_ollama(&url, "/api/tags", None).is_some() || !helper.running() {
-                break;
-            }
-            std::thread::sleep(PAUSE);
-        }
-        if let Some(server) = Server::ollama(&url, Some(helper), &log, stop) {
-            return Ok(Box::new(server));
-        }
+    if !wanted.is_empty() {
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            &format!(
+                "The text model {wanted} can't be found in Ollama. Choose another one in Settings."
+            ),
+        ));
     }
     built_in(ai, temp, stop)
 }
