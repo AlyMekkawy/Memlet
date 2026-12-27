@@ -2,7 +2,8 @@
 import type { EntrySummary } from "./EntrySummary";
 import type { LostFile } from "./LostFile";
 import type { LostLink } from "./LostLink";
+import type { LostMap } from "./LostMap";
 import type { SameImages } from "./SameImages";
 import type { StrayFile } from "./StrayFile";
 
-export type Findings = { missing: Array<EntrySummary>, unlisted: Array<StrayFile>, links: Array<LostLink>, images: Array<LostFile>, overlays: Array<LostFile>, damage: Array<string>, duplicates: Array<SameImages>, };
+export type Findings = { missing: Array<EntrySummary>, unlisted: Array<StrayFile>, links: Array<LostLink>, images: Array<LostFile>, overlays: Array<LostFile>, damage: Array<string>, duplicates: Array<SameImages>, maps: Array<LostMap>, };

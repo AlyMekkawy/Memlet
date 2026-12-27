@@ -60,6 +60,7 @@ vi.mock("./api/entries", () => ({
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => data.entities),
   listEntityTypes: vi.fn(async () => [{ key: "character", name: "Character" }, { key: "place", name: "Place" }]),
@@ -69,7 +70,7 @@ vi.mock("./api/entities", () => ({
 
 const settings: Settings = {
   recent: [], defaultFolder: null, reflections: true, zoom: 100, collapsedGroups: [],
-  editor: { text: null, background: null, accent: null, font: null, size: null }, shortcuts: {}, theme: "stub",
+  editor: { text: null, background: null, accent: null, font: null, size: null }, shortcuts: {}, theme: "stub", ai: false, recordings: {}, engine: "builtin", backend: "auto", advanced: false, instructions: {}, people: [], timeline: true,
 };
 
 beforeEach(() => {

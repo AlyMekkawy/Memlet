@@ -3,11 +3,12 @@ mod common;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use common::Campaign;
+use common::{Campaign, snapshot};
 use memlet_lib::campaign::save::EntryPatch;
-use memlet_lib::commands::campaign::{Answer, AppState, CloseGate};
+use memlet_lib::commands::campaign::{Answer, AppState, CloseGate, SettingsPatch};
 use memlet_lib::commands::windows::browser_args;
 use memlet_lib::error::ErrorCode;
+use memlet_lib::settings::Settings;
 use memlet_lib::store::entries::EntryType;
 use tauri::utils::config::{Config, NSISInstallerMode, WebviewInstallMode};
 
@@ -34,6 +35,75 @@ fn camp_15_reopening_after_a_ui_reload_works_but_another_instance_is_refused() {
             .unwrap()
             .code,
         ErrorCode::AlreadyOpen
+    );
+}
+
+#[test]
+fn trn_02_each_campaign_remembers_its_own_recordings_folder() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    let choose = |id: &str, folder: &std::path::Path| {
+        let mut settings = Settings::load(&app.settings_file).unwrap();
+        settings
+            .apply(SettingsPatch {
+                recordings: Some([(id.to_string(), folder.to_path_buf())].into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(!settings.ai);
+        settings.save(&app.settings_file).unwrap();
+    };
+    let refused = || app.recordings_folder().unwrap_err().code;
+    let audio = campaign.parent().join("Audio");
+    let other_audio = campaign.parent().join("Other audio");
+    for folder in [&audio, &other_audio] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("Session 1.mkv"), "sound").unwrap();
+    }
+    assert_eq!(refused(), ErrorCode::Validation);
+
+    let first = app.open_campaign(&campaign.path()).unwrap();
+    let other = app.create_campaign(&campaign.parent(), "Other").unwrap();
+    assert_ne!(first.id, other.id);
+    let before = snapshot(&campaign.path());
+    choose(&other.id, &other_audio);
+    app.open_campaign(&campaign.path()).unwrap();
+
+    assert_eq!(refused(), ErrorCode::Validation);
+    choose(&first.id, &audio);
+    assert_eq!(app.recordings_folder().unwrap(), audio);
+    app.open_campaign(&other.path).unwrap();
+    assert_eq!(app.recordings_folder().unwrap(), other_audio);
+
+    assert_eq!(snapshot(&campaign.path()), before);
+    for folder in [&audio, &other_audio] {
+        assert_eq!(snapshot(folder).len(), 1);
+        assert_eq!(
+            std::fs::read(folder.join("Session 1.mkv")).unwrap(),
+            b"sound"
+        );
+    }
+
+    std::fs::remove_dir_all(&other_audio).unwrap();
+    assert_eq!(refused(), ErrorCode::Io);
+}
+
+#[test]
+fn trn_09_nothing_that_needs_a_model_answers_while_ai_is_off() {
+    let campaign = Campaign::copy();
+    let app = state(&campaign);
+    assert_eq!(app.with_ai().err().unwrap().code, ErrorCode::Validation);
+    let mut settings = Settings::default();
+    settings
+        .apply(SettingsPatch {
+            ai: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    settings.save(&app.settings_file).unwrap();
+    assert_eq!(
+        app.with_ai().unwrap().places.root,
+        campaign.parent().join("app-data").join("ai")
     );
 }
 

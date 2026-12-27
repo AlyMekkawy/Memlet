@@ -39,7 +39,7 @@ vi.mock("./api/entries", () => ({
   saveEntry: vi.fn(),
   createEntry: vi.fn(),
   onEntryChanged: vi.fn(),
-  onReconcileFinished: vi.fn(),
+  onReconcileFinished: vi.fn(() => () => undefined),
   closeHeard: vi.fn(async () => null),
   closeRefused: vi.fn(async () => null),
   closeWindow: vi.fn(async () => null),
@@ -54,6 +54,7 @@ vi.mock("./api/entries", () => ({
   closePopouts: vi.fn(async () => null),
   popOut: vi.fn(async () => null),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(),
   listEntityTypes: vi.fn(async () => []),

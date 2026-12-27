@@ -135,6 +135,15 @@ impl Session {
         entities::list(&self.db)
     }
 
+    pub fn id(&self) -> Result<String, AppError> {
+        let read = |r: &rusqlite::Row| r.get(0);
+        Ok(self.db.query_row("SELECT id FROM campaigns", [], read)?)
+    }
+
+    pub fn names(&self) -> Result<Vec<String>, AppError> {
+        entities::names(&self.db)
+    }
+
     pub fn mentions(&self, entry: &str) -> Result<Vec<EntrySummary>, AppError> {
         entries::mentions(&self.db, entry)
     }
@@ -398,7 +407,7 @@ impl Session {
         })
     }
 
-    fn write_entry(
+    pub(super) fn write_entry(
         &mut self,
         id: &str,
         text: &str,

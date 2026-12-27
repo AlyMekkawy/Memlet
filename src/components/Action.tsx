@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, Children, createContext, use } from "react";
+import { type ButtonHTMLAttributes, Children, createContext, type Ref, use } from "react";
 
 const HEAD = "M2.7 6.8 3 1.6 5.9 4q2.1-.5 4.2 0L13 1.6l.3 5.2c2.2 3.4.2 7.4-5.3 7.4S.5 10.2 2.7 6.8z";
 const SHEET = "M2.2 14V1.6L5.2 4h5.6l3-2.4V14z";
@@ -29,7 +29,7 @@ const ART = {
 
 export const Ink = createContext(false);
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & { icon: keyof typeof ART; worded?: boolean };
+type Props = ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement>; icon: keyof typeof ART; worded?: boolean };
 
 export default function Action({ icon, worded, className = "", children, ...rest }: Props) {
   const ink = use(Ink);

@@ -41,7 +41,7 @@ test("MAP-02 a hostile file gives shapes only: no scripts, handlers, styles, lin
       <x:path xmlns:x="http://evil" d="M6 6"/>`),
   );
   expect(overlay?.regions).toEqual([
-    { index: 3, tag: "path", shape: { d: "M0 0" }, transform: undefined, name: "Ok", entity: null },
+    { index: 3, tag: "path", shape: { d: "M0 0" }, transform: undefined, name: "Ok", entity: null, styled: true },
   ]);
 });
 

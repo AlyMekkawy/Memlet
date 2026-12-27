@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::Campaign;
+use memlet_lib::ai::notes::PRESETS;
+use memlet_lib::commands::campaign::SettingsPatch;
 use memlet_lib::settings::{NormalPlace, Settings, WindowPlace};
 
 #[test]
@@ -357,6 +359,28 @@ fn set_01_the_theme_survives_a_restart_and_an_unknown_one_becomes_the_book() {
 }
 
 #[test]
+fn trn_09_ai_is_off_until_turned_on_and_the_choice_survives_a_restart() {
+    use memlet_lib::commands::campaign::SettingsPatch;
+    let campaign = Campaign::copy();
+    let file = campaign.parent().join("settings.json");
+    fs::write(&file, r#"{"zoom": 125}"#).unwrap();
+    let mut settings = Settings::load(&file).unwrap();
+    assert!(!settings.ai);
+    assert!(!Settings::default().ai);
+    for ai in [true, false] {
+        settings
+            .apply(SettingsPatch {
+                ai: Some(ai),
+                ..Default::default()
+            })
+            .unwrap();
+        settings.apply(SettingsPatch::default()).unwrap();
+        settings.save(&file).unwrap();
+        assert_eq!(Settings::load(&file).unwrap().ai, ai);
+    }
+}
+
+#[test]
 fn set_04_every_window_may_change_its_size() {
     for file in [
         include_str!("../capabilities/default.json"),
@@ -364,4 +388,70 @@ fn set_04_every_window_may_change_its_size() {
     ] {
         assert!(file.contains("\"core:webview:allow-set-webview-zoom\""));
     }
+}
+
+#[test]
+fn trn_18_trn_19_only_known_engines_and_backends_can_be_chosen() {
+    let mut settings = Settings::default();
+    assert_eq!(
+        (settings.engine.as_str(), settings.backend.as_str()),
+        ("builtin", "auto")
+    );
+    let choose = |engine: &str, backend: &str| SettingsPatch {
+        engine: Some(engine.into()),
+        backend: Some(backend.into()),
+        ..Default::default()
+    };
+    assert!(settings.apply(choose("names", "metal")).is_err());
+    assert!(settings.apply(choose("other", "cpu")).is_err());
+    assert_eq!(settings, Settings::default());
+    settings.apply(choose("names", "cpu")).unwrap();
+    assert_eq!(
+        (settings.engine.as_str(), settings.backend.as_str()),
+        ("names", "cpu")
+    );
+}
+
+#[test]
+fn trn_08_edited_instructions_are_kept_until_the_default_is_restored() {
+    let mut settings = Settings::default();
+    assert!(!settings.advanced && settings.instructions.is_empty());
+    assert!(settings.timeline);
+    let off = SettingsPatch {
+        timeline: Some(false),
+        ..Default::default()
+    };
+    settings.apply(off).unwrap();
+    assert!(!settings.timeline);
+    let own = |preset: &str, text: &str| SettingsPatch {
+        instructions: Some([(preset.to_string(), text.to_string())].into()),
+        ..Default::default()
+    };
+    settings.apply(own("recap", "Only the fights.")).unwrap();
+    settings.apply(own("short", "One line.")).unwrap();
+    assert_eq!(settings.instructions.len(), 2);
+    settings.apply(own("recap", PRESETS[0].2)).unwrap();
+    settings.apply(own("short", "")).unwrap();
+    assert!(settings.instructions.is_empty());
+    assert!(settings.apply(own("poem", "Rhyme.")).is_err());
+    assert!(settings.apply(own("recap", &"a".repeat(4001))).is_err());
+}
+
+#[test]
+fn trn_13_names_typed_for_speakers_are_remembered_newest_first() {
+    let mut settings = Settings::default();
+    let people = |names: &[&str]| SettingsPatch {
+        people: Some(names.iter().map(|name| name.to_string()).collect()),
+        ..Default::default()
+    };
+    settings.apply(people(&["Dana", "Ilse"])).unwrap();
+    settings.apply(people(&["Noor", "Dana"])).unwrap();
+    assert_eq!(settings.people, ["Noor", "Dana", "Ilse"]);
+    let many: Vec<String> = (0..60).map(|n| n.to_string()).collect();
+    settings
+        .apply(people(&many.iter().map(String::as_str).collect::<Vec<_>>()))
+        .unwrap();
+    assert_eq!(settings.people.len(), 40);
+    assert_eq!(settings.people[0], "0");
+    assert!(settings.apply(people(&["a".repeat(201).as_str()])).is_err());
 }

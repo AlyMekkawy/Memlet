@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { Settings } from "./api/bindings/Settings";
+import * as ai from "./api/ai";
+import type { Part } from "./api/bindings/Part";
 import * as api from "./api/campaign";
 import { listEntities } from "./api/entities";
-import { createEntry, listEntries } from "./api/entries";
+import { createEntry, listEntries, onReconcileFinished } from "./api/entries";
 import { onto } from "./state/settings";
 import inkblot from "./styles/inkblot.css?raw";
 import stub from "./styles/stub.css?raw";
@@ -12,10 +14,12 @@ import stub from "./styles/stub.css?raw";
 vi.mock("./api/campaign", async (importOriginal) => ({
   messageOf: (await importOriginal<typeof import("./api/campaign")>()).messageOf,
   recentCampaigns: vi.fn(async () => [{ path: "C:/G", name: "Strahd", missing: false }]),
-  openCampaign: vi.fn(async () => ({ path: "C:/G", name: "Strahd", recentsError: null })),
+  openCampaign: vi.fn(async () => ({ id: "c1", path: "C:/G", name: "Strahd", recentsError: null })),
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   pickFolder: vi.fn(),
+  revealRecordings: vi.fn(async () => null),
+  listRecordings: vi.fn(),
   appVersion: vi.fn(async () => "0.1.0"),
   setZoom: vi.fn(async () => undefined),
   onSettingsChanged: vi.fn(() => () => undefined),
@@ -23,13 +27,14 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
   listMaps: vi.fn(async () => []),
+  imageUrl: (id: string) => id,
   onImagesChanged: () => () => undefined,
 }));
 vi.mock("./api/entries", () => ({
   listEntries: vi.fn(async () => []),
   createEntry: vi.fn(() => new Promise(() => undefined)),
   onEntryChanged: () => () => undefined,
-  onReconcileFinished: () => () => undefined,
+  onReconcileFinished: vi.fn(() => () => undefined),
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
@@ -56,6 +61,12 @@ beforeEach(() => {
     editor: { text: null, background: null, accent: null, font: null, size: null },
     shortcuts: {},
     theme: "book",
+    ai: false,
+    recordings: {},
+    engine: "builtin",
+    backend: "auto",
+    advanced: false,
+    instructions: {}, people: [], timeline: true,
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -92,6 +103,235 @@ test("CAMP-14 SESS-08 EDIT-06 the folder, reflections and appearance can be chan
   fireEvent.click(screen.getByLabelText("Show reflections"));
   fireEvent.change(screen.getByLabelText("Size"), { target: { value: "20" } });
   await waitFor(() => expect(settings).toMatchObject({ defaultFolder: "C:/New", reflections: false, editor: { size: 20 } }));
+});
+
+test("TRN-09 AI is off until it is turned on, and can be turned off again", async () => {
+  await openSettings();
+  const ai = screen.getByLabelText<HTMLInputElement>("Use AI features");
+  expect(ai.checked).toBe(false);
+  fireEvent.click(ai);
+  await waitFor(() => expect(settings.ai).toBe(true));
+  expect(m.updateSettings).toHaveBeenLastCalledWith({ ai: true });
+  expect(ai.checked).toBe(true);
+  fireEvent.click(ai);
+  await waitFor(() => expect(settings.ai).toBe(false));
+  expect(ai.checked).toBe(false);
+});
+
+const part = (kind: Part["kind"], more: Partial<Part> = {}): Part => ({
+  kind,
+  size: 1_624_555_275,
+  ready: false,
+  getting: null,
+  problem: null,
+  ...more,
+});
+const parts = (nvidia: boolean, ...list: Part[]) => ({ parts: list, nvidia, folder: "C:/Memlet/ai" });
+
+test("TRN-21 a missing part is downloaded only after its button with the size is pressed", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("speakers", { ready: true }), part("cuda"), part("names")));
+  await openSettings();
+  const row = await screen.findByRole("listitem", { name: "Speech model" });
+  const other = screen.getByRole("listitem", { name: "Voice model" });
+  expect(within(other).getByText("Ready")).toBeTruthy();
+  expect(within(other).queryByRole("button")).toBeNull();
+  expect(screen.getByText("Models are kept in C:/Memlet/ai")).toBeTruthy();
+  expect(ai.downloadParts).not.toHaveBeenCalled();
+  fireEvent.click(within(row).getByRole("button", { name: "Download (1.6 GB)" }));
+  await waitFor(() => expect(ai.downloadParts).toHaveBeenCalledWith(["whisper"]));
+  fireEvent.click(screen.getByRole("button", { name: "Show Models Folder" }));
+  await waitFor(() => expect(ai.revealModels).toHaveBeenCalled());
+});
+
+test("TRN-21 a running download shows how far it is and can be stopped, and a failed one says why", async () => {
+  settings.ai = true;
+  const lost = { code: "IO" as const, message: "The download was interrupted.", detail: null };
+  vi.mocked(ai.listParts).mockResolvedValue(
+    parts(false, part("whisper", { getting: { done: 800_000_000, total: 1_600_000_000 } }), part("speakers", { size: 78_000_000, problem: lost })),
+  );
+  await openSettings();
+  const row = await screen.findByRole("listitem", { name: "Speech model" });
+  expect(within(row).getByText("0.8 of 1.6 GB")).toBeTruthy();
+  expect(within(row).getByRole<HTMLProgressElement>("progressbar").value).toBe(0.5);
+  fireEvent.click(within(row).getByRole("button", { name: "Stop" }));
+  await waitFor(() => expect(ai.stopDownload).toHaveBeenCalled());
+  const other = screen.getByRole("listitem", { name: "Voice model" });
+  expect(within(other).getByRole("alert").textContent).toBe("The download was interrupted.");
+  expect(within(other).getByRole<HTMLButtonElement>("button", { name: "Download (78 MB)" }).disabled).toBe(true);
+});
+
+test("TRN-18 TRN-20 without an NVIDIA card Best names is greyed out and says why", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("names")));
+  await openSettings();
+  const engine = await screen.findByLabelText<HTMLSelectElement>("Speech engine");
+  expect(engine.value).toBe("builtin");
+  expect(within(engine).getByRole<HTMLOptionElement>("option", { name: "Best names" }).disabled).toBe(true);
+  expect(screen.getByText("Best names can't be used on this computer because it has no detected NVIDIA card.")).toBeTruthy();
+  expect(screen.queryByRole("listitem", { name: "Best names engine" })).toBeNull();
+  const backend = screen.getByLabelText<HTMLSelectElement>("Graphics backend");
+  expect(within(backend).getByRole<HTMLOptionElement>("option", { name: "CUDA" }).disabled).toBe(true);
+  fireEvent.change(backend, { target: { value: "cpu" } });
+  await waitFor(() => expect(settings.backend).toBe("cpu"));
+});
+
+test("TRN-19 TRN-20 with an NVIDIA card the missing files are offered with their size, and Best names opens up once they are there", async () => {
+  settings.ai = true;
+  settings.backend = "cuda";
+  const missing = [part("cuda", { size: 735_571_214 }), part("names", { size: 3_084_000_000 })];
+  vi.mocked(ai.listParts).mockResolvedValue(parts(true, part("whisper", { ready: true }), ...missing));
+  await openSettings();
+  expect(await screen.findByText(/CUDA files must be downloaded before/)).toBeTruthy();
+  expect(screen.getByText(/Best names needs its own engine first/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Download (736 MB)" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Download (3.1 GB)" })).toBeTruthy();
+  cleanup();
+
+  vi.mocked(ai.listParts).mockResolvedValue(parts(true, part("whisper", { ready: true }), part("cuda", { ready: true }), part("names", { ready: true })));
+  await openSettings();
+  fireEvent.change(await screen.findByLabelText("Speech engine"), { target: { value: "names" } });
+  await waitFor(() => expect(settings.engine).toBe("names"));
+  expect(screen.getByLabelText<HTMLSelectElement>("Graphics backend").disabled).toBe(true);
+});
+
+test("TRN-08 the full instructions show only with Advanced on, can be edited, and the default comes back", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper")));
+  await openSettings();
+  const advanced = await screen.findByLabelText<HTMLInputElement>(/^Advanced/);
+  expect(advanced.checked).toBe(false);
+  expect(screen.queryByLabelText("Full instructions")).toBeNull();
+  fireEvent.click(advanced);
+  const text = await screen.findByLabelText<HTMLTextAreaElement>("Full instructions");
+  expect(text.value).toBe("Write a recap.");
+  const restore = screen.getByRole<HTMLButtonElement>("button", { name: "Restore Default" });
+  expect(restore.disabled).toBe(true);
+  fireEvent.change(text, { target: { value: "Only the fights." } });
+  fireEvent.blur(text);
+  await waitFor(() => expect(settings.instructions).toEqual({ recap: "Only the fights." }));
+  fireEvent.change(screen.getByLabelText("Instructions of"), { target: { value: "1" } });
+  expect(text.value).toBe("Ten lines.");
+  fireEvent.change(screen.getByLabelText("Instructions of"), { target: { value: "0" } });
+  expect(text.value).toBe("Only the fights.");
+  fireEvent.click(restore);
+  expect(text.value).toBe("Only the fights.");
+  fireEvent.click(screen.getByRole("button", { name: "Keep Mine" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restore Default" }));
+  fireEvent.click(screen.getByRole("button", { name: "Replace My Text" }));
+  await waitFor(() => expect(text.value).toBe("Write a recap."));
+  fireEvent.change(text, { target: { value: " " } });
+  expect(screen.getByText("Left empty, this goes back to the default text.")).toBeTruthy();
+  fireEvent.change(text, { target: { value: "a".repeat(3900) } });
+  expect(screen.getByText("3,900 of 4,000 characters")).toBeTruthy();
+});
+
+test("TRN-21 what a job needs comes first, and what only some cards need comes with the engine", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(true, part("whisper", { ready: true }), part("notes"), part("cuda"), part("names")));
+  vi.mocked(ai.jobNeeds).mockResolvedValueOnce(["notes"]);
+  await openSettings();
+  await within(await screen.findByRole("listitem", { name: "Notes model" })).findByRole("button");
+  const order = [...document.querySelectorAll('h4, li[aria-label], select, [type="checkbox"]')].map((el) => el.getAttribute("aria-label") ?? el.textContent);
+  const at = (name: string) => order.findIndex((each) => each?.startsWith(name));
+  expect(at("Notes model")).toBeLessThan(at("Speech model"));
+  expect(at("Speech model")).toBeLessThan(at("Instructions"));
+  expect(at("Instructions")).toBeLessThan(at("How recordings are read"));
+  expect(at("How recordings are read")).toBeLessThan(at("CUDA files"));
+});
+
+test("TRN-15 the notes model is not offered when Ollama already has a text model", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("notes")));
+  await openSettings();
+  const row = await screen.findByRole("listitem", { name: "Notes model" });
+  expect(await within(row).findByText(/uses a text model from your Ollama/)).toBeTruthy();
+  expect(within(row).queryByRole("button")).toBeNull();
+  cleanup();
+  vi.mocked(ai.jobNeeds).mockResolvedValueOnce(["whisper", "notes"]);
+  await openSettings();
+  const other = await screen.findByRole("listitem", { name: "Notes model" });
+  expect(await within(other).findByRole("button", { name: /^Download/ })).toBeTruthy();
+});
+
+test("TRN-15 a failed look for a text model on this computer is said, not hidden", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("notes")));
+  vi.mocked(ai.jobNeeds).mockRejectedValueOnce({ code: "IO", message: "Ollama did not answer.", detail: null });
+  await openSettings();
+  expect(await screen.findByText("Ollama did not answer.")).toBeTruthy();
+});
+
+test("TRN-09 while AI is off nothing asks for models", async () => {
+  await openSettings();
+  expect(screen.queryByText(/Models are kept in/)).toBeNull();
+  expect(ai.listParts).not.toHaveBeenCalled();
+});
+
+test("TRN-02 the recordings folder of this campaign can be chosen and shown, also while AI is off", async () => {
+  settings.recordings = { other: "C:/Other" };
+  await openSettings();
+  expect(settings.ai).toBe(false);
+  expect(await screen.findByText("Session recordings for this campaign: none")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Show Recordings Folder" })).toBeNull();
+
+  m.updateSettings.mockClear();
+  m.pickFolder.mockResolvedValueOnce(null);
+  fireEvent.click(screen.getByRole("button", { name: "Set Recordings Folder…" }));
+  await waitFor(() => expect(m.pickFolder).toHaveBeenCalledWith(undefined));
+  expect(m.updateSettings).not.toHaveBeenCalled();
+  m.pickFolder.mockResolvedValueOnce("D:/Audio");
+  fireEvent.click(screen.getByRole("button", { name: "Set Recordings Folder…" }));
+  expect(await screen.findByText("Session recordings for this campaign: D:/Audio")).toBeTruthy();
+  expect(m.updateSettings).toHaveBeenLastCalledWith({ recordings: { c1: "D:/Audio" } });
+
+  m.revealRecordings.mockRejectedValueOnce({ code: "IO", message: "It isn't there.", detail: null });
+  fireEvent.click(screen.getByRole("button", { name: "Show Recordings Folder" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("It isn't there.");
+  fireEvent.click(screen.getByRole("button", { name: "Show Recordings Folder" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(m.revealRecordings).toHaveBeenCalledTimes(2);
+});
+
+test("TRN-03 the recordings are listed with their tracks, and read again when Memlet comes back to the front", async () => {
+  settings.recordings = { c1: "D:/Audio" };
+  m.listRecordings.mockResolvedValueOnce([
+    { name: "Session 2.mkv", tracks: 2, seconds: null },
+    { name: "Session 1.mp3", tracks: 1, seconds: null },
+    { name: "Holiday.mp4", tracks: 0, seconds: null },
+    { name: "Broken.mp4", tracks: null, seconds: null },
+  ]);
+  const heard = new Set<() => void>();
+  vi.mocked(onReconcileFinished).mockImplementation((run) => {
+    const told = () => run({ changed: 0, missing: [], unlisted: [], error: null });
+    heard.add(told);
+    return () => void heard.delete(told);
+  });
+  await openSettings();
+  const others = heard.size;
+  expect(m.listRecordings).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "View Recordings" }));
+  const row = async (name: string) => (await screen.findByRole("listitem", { name })).textContent;
+  expect(await row("Session 2.mkv")).toBe("Session 2.mkvTrack 1 · Track 2");
+  expect(await row("Session 1.mp3")).toBe("Session 1.mp3");
+  expect(await row("Holiday.mp4")).toBe("Holiday.mp4No sound in this file.");
+  expect(await row("Broken.mp4")).toContain("can't read this file");
+
+  const comeBack = () => act(async () => heard.forEach((told) => told()));
+  m.listRecordings.mockRejectedValueOnce({ code: "IO", message: "It isn't there.", detail: null });
+  await comeBack();
+  expect((await screen.findByRole("alert")).textContent).toBe("It isn't there.");
+  expect(screen.queryByRole("listitem", { name: "Session 2.mkv" })).toBeNull();
+  m.listRecordings.mockResolvedValueOnce([]);
+  await comeBack();
+  expect(await screen.findByText("This folder has no MP3, M4A, OGG, MKV or MP4 files.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide Recordings" }));
+  expect(heard.size).toBe(others);
+  await comeBack();
+  expect(m.listRecordings).toHaveBeenCalledTimes(3);
 });
 
 test("NAV-02 NAV-06 shortcuts go to their page and Ctrl+N makes a note", async () => {

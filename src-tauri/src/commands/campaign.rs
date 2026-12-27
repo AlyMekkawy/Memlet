@@ -9,9 +9,13 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Window};
 use ts_rs::TS;
 
 use super::windows::popouts_close;
+use crate::ai::{Ai, Places, Told};
 use crate::campaign::{self, Session};
 use crate::error::{AppError, ErrorCode};
-use crate::settings::{EditorAppearance, NormalPlace, RecentCampaign, Settings, Shortcuts};
+use crate::recordings::{self, Recording};
+use crate::settings::{
+    EditorAppearance, Instructions, NormalPlace, RecentCampaign, Recordings, Settings, Shortcuts,
+};
 
 pub const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
@@ -54,19 +58,28 @@ impl CloseGate {
 pub struct AppState {
     pub session: Mutex<Option<Session>>,
     pub settings_file: PathBuf,
+    pub ai: Ai,
     closing: Mutex<HashMap<String, CloseGate>>,
     normal: Mutex<NormalPlace>,
     opening: Mutex<()>,
+    saving: Mutex<()>,
 }
 
 impl AppState {
     pub fn new(settings_file: PathBuf) -> Self {
+        let ai = Ai::new(Places::in_folder(&settings_file.with_file_name("ai")));
+        AppState::with(settings_file, ai)
+    }
+
+    pub fn with(settings_file: PathBuf, ai: Ai) -> Self {
         AppState {
+            ai,
             session: Mutex::new(None),
             settings_file,
             closing: Mutex::default(),
             normal: Mutex::default(),
             opening: Mutex::default(),
+            saving: Mutex::default(),
         }
     }
 
@@ -188,6 +201,24 @@ impl AppState {
         self.start(session)
     }
 
+    pub fn recordings_folder(&self) -> Result<PathBuf, AppError> {
+        let settings = Settings::load(&self.settings_file)?;
+        let id = self.with_session(|s| s.id())?;
+        let folder = settings.recordings.get(&id).ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Validation,
+                "This campaign has no recordings folder yet. Choose one in Settings first.",
+            )
+        })?;
+        if !folder.is_dir() {
+            return Err(AppError::new(
+                ErrorCode::Io,
+                "The recordings folder can't be found. Check that its drive is connected, or choose the folder again.",
+            ));
+        }
+        Ok(folder.clone())
+    }
+
     pub fn reconcile(&self) -> Option<(Vec<EntryChanged>, ReconcileFinished)> {
         let mut guard = self.session();
         let session = guard.as_mut()?;
@@ -212,20 +243,51 @@ impl AppState {
     fn start(&self, mut session: Session) -> Result<CampaignInfo, AppError> {
         let info = self.describe(&mut session)?;
         *self.session() = Some(session);
+        self.ai.tell(Told::Jobs);
         Ok(info)
     }
 
+    pub fn rewrite_settings<T>(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<T, AppError>,
+    ) -> Result<(Settings, T), AppError> {
+        let _held = self.saving.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = Settings::load(&self.settings_file)?;
+        let told = change(&mut settings)?;
+        settings.save(&self.settings_file)?;
+        Ok((settings, told))
+    }
+
+    pub fn change_settings(&self, patch: SettingsPatch) -> Result<Settings, AppError> {
+        let (settings, before) = self.rewrite_settings(|settings| {
+            let before = settings.ai;
+            settings.apply(patch)?;
+            Ok(before)
+        })?;
+        if !settings.ai {
+            self.ai.stop_everything();
+        }
+        if settings.ai != before {
+            self.ai.tell(Told::Jobs);
+        }
+        Ok(settings)
+    }
+
     fn describe(&self, session: &mut Session) -> Result<CampaignInfo, AppError> {
-        let name: String = session
-            .db
-            .query_row("SELECT name FROM campaigns", [], |r| r.get(0))?;
-        let recents_error = Settings::load(&self.settings_file)
-            .and_then(|mut settings| {
+        let (id, name): (String, String) =
+            session
+                .db
+                .query_row("SELECT id, name FROM campaigns", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
+        let recents_error = self
+            .rewrite_settings(|settings| {
                 settings.add_recent(&session.path, &name);
-                settings.save(&self.settings_file)
+                Ok(())
             })
             .err();
         Ok(CampaignInfo {
+            id,
             path: session.path.clone(),
             name,
             recents_error,
@@ -238,6 +300,7 @@ impl AppState {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "../../src/api/bindings/")]
 pub struct CampaignInfo {
+    pub id: String,
     pub path: PathBuf,
     pub name: String,
     pub recents_error: Option<AppError>,
@@ -255,6 +318,14 @@ pub struct SettingsPatch {
     pub editor: Option<EditorAppearance>,
     pub shortcuts: Option<Shortcuts>,
     pub theme: Option<String>,
+    pub ai: Option<bool>,
+    pub recordings: Option<Recordings>,
+    pub engine: Option<String>,
+    pub backend: Option<String>,
+    pub advanced: Option<bool>,
+    pub instructions: Option<Instructions>,
+    pub people: Option<Vec<String>>,
+    pub timeline: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -305,6 +376,7 @@ pub fn campaign_create(
 #[tauri::command(async)]
 pub fn campaign_close(state: State<AppState>) {
     *state.session() = None;
+    state.ai.tell(Told::Jobs);
 }
 
 #[tauri::command]
@@ -314,10 +386,26 @@ pub fn campaign_recent(state: State<AppState>) -> Result<Vec<RecentCampaign>, Ap
 
 #[tauri::command(async)]
 pub fn campaign_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
-    let path = state.with_session(|s| Ok(s.path.clone()))?;
+    reveal(state.with_session(|s| Ok(s.path.clone()))?, "campaign")
+}
+
+#[tauri::command(async)]
+pub fn recordings_reveal_folder(state: State<AppState>) -> Result<(), AppError> {
+    reveal(state.recordings_folder()?, "recordings")
+}
+
+#[tauri::command(async)]
+pub fn recording_list(state: State<AppState>) -> Result<Vec<Recording>, AppError> {
+    recordings::list(&state.recordings_folder()?)
+}
+
+pub fn reveal(path: PathBuf, name: &str) -> Result<(), AppError> {
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| AppError {
         detail: Some(e.to_string()),
-        ..AppError::new(ErrorCode::Io, "The campaign folder couldn't be shown. Check that its drive is connected, then try again.")
+        ..AppError::new(
+            ErrorCode::Io,
+            &format!("The {name} folder couldn't be shown. Check that its drive is connected, then try again."),
+        )
     })
 }
 
@@ -332,9 +420,7 @@ pub fn settings_set(
     state: State<AppState>,
     patch: SettingsPatch,
 ) -> Result<Settings, AppError> {
-    let mut settings = Settings::load(&state.settings_file)?;
-    settings.apply(patch)?;
-    settings.save(&state.settings_file)?;
+    let settings = state.change_settings(patch)?;
     let _ = window.emit_filter(
         "settings-changed",
         &settings,
@@ -348,7 +434,7 @@ pub fn reconcile_on_focus(window: &Window) {
     std::thread::spawn(move || reconcile_and_tell(&window));
 }
 
-fn reconcile_and_tell(window: &Window) {
+pub fn reconcile_and_tell(window: &(impl Manager<tauri::Wry> + Emitter<tauri::Wry>)) {
     let Some(state) = window.try_state::<AppState>() else {
         return;
     };

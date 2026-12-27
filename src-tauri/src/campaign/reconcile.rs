@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
+use super::versions::{DELETED, is_version, notes_of};
 use super::{Session, timestamp};
 use crate::error::AppError;
 use crate::store::entries::touch_outside;
@@ -14,7 +15,7 @@ const CLOCK_SLACK: time::Duration = time::Duration::seconds(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
-    modified: SystemTime,
+    pub modified: SystemTime,
     size: u64,
     pub hash: Option<[u8; 32]>,
 }
@@ -72,6 +73,7 @@ pub struct FileTable {
     text_revisions: HashMap<String, u64>,
     rewrites: HashMap<String, Vec<Rewrite>>,
     pub unfinished: HashMap<String, Option<String>>,
+    pub notes: HashMap<String, (String, Option<SystemTime>)>,
     built: bool,
 }
 
@@ -135,8 +137,11 @@ fn text_file(name: &str) -> Option<&str> {
     let (stem, kind) = name.split_at_checked(name.len().checked_sub(3)?)?;
     let copy = stem
         .split_once(".conflict-")
-        .is_some_and(|(id, _)| uuid::Uuid::parse_str(id).is_ok());
-    (kind.eq_ignore_ascii_case(".md") && !copy).then_some(stem)
+        .is_some_and(|(id, _)| uuid::Uuid::parse_str(id).is_ok() || is_version(id));
+    let deleted = stem
+        .split_once(DELETED)
+        .is_some_and(|(id, _)| is_version(id));
+    (kind.eq_ignore_ascii_case(".md") && !copy && !deleted).then_some(stem)
 }
 
 impl Session {
@@ -150,6 +155,7 @@ impl Session {
         let mut on_disk = BTreeSet::new();
         let mut stamps = HashMap::new();
         let mut touched = Vec::new();
+        let mut notes: HashMap<String, (String, Option<SystemTime>)> = HashMap::new();
         let folder = fs::read_dir(self.path.join("entries"))
             .map_err(|e| AppError::file(e, "The campaign's entries folder"))?;
         for item in folder {
@@ -161,7 +167,18 @@ impl Session {
             };
             let own = stem.to_lowercase();
             let id = if listed.contains(&own) { &own } else { stem };
-            on_disk.insert(id.to_string());
+            let version = is_version(id);
+            if let Some(entry) = notes_of(id) {
+                let newest = notes.entry(entry.to_string()).or_default();
+                if newest.0.as_str() < id {
+                    *newest = (id.to_string(), meta.modified().ok());
+                }
+            }
+            if !version {
+                on_disk.insert(id.to_string());
+            } else if !self.files.has_read(id) {
+                continue;
+            }
             let (modified, size) = (meta.modified()?, meta.len());
             let old = self.files.stamps.get(id);
             let mut stamp = Stamp {
@@ -189,17 +206,29 @@ impl Session {
                         continue;
                     };
                     stamp.hash = Some(hash(&bytes));
-                    if old.is_none_or(|old| old.hash != stamp.hash) && listed.contains(id) {
+                    if old.is_none_or(|old| old.hash != stamp.hash)
+                        && (version || listed.contains(id))
+                    {
                         touched.push((id.to_string(), bytes));
                     }
                 }
             }
             stamps.insert(id.to_string(), stamp);
         }
+        let known = std::mem::replace(&mut self.files.notes, notes);
+        let entries = known.keys().chain(self.files.notes.keys());
+        let renoted: BTreeSet<String> = entries
+            .filter(|entry| known.get(*entry) != self.files.notes.get(*entry))
+            .cloned()
+            .collect();
+        if let Err(e) = self.index_notes(&renoted.into_iter().collect::<Vec<_>>()) {
+            self.files.notes.clear();
+            return Err(e);
+        }
         if !touched.is_empty() {
             let tx = self.db.transaction()?;
             let rows = search_rows(&tx)?;
-            for (id, bytes) in &touched {
+            for (id, bytes) in touched.iter().filter(|(id, _)| listed.contains(id)) {
                 if let Ok(text) = std::str::from_utf8(bytes) {
                     let reworded = reindex_row(&tx, id, text, rows.get(id).copied())?;
                     if (reworded || self.files.has_read(id))

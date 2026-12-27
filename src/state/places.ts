@@ -22,7 +22,6 @@ export type Kept = {
   month?: string | null;
   mood?: number | null;
   view?: View;
-  region?: number | null;
   scroll?: Record<string, number>;
   writing?: boolean;
   listed?: boolean;
@@ -44,8 +43,9 @@ export type Place = {
   kept: Kept;
 };
 type Trail = { now: Place; past: Place[] };
-export type Landing = { write: boolean; back?: string | null; words?: string };
+export type Landing = { write: boolean; back?: string | null; words?: string; exact?: boolean; made?: string };
 export const cursors = new Map<string, { anchor: number; head: number }>();
+export const reading = new Map<string, string | null>();
 
 const MAX_PAST = 50;
 
@@ -99,7 +99,11 @@ export function useKeep(keep: RefObject<Kept>, now: Kept) {
 const PATIENCE = 2000;
 const ROOM = 90;
 const INPUTS = ["keydown", "pointerdown", "wheel"];
+export const SHOWN = ".at-writing:not([hidden])";
 export const ENTRIES = ".app-focus-main, .at-leaf-right";
+
+export const rest = (from: Element) =>
+  (from.closest<HTMLElement>('[tabindex="-1"]') ?? document.querySelector("main"))?.focus({ preventScroll: true });
 
 export function scrolls(main: HTMLElement | null): Kept {
   const parts = [...(main?.parentElement?.querySelectorAll<HTMLElement>("[data-scroll]") ?? [])];

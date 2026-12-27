@@ -6,13 +6,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::ai::engine::{BACKENDS, ENGINES};
+use crate::ai::notes::PRESETS;
 use crate::commands::campaign::SettingsPatch;
 use crate::error::{AppError, ErrorCode};
 use crate::files::{failed, write_atomic};
 
 pub type Shortcuts = BTreeMap<String, Option<String>>;
+pub type Recordings = BTreeMap<String, PathBuf>;
+pub type Instructions = BTreeMap<String, String>;
 
 const MAX_RECENT: usize = 12;
+const MOST_INSTRUCTIONS: usize = 4000;
+const MOST_PEOPLE: usize = 40;
+const LONGEST_NAME: usize = 200;
 
 const SHORTCUT_PAGES: [&str; 9] = [
     "Home", "Journal", "Entities", "Sessions", "Settings", "Map", "Search", "Import", "Recovery",
@@ -41,6 +48,16 @@ pub struct Settings {
     pub editor: EditorAppearance,
     pub shortcuts: Shortcuts,
     pub theme: String,
+    pub ai: bool,
+    pub recordings: Recordings,
+    pub engine: String,
+    pub backend: String,
+    pub advanced: bool,
+    pub instructions: Instructions,
+    pub people: Vec<String>,
+    pub timeline: bool,
+    #[ts(skip)]
+    pub asked: BTreeMap<String, Asked>,
     #[ts(skip)]
     pub window: Option<WindowPlace>,
 }
@@ -56,9 +73,26 @@ impl Default for Settings {
             editor: EditorAppearance::default(),
             shortcuts: Shortcuts::new(),
             theme: THEMES[0].into(),
+            ai: false,
+            recordings: Recordings::new(),
+            engine: ENGINES[0].into(),
+            backend: BACKENDS[0].into(),
+            advanced: false,
+            instructions: Instructions::new(),
+            people: Vec::new(),
+            timeline: true,
+            asked: BTreeMap::new(),
             window: None,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/api/bindings/")]
+pub struct Asked {
+    pub speakers: usize,
+    pub cutoff: i16,
+    pub preset: String,
 }
 
 fn parse(bytes: &[u8]) -> serde_json::Result<Settings> {
@@ -268,6 +302,36 @@ impl Settings {
                 "That theme can't be used.",
             ));
         }
+        let unknown = |chosen: &Option<String>, known: &[&str]| {
+            chosen
+                .as_ref()
+                .is_some_and(|c| !known.contains(&c.as_str()))
+        };
+        if unknown(&patch.engine, &ENGINES) || unknown(&patch.backend, &BACKENDS) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That speech engine or graphics backend can't be used.",
+            ));
+        }
+        if patch.instructions.iter().flatten().any(|(preset, text)| {
+            text.chars().count() > MOST_INSTRUCTIONS || !PRESETS.iter().any(|(id, ..)| id == preset)
+        }) {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "These instructions can't be used. Keep them under 4,000 characters.",
+            ));
+        }
+        if patch
+            .people
+            .iter()
+            .flatten()
+            .any(|name| name.chars().count() > LONGEST_NAME)
+        {
+            return Err(AppError::new(
+                ErrorCode::Validation,
+                "That name is too long. Keep it under 200 characters.",
+            ));
+        }
         if patch.default_folder.is_some() {
             self.default_folder = patch.default_folder;
         }
@@ -288,6 +352,40 @@ impl Settings {
         }
         if let Some(theme) = patch.theme {
             self.theme = theme;
+        }
+        if let Some(ai) = patch.ai {
+            self.ai = ai;
+        }
+        if let Some(engine) = patch.engine {
+            self.engine = engine;
+        }
+        if let Some(backend) = patch.backend {
+            self.backend = backend;
+        }
+        if let Some(timeline) = patch.timeline {
+            self.timeline = timeline;
+        }
+        if let Some(advanced) = patch.advanced {
+            self.advanced = advanced;
+        }
+        for (preset, text) in patch.instructions.into_iter().flatten() {
+            let default = PRESETS
+                .iter()
+                .any(|(id, _, own)| *id == preset && *own == text);
+            if default || text.trim().is_empty() {
+                self.instructions.remove(&preset);
+            } else {
+                self.instructions.insert(preset, text);
+            }
+        }
+        if let Some(mut people) = patch.people {
+            self.people.retain(|name| !people.contains(name));
+            people.append(&mut self.people);
+            people.truncate(MOST_PEOPLE);
+            self.people = people;
+        }
+        if let Some(recordings) = patch.recordings {
+            self.recordings.extend(recordings);
         }
         Ok(())
     }

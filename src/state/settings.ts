@@ -23,6 +23,14 @@ export const DEFAULT_SETTINGS: Settings = {
   editor: { text: null, background: null, accent: null, font: null, size: null },
   shortcuts: {},
   theme: "book",
+  ai: false,
+  recordings: {},
+  engine: "builtin",
+  backend: "auto",
+  advanced: false,
+  instructions: {},
+  people: [],
+  timeline: true,
 };
 
 export const isInk = (settings: Settings | null) => settings?.theme === INKBLOT;
@@ -36,9 +44,10 @@ export function useTheme(settings: Settings | null) {
   }, [theme]);
 }
 
-export const onto = (saved: Settings, { shortcuts, collapsedGroups, editor, ...rest }: SettingsPatch): SettingsPatch => ({
+export const onto = (saved: Settings, { shortcuts, collapsedGroups, editor, instructions, ...rest }: SettingsPatch): SettingsPatch => ({
   ...rest,
   ...(shortcuts && { shortcuts: { ...saved.shortcuts, ...shortcuts } }),
+  ...(instructions && { instructions: { ...saved.instructions, ...instructions } }),
   ...(collapsedGroups && { collapsedGroups: [...new Set([...saved.collapsedGroups, ...collapsedGroups])] }),
   ...(editor && {
     editor: {

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 const SAG = 0.75;
 const FLAT = 40;
 const NEAR = 8;
-const PORTS = "[data-scroll], .at-map, .threads-cards";
+const PORTS = "[data-scroll], .threads-cards";
 
 function drawn(svg: SVGSVGElement) {
   const from = svg.getBoundingClientRect();
@@ -55,7 +55,6 @@ export default function Strings() {
   return (
     <svg ref={svg} className="threads-strings" aria-hidden="true">
       <path d={path} />
-      <path className="threads-knots" d={path.replace(/Q[^M]*/g, "h0")} />
     </svg>
   );
 }

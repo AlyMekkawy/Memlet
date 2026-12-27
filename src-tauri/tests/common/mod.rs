@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
-use memlet_lib::store::index;
-use rusqlite::{Connection, ToSql};
+use memlet_lib::store::{self, index};
+use rusqlite::ToSql;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -183,7 +183,7 @@ fn gif(width: usize, height: usize, seed: usize) -> Vec<u8> {
 
 pub fn grow(campaign: &Campaign) {
     let folder = campaign.path();
-    let mut db = Connection::open(folder.join("campaign.sqlite")).unwrap();
+    let mut db = store::open(&folder).unwrap();
     let tx = db.transaction().unwrap();
     let run = |sql: &str, values: &[&dyn ToSql]| {
         tx.execute(sql, values).unwrap();

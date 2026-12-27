@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as ai from "./api/ai";
 import App from "./App";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { EntryPatch } from "./api/bindings/EntryPatch";
@@ -10,6 +11,7 @@ import type { Settings } from "./api/bindings/Settings";
 import type { SettingsPatch } from "./api/bindings/SettingsPatch";
 import * as campaignApi from "./api/campaign";
 import * as api from "./api/entries";
+import * as versionsApi from "./api/versions";
 import EntryPage from "./components/EntryPage";
 import { flushAll, saveThenClose } from "./state/autosave";
 import { localDay, today } from "./state/dates";
@@ -35,6 +37,8 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 }));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
+  listAvatars: vi.fn(async () => []),
+  imageUrl: (id: string) => `asset/${id}`,
   onImagesChanged: () => () => undefined,
 }));
 vi.mock("./api/entries", () => ({
@@ -48,7 +52,7 @@ vi.mock("./api/entries", () => ({
   closeWindow: vi.fn(async () => null),
   closeHeard: vi.fn(async () => null),
   onEntryChanged: vi.fn(),
-  onReconcileFinished: () => () => undefined,
+  onReconcileFinished: vi.fn(() => () => undefined),
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
   closePopouts: vi.fn(async () => null),
@@ -56,6 +60,11 @@ vi.mock("./api/entries", () => ({
   closeRefused: vi.fn(async () => null),
 }));
 
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn(), saveVersion: vi.fn(), deleteVersion: vi.fn(),
+  getTiming: vi.fn(async () => ({ recording: null, seconds: 0, lines: [], faces: {} })),
+  setFaces: vi.fn(async () => null),
+  getSound: vi.fn(),
+}));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),
   listEntityTypes: vi.fn(async () => []),
@@ -64,6 +73,7 @@ vi.mock("./api/entities", () => ({
 
 const m = vi.mocked(api);
 const c = vi.mocked(campaignApi);
+const v = vi.mocked(versionsApi);
 
 const rect = {
   x: 0,
@@ -156,6 +166,12 @@ beforeEach(() => {
     },
     shortcuts: {},
     theme: "book",
+    ai: false,
+    recordings: {},
+    engine: "builtin",
+    backend: "auto",
+    advanced: false,
+    instructions: {}, people: [], timeline: true,
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));
@@ -1071,4 +1087,451 @@ test("ENTRY-13 a row clicked the moment the list appears stays open", async () =
   expect(await screen.findByDisplayValue("Old")).toBeTruthy();
   await act(async () => new Promise((done) => setTimeout(done, 50)));
   expect(screen.queryByDisplayValue("Latest")).toBeNull();
+});
+
+const NIGHT = "2026-12-24T20:00:00.000Z";
+const NEXT = "2026-12-25T21:30:00.000Z";
+
+function addVersions(texts: Record<string, string>, list: [string, "transcript" | "notes", string][]) {
+  const revisions = new Map<string, number>();
+  const put = (id: string, text: string) => {
+    texts[id] = text;
+    revisions.set(id, (revisions.get(id) ?? 0) + 1);
+    const revision = revisions.get(id) as number;
+    listeners.forEach((run) => run({ id, revision }));
+    return revision;
+  };
+  v.listVersions.mockImplementation(async () => list.map(([id, kind, made]) => ({ id, kind, made })));
+  v.getVersion.mockImplementation(async (id) => ({ text: texts[id], revision: revisions.get(id) ?? 0 }));
+  v.saveVersion.mockImplementation(async (id, text) => ({ revision: put(id, text as string), changed: true, conflictCopy: null }));
+  return put;
+}
+
+const shownText = () => {
+  const content = document.querySelector<HTMLElement>(".at-writing:not([hidden]) .cm-content");
+  return content ? EditorView.findFromDOM(content) : null;
+};
+const showsText = (text: string) => waitFor(() => expect(shownText()?.state.doc.toString()).toBe(text));
+const versionTab = (name: string) => screen.getByRole("tab", { name });
+
+test("VER-01 an entry with no generated content has no tabs", async () => {
+  v.listVersions.mockResolvedValue([]);
+  add("Ruins", "note", {}, "mine");
+  await openEntry("Ruins");
+  await waitFor(() => expect(v.listVersions).toHaveBeenCalledWith("Ruins"));
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(document.querySelectorAll(".at-writing")).toHaveLength(1);
+});
+
+test("VER-01 TRN-05 each version has its own tab and is saved on its own, also while AI is off", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: "**Me:** heard", n1: "draft" }, [["n1", "notes", NIGHT], ["t1", "transcript", NIGHT]]);
+  expect(settings.ai).toBe(false);
+  await openEntry("Ruins");
+  expect((await screen.findAllByRole("tab")).map((each) => each.textContent)).toEqual(["Your Notes", "Raw Transcript", "AI Notes"]);
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  typeText(shownText() as EditorView, "mine, longer");
+
+  fireEvent.click(versionTab("AI Notes"));
+  await showsText("draft");
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+  expect(m.saveEntry).toHaveBeenCalledExactlyOnceWith("Ruins", { text: "mine, longer" }, 0);
+  typeText(shownText() as EditorView, "checked");
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText("**Me:** heard");
+  expect(v.saveVersion).toHaveBeenCalledExactlyOnceWith("n1", "checked", 0);
+  fireEvent.click(versionTab("Your Notes"));
+  await showsText("mine, longer");
+  fireEvent.click(versionTab("AI Notes"));
+  await showsText("checked");
+  expect(m.saveEntry).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("combobox", { name: "Result" })).toBeNull();
+});
+
+test("VER-01 a kind that was never made says so, and older results can be picked", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "old notes", n2: "new notes" }, [["n2", "notes", NEXT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  await screen.findAllByRole("tab");
+  fireEvent.click(versionTab("Raw Transcript"));
+  expect(await screen.findByText(/^There is no transcript yet\./)).toBeTruthy();
+  expect(versionTab("Raw Transcript").getAttribute("aria-selected")).toBe("true");
+  expect(shownText()).toBeNull();
+  fireEvent.click(versionTab("AI Notes"));
+  await showsText("new notes");
+  const pick = screen.getByRole<HTMLSelectElement>("combobox", { name: "Result" });
+  expect(pick.options).toHaveLength(2);
+  fireEvent.change(pick, { target: { value: "n1" } });
+  await showsText("old notes");
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+});
+
+test("VER-01 the arrow keys go through the tabs, and the open one names its text", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "draft" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  const own = await screen.findByRole("tab", { name: "Your Notes" });
+  expect(screen.getAllByRole("tab").map((each) => each.tabIndex)).toEqual([0, -1, -1]);
+  own.focus();
+  fireEvent.keyDown(own, { key: "ArrowLeft" });
+  await showsText("draft");
+  expect(document.activeElement).toBe(versionTab("AI Notes"));
+  fireEvent.keyDown(versionTab("AI Notes"), { key: "Home" });
+  await showsText("mine");
+  fireEvent.keyDown(own, { key: "ArrowRight" });
+  await showsText(SPOKEN);
+  const panel = screen.getByRole("tabpanel", { name: "Raw Transcript" });
+  expect(versionTab("Raw Transcript").getAttribute("aria-controls")).toBe(panel.id);
+  expect(panel.querySelector(".cm-content")).toBeTruthy();
+});
+
+test("VER-01 the marker of the open version can be dragged, and goes to the nearest name when let go", async () => {
+  add("Ruins", "session", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "draft" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  await screen.findByRole("tab", { name: "Your Notes" });
+  const row = screen.getByRole("tablist", { name: "Versions" });
+  const mark = row.querySelector<HTMLElement>(".at-tabs-mark")!;
+  expect(mark.getAttribute("aria-hidden")).toBe("true");
+  const held = new Set<number>();
+  Object.assign(mark, { setPointerCapture: (n: number) => held.add(n), hasPointerCapture: (n: number) => held.has(n) });
+  row.getBoundingClientRect = () => new DOMRect(10, 0, 300, 40);
+  screen.getAllByRole("tab").forEach((tab, i) => (tab.getBoundingClientRect = () => new DOMRect(10 + i * 100, 0, 100, 40)));
+  const send = (kind: "pointerMove" | "pointerDown" | "pointerUp" | "pointerCancel", x: number) => fireEvent[kind](mark, { clientX: x, pointerId: 1 });
+  send("pointerMove", 200);
+  send("pointerUp", 245);
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => expect(mark.style.getPropertyValue("--x")).toBe(""));
+  expect(mark.style.getPropertyValue("--x")).toBe("");
+  send("pointerDown", 60);
+  send("pointerMove", 245);
+  expect(mark.style.getPropertyValue("--x")).toBe("235px");
+  expect(versionTab("Your Notes").getAttribute("aria-selected")).toBe("true");
+  send("pointerUp", 245);
+  expect(mark.style.getPropertyValue("--x")).toBe("");
+  await showsText("draft");
+  send("pointerDown", 245);
+  send("pointerMove", 60);
+  send("pointerCancel", 60);
+  expect(mark.style.getPropertyValue("--x")).toBe("");
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+});
+
+test("VER-01 what belongs to your own notes is hidden while another version is open", async () => {
+  add("Ruins", "session", {}, "mine");
+  addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  await screen.findByRole("button", { name: "Delete Entry" });
+  expect(screen.getByText("Reflection")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  expect(screen.queryByText("Reflection")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete Entry" })).toBeNull();
+  fireEvent.click(versionTab("Your Notes"));
+  await waitFor(() => expect(screen.getByText("Reflection")).toBeTruthy());
+});
+
+test("VER-01 TRN-05 AI notes are added to the end of your own only when you press the button", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "a draft\nof two lines" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("a draft\nof two lines");
+  fireEvent.click(screen.getByRole("button", { name: "Copy to Your Notes" }));
+  await waitFor(() => expect(screen.getByText(/^These notes were added at the end of Your Notes\./)).toBeTruthy());
+  await act(flushAll);
+  expect(m.saveEntry).toHaveBeenLastCalledWith("Ruins", { text: "mine\n\na draft\nof two lines" }, 0);
+  shownText()?.dispatch({ selection: { anchor: 2, head: 7 } });
+  fireEvent.click(screen.getByRole("button", { name: "Copy to Your Notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show Your Notes" }));
+  await showsText("mine\n\na draft\nof two lines\n\ndraft");
+  expect(v.saveVersion).not.toHaveBeenCalled();
+});
+
+test("VER-01 a version changed outside is shown again, and a conflict names the kept copy", async () => {
+  add("Ruins", "note", {}, "mine");
+  const put = addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  act(() => void put("n1", "changed outside"));
+  await showsText("changed outside");
+  v.saveVersion.mockResolvedValueOnce({ revision: 2, changed: true, conflictCopy: "n1.conflict-x.md" });
+  typeText(shownText() as EditorView, "typed");
+  await act(flushAll);
+  expect(screen.getByText(/kept in the entries folder as n1\.conflict-x\.md/)).toBeTruthy();
+});
+
+test("VER-01 SYS-02 a tab with text that could not be saved stays open", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  v.saveVersion.mockRejectedValueOnce({ message: "The disk is full." });
+  typeText(shownText() as EditorView, "typed");
+  fireEvent.click(versionTab("Your Notes"));
+  await waitFor(() => expect(screen.getByText(/this page stays open\. The disk is full\./)).toBeTruthy());
+  expect(versionTab("AI Notes").getAttribute("aria-selected")).toBe("true");
+  expect(shownText()?.state.doc.toString()).toBe("typed");
+  await act(flushAll);
+});
+
+test("VER-01 EDIT-05 Ctrl+F searches the version you are looking at", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ n1: "a dragon" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("a dragon");
+  fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+  const find = screen.getByLabelText("Find in this entry");
+  expect(find.closest(".at-writing")?.hasAttribute("hidden")).toBe(false);
+  fireEvent.input(find, { target: { value: "dragon" } });
+  expect(screen.getByText("1 of 1")).toBeTruthy();
+});
+
+test("VER-01 OD-09 Ctrl+F also counts the other versions and goes to them", async () => {
+  add("Ruins", "note", {}, "the dragon sleeps");
+  addVersions({ n1: "dragons, a dragon", n2: "nothing", t1: "a dragon spoke" }, [
+    ["n2", "notes", NEXT],
+    ["n1", "notes", NIGHT],
+    ["t1", "transcript", NIGHT],
+  ]);
+  await openEntry("Ruins");
+  await screen.findAllByRole("tab");
+  typeText(shownText() as EditorView, "a dragon and a dragon");
+  fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+  fireEvent.input(screen.getByLabelText("Find in this entry"), { target: { value: "dragon" } });
+  expect(await screen.findByRole("button", { name: /^Raw Transcript, .*\(1\)$/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Your Notes \(/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^AI Notes, .*\(2\)$/ }));
+  await showsText("dragons, a dragon");
+  await waitFor(() => expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("dragon"));
+  expect(document.querySelector(".at-writing:not([hidden]) .md-find [role=status]")?.textContent).toBe("1 of 2");
+  fireEvent.click(await screen.findByRole("button", { name: "Your Notes (2)" }));
+  await showsText("a dragon and a dragon");
+  expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("dragon");
+});
+
+test("TRN-04 TRN-09 an entry offers transcription only while AI is on, and not when it is deleted", async () => {
+  add("Ruins", "note", {}, "mine");
+  await openEntry("Ruins");
+  expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull();
+  cleanup();
+  settings.ai = true;
+  await openEntry("Ruins");
+  expect(await screen.findByRole("button", { name: "Transcribe" })).toBeTruthy();
+  act(() => void change("Ruins", (f) => ({ ...f, entry: { ...f.entry, deleted: true } })));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Transcribe" })).toBeNull());
+});
+
+const SPOKEN = "[0:00:01] **Speaker 1:** I open it.\n\n[0:00:05] **Me:** Speaker 1 dies.\n\n[0:00:09] **Speaker 2:** No.\n\n[0:00:12] **Speaker 1:** Ow.\n";
+
+async function nameThem(names: Record<string, string>) {
+  fireEvent.click(screen.getByRole("button", { name: "Options" }));
+  fireEvent.click(screen.getByRole("button", { name: "Names and Avatars" }));
+  for (const [who, value] of Object.entries(names)) {
+    fireEvent.change(await screen.findByLabelText(`New name for ${who}`), { target: { value } });
+  }
+  fireEvent.submit(screen.getByRole("form", { name: "Speakers" }));
+}
+
+test("TRN-13 speakers get new names with one save, after what was typed is saved", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  c.getSettings.mockImplementation(async () => ({ ...settings, people: ["Noor"] }));
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  await showsText(SPOKEN);
+  fireEvent.click(screen.getByRole("button", { name: "Options" }));
+  expect(screen.getByText(/labels can be wrong/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Options" }));
+  typeText(shownText() as EditorView, SPOKEN.replace("Ow", "Ouch"));
+  await nameThem({ "Speaker 1": " Speaker 2*: ", "Speaker 2": "Dana" });
+  const swapped = SPOKEN.replace("Ow", "Ouch").split("**Speaker 2:**").join("**Dana:**").split("**Speaker 1:**").join("**Speaker 2:**");
+  await showsText(swapped);
+  expect(swapped).toContain("Speaker 1 dies.");
+  expect(v.saveVersion.mock.lastCall?.slice(0, 2)).toEqual(["t1", swapped]);
+  expect(c.updateSettings).toHaveBeenLastCalledWith({ people: ["Speaker 2", "Dana"] });
+  expect(screen.queryByRole("form", { name: "Speakers" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Options" }));
+});
+
+test("TRN-13 each speaker is told apart by how much and what they say, and can be found in the text", async () => {
+  add("Ruins", "note", {}, "mine");
+  const long = "We should ask the harbour master about the missing ledger.";
+  addVersions({ t1: `${SPOKEN}\n[0:01:20] **Speaker 1:** ${long}\n` }, [["t1", "transcript", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Options" }));
+  fireEvent.click(screen.getByRole("button", { name: "Names and Avatars" }));
+  const one = (await screen.findByLabelText("New name for Speaker 1")).closest("li") as HTMLElement;
+  expect(one.textContent).toContain("3 lines");
+  expect(one.textContent).toContain(long);
+  fireEvent.click(within(one).getByRole("button", { name: "Find Speaker 1 at 0:01:20" }));
+  await waitFor(() => expect(document.querySelector(".at-writing:not([hidden]) .at-mark-now")?.textContent).toBe("[0:01:20]"));
+});
+
+test("TRN-13 two speakers are joined only after a second yes", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  await showsText(SPOKEN);
+  await nameThem({ "Speaker 2": "Speaker 1" });
+  expect(await screen.findByText("Speaker 1 and Speaker 2 become one speaker. This can't be undone.")).toBeTruthy();
+  expect(v.saveVersion).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep Apart" }));
+  expect(screen.queryByText(/become one speaker/)).toBeNull();
+  fireEvent.submit(screen.getByRole("form", { name: "Speakers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Join and Save" }));
+  await showsText(SPOKEN.replace("**Speaker 2:**", "**Speaker 1:**"));
+});
+
+test("TRN-13 TRN-15 after naming, the AI notes that still use the old names are pointed out", async () => {
+  settings.ai = true;
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "Speaker 1 opened it. Speaker 2 said no." }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await screen.findByRole("button", { name: "Write New AI Notes" });
+  expect(screen.queryByText(/still say/)).toBeNull();
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText(SPOKEN);
+  await nameThem({ "Speaker 1": "Dana" });
+  expect(await screen.findByText(/^The AI notes still say Speaker 1\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open AI Notes" }));
+  expect(await screen.findByText("These notes still say Speaker 1. You have named that speaker since.")).toBeTruthy();
+});
+
+test("TRN-15 AI notes are shown as a draft, and new ones are written from the saved transcript", async () => {
+  settings.ai = true;
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN, n1: "notes" }, [["t1", "transcript", NIGHT], ["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "Raw Transcript" }));
+  await showsText(SPOKEN);
+  expect(screen.queryByRole("button", { name: "Write New AI Notes" })).toBeNull();
+  typeText(shownText() as EditorView, "typed");
+  fireEvent.click(versionTab("AI Notes"));
+  expect(await screen.findByText(/^AI draft/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Write New AI Notes" }));
+  fireEvent.change(await screen.findByLabelText("AI notes"), { target: { value: "short" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start Writing" }));
+  await waitFor(() => expect(ai.startNotes).toHaveBeenCalledExactlyOnceWith("t1", "short"));
+  expect(v.saveVersion).toHaveBeenLastCalledWith("t1", "typed", 0);
+  await waitFor(() => expect(screen.queryByLabelText("AI notes")).toBeNull());
+});
+
+test("TRN-15 notes that were never written can be started from their own tab, but not while another job runs", async () => {
+  settings.ai = true;
+  add("Ruins", "note", {}, "mine");
+  addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
+  const running = { id: "j", entry: "x", title: "Zoo", recording: "", step: "notes" as const, done: 0, using: null };
+  vi.mocked(ai.listJobs).mockResolvedValue({ running, ended: null, unfinished: [], asked: null });
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  expect(await screen.findByText(/^There are no AI notes yet\./)).toBeTruthy();
+  expect(await screen.findByText("You can start when the running job is done.")).toBeTruthy();
+  const start = screen.getByRole<HTMLButtonElement>("button", { name: "Start Writing" });
+  expect(start.disabled).toBe(true);
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended: null, unfinished: [], asked: null });
+  await act(async () => vi.mocked(ai.onJobsChanged).mock.calls.forEach(([run]) => run()));
+  await waitFor(() => expect(start.disabled).toBe(false));
+  fireEvent.click(start);
+  await waitFor(() => expect(ai.startNotes).toHaveBeenLastCalledWith("t1", "recap"));
+});
+
+test("TRN-04 Open on a finished job shows the text it made, also in the entry that is already open", async () => {
+  settings.ai = true;
+  const [old, script, notes] = ["Ruins-job_1.notes", "Ruins-job_2.transcript", "Ruins-job_2.notes"];
+  add("Ruins", "note", {}, "mine");
+  add("Zoo", "note", { updatedAt: "2026-12-09T10:00:00.000Z" }, "animals");
+  const list: [string, "transcript" | "notes", string][] = [[notes, "notes", NEXT], [script, "transcript", NEXT], [old, "notes", NIGHT]];
+  addVersions({ [old]: "old", [script]: SPOKEN, [notes]: "fresh" }, list);
+  const ended = { id: "2", entry: "Ruins", title: "Ruins", problem: null };
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended, unfinished: [], asked: null });
+  await openEntry("Ruins");
+  await screen.findAllByRole("tab");
+  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  await showsText("fresh");
+  cleanup();
+
+  addVersions({ [old]: "old", [script]: SPOKEN }, list.slice(1));
+  await openEntry("Zoo");
+  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  await showsText(SPOKEN);
+  vi.mocked(ai.listJobs).mockResolvedValue({ running: null, ended: null, unfinished: [], asked: null });
+});
+
+test("VER-01 the version you were reading is still open when you come back", async () => {
+  add("Ruins", "note", {}, "a dragon");
+  add("Zoo", "note", { updatedAt: "2026-12-09T10:00:00.000Z" }, "animals");
+  addVersions({ n1: "draft" }, [["n1", "notes", NIGHT]]);
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  const go = async (name: RegExp) => fireEvent.click(await leaf("Entries").findByRole("button", { name }));
+  await go(/^Zoo/);
+  await showsText("animals");
+  await go(/^Ruins/);
+  await showsText("draft");
+});
+
+test("VER-02 a transcript or set of AI notes is deleted after you confirm, also while AI is off", async () => {
+  add("Ruins", "note", {}, "mine");
+  const [script, old, fresh] = ["Ruins-job_1.transcript", "Ruins-job_1.notes", "Ruins-job_2.notes"];
+  const list: [string, "transcript" | "notes", string][] = [[fresh, "notes", NEXT], [script, "transcript", NIGHT], [old, "notes", NIGHT]];
+  addVersions({ [script]: SPOKEN, [old]: "old", [fresh]: "fresh" }, list);
+  v.deleteVersion.mockImplementation(async (id) => {
+    list.splice(list.findIndex(([each]) => each === id), 1);
+    vi.mocked(api.onReconcileFinished).mock.calls.forEach(([run]) => run({ changed: 0, missing: [], unlisted: [], error: null }));
+    return null;
+  });
+  expect(settings.ai).toBe(false);
+  await openEntry("Ruins");
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  expect(screen.queryByRole("button", { name: "Delete These Notes" })).toBeNull();
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("fresh");
+  press("Delete These Notes");
+  const ask = screen.getByRole("group", { name: "Delete These Notes" });
+  expect(ask.textContent).toContain("the file stays in the campaign's entries folder");
+  expect(document.activeElement?.textContent).toBe("Keep");
+  fireEvent.keyDown(ask, { key: "Escape" });
+  expect(screen.queryByRole("group", { name: "Delete These Notes" })).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Delete These Notes");
+  expect(v.deleteVersion).not.toHaveBeenCalled();
+
+  typeText(shownText() as EditorView, "fresher");
+  press("Delete These Notes");
+  press("Delete");
+  await showsText("old");
+  expect(v.saveVersion).toHaveBeenCalledExactlyOnceWith(fresh, "fresher", 0);
+  expect(v.deleteVersion).toHaveBeenCalledExactlyOnceWith(fresh);
+  expect(document.activeElement).toBe(versionTab("AI Notes"));
+  press("Delete These Notes");
+  press("Delete");
+  expect(await screen.findByText(/^There are no AI notes yet\./)).toBeTruthy();
+  fireEvent.click(versionTab("Raw Transcript"));
+  await showsText(SPOKEN);
+  press("Options");
+  press("Delete This Transcript");
+  press("Delete");
+  await showsText("mine");
+  await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+  await waitFor(() => expect(document.activeElement?.className).toContain("cm-content"));
+});
+
+test("VER-02 a version that can't be deleted stays open and says why", async () => {
+  add("Ruins", "note", {}, "mine");
+  addVersions({ "Ruins-job_1.notes": "draft" }, [["Ruins-job_1.notes", "notes", NIGHT]]);
+  v.deleteVersion.mockRejectedValue({ code: "IO", message: "The file is open in another program." });
+  await openEntry("Ruins");
+  fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));
+  await showsText("draft");
+  fireEvent.click(screen.getByRole("button", { name: "Delete These Notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("The file is open in another program.")).toBeTruthy();
+  await showsText("draft");
 });

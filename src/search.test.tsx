@@ -4,6 +4,7 @@ import App from "./App";
 import type { EntryFull } from "./api/bindings/EntryFull";
 import type { SearchHit } from "./api/bindings/SearchHit";
 import { getEntry, onEntryChanged } from "./api/entries";
+import { getVersion, listVersions } from "./api/versions";
 import { searchEntries } from "./api/search";
 
 vi.mock("./api/campaign", async (importOriginal) => ({
@@ -25,6 +26,7 @@ vi.mock("./api/campaign", async (importOriginal) => ({
 }));
 vi.mock("./api/images", () => ({
   listPortraits: vi.fn(async () => []),
+  listAvatars: vi.fn(async () => []),
   listMaps: vi.fn(async () => []),
   onImagesChanged: () => () => undefined,
 }));
@@ -36,6 +38,7 @@ vi.mock("./api/entries", () => ({
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []), getVersion: vi.fn() }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),
   listEntityTypes: vi.fn(async () => []),
@@ -251,6 +254,24 @@ test("SRCH-04 a result opens at the word you searched for, with the word marked"
     expect(document.activeElement?.className.includes("cm-content")).toBe(detail === 0);
     cleanup();
   }
+});
+
+test("SRCH-04 VER-01 OD-09 a word that is only in the AI notes opens them at that word", async () => {
+  vi.mocked(listVersions).mockResolvedValueOnce([{ id: "n1", kind: "notes", made: "2026-12-25T21:30:00.000Z" }]);
+  vi.mocked(getVersion).mockResolvedValue({ text: "They fled the dragon.", revision: 0 });
+  vi.mocked(getEntry).mockResolvedValueOnce({
+    entry: hit("Harbour").entry,
+    reflection: { mood: null, standout: "", nextTime: "", notes: "" },
+    entity: null,
+    text: "At dusk.",
+    revision: 1,
+  } as EntryFull);
+  await openSearch();
+  await type("drag");
+  await waitFor(() => expect(results()).toHaveLength(2));
+  fireEvent.click(results()[0]);
+  await waitFor(() => expect(screen.getByRole("tab", { name: "AI Notes" }).getAttribute("aria-selected")).toBe("true"));
+  await waitFor(() => expect(document.querySelector(".at-writing:not([hidden]) .at-mark")?.textContent).toBe("drag"));
 });
 
 test("SRCH-02 the number of results is announced, and 50 says there may be more", async () => {

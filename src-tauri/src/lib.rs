@@ -1,12 +1,14 @@
+pub mod ai;
 pub mod campaign;
 pub mod commands;
 pub mod error;
 pub mod files;
+pub mod recordings;
 pub mod settings;
 pub mod store;
 
 use commands::campaign::{self as cmd, AppState};
-use commands::{entities, entries, images, import, recovery, search, windows};
+use commands::{ai as ai_cmd, entities, entries, images, import, recovery, search, windows};
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,7 +25,11 @@ pub fn run() {
         })
         .setup(|app| {
             let settings_file = app.path().app_data_dir()?.join("settings.json");
-            app.manage(AppState::new(settings_file));
+            let ai = ai::Ai::new(ai_cmd::places(app.handle())?);
+            ai_cmd::tell(app.handle(), &ai);
+            let cleaner = ai.clone();
+            std::thread::spawn(move || cleaner.clean());
+            app.manage(AppState::with(settings_file, ai));
             windows::show_main(app.handle())?;
             Ok(())
         })
@@ -44,6 +50,8 @@ pub fn run() {
             cmd::campaign_close,
             cmd::campaign_recent,
             cmd::campaign_reveal_folder,
+            cmd::recordings_reveal_folder,
+            cmd::recording_list,
             cmd::settings_get,
             cmd::settings_set,
             windows::close_heard,
@@ -57,6 +65,14 @@ pub fn run() {
             entries::entry_get,
             entries::entry_create,
             entries::entry_save,
+            entries::version_list,
+            entries::version_get,
+            entries::version_save,
+            entries::version_delete,
+            entries::version_timing,
+            entries::version_faces,
+            entries::version_sound,
+            entries::version_connect,
             entries::entry_convert,
             entries::entry_delete,
             entries::entry_restore,
@@ -72,6 +88,9 @@ pub fn run() {
             images::portrait_remove,
             images::portrait_set_primary,
             images::portrait_reorder,
+            images::avatar_list,
+            images::avatar_add,
+            images::avatar_remove,
             images::map_list,
             images::map_import,
             images::map_rename,
@@ -79,7 +98,25 @@ pub fn run() {
             images::map_overlay_get,
             images::map_overlay_set,
             images::map_region_link,
+            images::map_document_get,
+            images::map_document_set,
+            images::map_create,
+            images::map_picture_add,
+            images::map_file_read,
             search::search_query,
+            ai_cmd::part_list,
+            ai_cmd::preset_list,
+            ai_cmd::part_download,
+            ai_cmd::part_stop,
+            ai_cmd::models_reveal_folder,
+            ai_cmd::job_list,
+            ai_cmd::job_needs,
+            ai_cmd::job_start,
+            ai_cmd::job_continue,
+            ai_cmd::job_discard,
+            ai_cmd::job_stop,
+            ai_cmd::notes_start,
+            ai_cmd::track_preview,
             import::import_preview,
             import::import_run,
             recovery::recovery_scan,

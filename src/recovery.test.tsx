@@ -35,6 +35,7 @@ vi.mock("./api/entries", () => ({
   onShowEntry: vi.fn(() => () => undefined),
   onShowPage: vi.fn(() => () => undefined),
 }));
+vi.mock("./api/versions", () => ({ listVersions: vi.fn(async () => []) }));
 vi.mock("./api/entities", () => ({
   listEntities: vi.fn(async () => []),
   listEntityTypes: vi.fn(async () => []),
@@ -43,7 +44,7 @@ vi.mock("./api/entities", () => ({
 vi.mock("./api/recovery", () => ({ scanCampaign: vi.fn(), repair: vi.fn(), rebuildIndexes: vi.fn() }));
 
 const m = vi.mocked(api);
-const healthy: Findings = { missing: [], unlisted: [], links: [], images: [], overlays: [], damage: [], duplicates: [] };
+const healthy: Findings = { missing: [], unlisted: [], links: [], images: [], overlays: [], damage: [], duplicates: [], maps: [] };
 const entry = (title: string, isEntity = false, deleted = false) =>
   ({ id: `id-${title}`, title, type: "note", isEntity, deleted }) as EntrySummary;
 
@@ -184,4 +185,22 @@ test("RECV-01 a scan that fails says why and never claims that all is well", asy
   expect((await screen.findByRole("alert")).textContent).toBe("A campaign file could not be read or written.");
   expect(screen.queryByText("No problems found.")).toBeNull();
   expect(paige()).toBe("worried");
+});
+
+test("MAP-18 a removed map is offered back without being called a problem", async () => {
+  await openRecovery({
+    maps: [
+      { id: "m1", names: ["Elara's Reach", "Harbor", "Dread Wood", "Port"], parts: 12 },
+      { id: "m2", names: [], parts: 1 },
+    ],
+  });
+  expect(screen.getByText("No problems found.")).toBeTruthy();
+  const removed = section("Removed Maps");
+  expect(removed.getByText("Elara's Reach, Harbor, Dread Wood and more")).toBeTruthy();
+  expect(removed.getByText("12 shapes and places")).toBeTruthy();
+  expect(removed.getByText("A map without names")).toBeTruthy();
+  expect(removed.getByText("1 shape or place")).toBeTruthy();
+  fireEvent.click(removed.getAllByRole("button", { name: "Bring Back" })[1]);
+  expect(await screen.findByText("1 map is back on the Map page, as “Restored Map”.")).toBeTruthy();
+  expect(m.repair).toHaveBeenCalledWith("maps", ["m2"]);
 });

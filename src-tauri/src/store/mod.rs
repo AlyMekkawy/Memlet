@@ -20,6 +20,9 @@ pub fn open(campaign: &Path) -> Result<Connection, AppError> {
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     db.pragma_update(None, "foreign_keys", true)?;
+    db.execute_batch(
+        "CREATE TEMP TABLE newest_notes (entry_id TEXT PRIMARY KEY, text TEXT NOT NULL)",
+    )?;
     Ok(db)
 }
 

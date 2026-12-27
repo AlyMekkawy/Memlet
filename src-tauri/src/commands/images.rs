@@ -1,10 +1,15 @@
 use std::path::PathBuf;
 
 use tauri::http::{Response, StatusCode, header};
+use tauri::ipc;
 use tauri::{AppHandle, State};
 
 use super::campaign::AppState;
-use crate::campaign::images::{ImportedMaps, MapOverlay, Refused, read_image};
+use crate::campaign::images::{
+    ImportedMaps, MadeMap, MapOverlay, Refused, read_image, read_map_file,
+};
+use crate::campaign::map_document::{MapDocument, SavedMap};
+use crate::campaign::timing::AddedAvatars;
 use crate::error::AppError;
 use crate::store::maps::MapSummary;
 use crate::store::portraits::Portrait;
@@ -76,6 +81,25 @@ pub fn portrait_reorder(
 }
 
 #[tauri::command(async)]
+pub fn avatar_list(state: State<AppState>) -> Result<Vec<String>, AppError> {
+    state.with_session(|s| s.list_avatars())
+}
+
+#[tauri::command(async)]
+pub fn avatar_add(
+    app: AppHandle,
+    state: State<AppState>,
+    paths: Vec<PathBuf>,
+) -> Result<AddedAvatars, AppError> {
+    state.changing(&app, |s| s.add_avatars(&paths))
+}
+
+#[tauri::command(async)]
+pub fn avatar_remove(app: AppHandle, state: State<AppState>, id: String) -> Result<(), AppError> {
+    state.changing(&app, |s| s.remove_avatar(&id))
+}
+
+#[tauri::command(async)]
 pub fn map_list(state: State<AppState>) -> Result<Vec<MapSummary>, AppError> {
     state.with_session(|s| s.list_maps())
 }
@@ -131,4 +155,39 @@ pub fn map_region_link(
     state.changing(&app, |s| {
         s.link_region(&id, region, key.as_deref(), &version)
     })
+}
+
+#[tauri::command(async)]
+pub fn map_document_get(state: State<AppState>, id: String) -> Result<Option<SavedMap>, AppError> {
+    state.with_session(|s| s.map_document(&id))
+}
+
+#[tauri::command(async)]
+pub fn map_document_set(
+    state: State<AppState>,
+    id: String,
+    document: MapDocument,
+    version: Option<String>,
+) -> Result<String, AppError> {
+    state.with_session(|s| s.save_map_document(&id, &document, version.as_deref()))
+}
+
+#[tauri::command(async)]
+pub fn map_create(
+    app: AppHandle,
+    state: State<AppState>,
+    name: String,
+    document: MapDocument,
+) -> Result<MadeMap, AppError> {
+    state.changing(&app, |s| s.create_map(&name, &document))
+}
+
+#[tauri::command(async)]
+pub fn map_picture_add(state: State<AppState>, path: PathBuf) -> Result<String, AppError> {
+    state.with_session(|s| s.add_map_picture(&path))
+}
+
+#[tauri::command(async)]
+pub fn map_file_read(path: PathBuf) -> Result<ipc::Response, AppError> {
+    Ok(ipc::Response::new(read_map_file(&path)?))
 }

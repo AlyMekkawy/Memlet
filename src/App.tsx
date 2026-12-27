@@ -19,6 +19,7 @@ import {
 import { Ink } from "./components/Action";
 import { BarPlace } from "./components/Bar";
 import Drip from "./components/Drip";
+import JobBar from "./components/JobBar";
 import Paige from "./components/Paige";
 import { Saving } from "./components/Status";
 import Entities from "./pages/Entities";
@@ -49,6 +50,7 @@ import {
   type Panes,
   type Place,
   put,
+  reading,
   scrolls,
   START,
   TABS,
@@ -157,6 +159,7 @@ export default function App() {
     setTrail(START);
     setLanding({ write: false });
     cursors.clear();
+    reading.clear();
     blank.current = null;
     panes.current = ALONE;
     setListed([]);
@@ -196,8 +199,8 @@ export default function App() {
   const goBack = () =>
     void move(back, { write: trail.past[trail.past.length - 1]?.kept.writing ?? false, back: open(place) });
 
-  const go = (next: Partial<Place>, write = false, words?: string) =>
-    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words });
+  const go = (next: Partial<Place>, write = false, words?: string, made?: string) =>
+    move((now) => visit(now, { ...now.now, creating: false, fresh: false, ...next }), { write, words, made });
 
   function learn(next: Settings) {
     unread.current = false;
@@ -220,8 +223,12 @@ export default function App() {
   }
 
   const openEntity = (entityId: string | null, write?: boolean) => void go({ page: "Entities", entityId }, write);
-  const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string) =>
-    void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words);
+  const openSummary = ({ id, isEntity }: EntrySummary, write?: boolean, words?: string, made?: string) =>
+    void go(isEntity ? { page: "Entities", entityId: id } : { page: "Journal", entryId: id }, write, words, made);
+
+  const openId = (id: string, made?: string) => {
+    if (ready) getEntry(id).then(({ entry }) => openSummary(entry, false, undefined, made), (e) => setNotice(messageOf(e)));
+  };
 
   async function make(create: () => Promise<EntryFull>, fresh: boolean) {
     if (making.current) return;
@@ -328,6 +335,7 @@ export default function App() {
           <h1 className="app-title">{ink || stub || threads ? campaign.name : "Memlet"}</h1>
           {ready && !threads && <span className="app-campaign">{ink || stub ? place.page : <>{campaign.name} · {place.page}</>}</span>}
           {ready && !focused && <Saving />}
+          {!focused && <JobBar onOpen={openId} />}
           {message && (
             <>
               <span className="app-campaign app-status" role="alert">
@@ -389,6 +397,7 @@ export default function App() {
             </span>
           )}
         </header>)}
+        {focused && <JobBar quiet onOpen={openId} />}
         {!focused && !banded && !stub && !threads && <Drip />}
         <div className={focused ? "app-book app-focused" : "app-book"}>
           <BarPlace value={bar}>
@@ -475,9 +484,8 @@ export default function App() {
                   kept={place.kept}
                   keep={keep}
                   mapId={place.mapId}
-                  settings={settings}
                   onShow={(mapId) => void go({ page: "Map", mapId })}
-                  onOpenEntity={openEntity}
+                  onMade={(mapId) => setTrail((now) => ({ ...now, now: { ...now.now, mapId } }))}
                   onOpenEntry={openSummary}
                 />
               </Suspense>
@@ -494,7 +502,7 @@ export default function App() {
             ) : place.page === "Recovery" ? (
               <Recovery onOpen={openSummary} />
             ) : place.page === "Settings" ? (
-              <SettingsPage settings={settings} onSettings={change} onOpenPage={openPage} />
+              <SettingsPage campaign={campaign} settings={settings} onSettings={change} onOpenPage={openPage} />
             ) : (
               <Sessions kept={place.kept} keep={keep} settings={settings} onNew={() => void startSession()} onOpen={openSummary} />
             )}

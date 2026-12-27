@@ -89,6 +89,17 @@ pub fn reindex_row(
     Ok(old.as_ref() != Some(&row) || known != found)
 }
 
+pub fn set_notes(db: &Connection, entry: &str, text: Option<&str>) -> Result<(), AppError> {
+    db.execute("DELETE FROM temp.newest_notes WHERE entry_id = ?1", [entry])?;
+    if let Some(text) = text {
+        db.execute(
+            "INSERT INTO temp.newest_notes (entry_id, text) VALUES (?1, ?2)",
+            [entry, text],
+        )?;
+    }
+    Ok(())
+}
+
 pub fn plain(text: &str) -> String {
     text.replace(['#', '*', '_', '`', '~', '=', '>', '[', ']'], " ")
 }
@@ -109,7 +120,19 @@ fn body(db: &Connection, id: &str, text: &str) -> Result<String, AppError> {
         )
         .optional()?;
     let reflection = entries::reflection(db, id)?;
-    let extras: [String; 3] = [reflection.standout, reflection.next_time, reflection.notes];
+    let notes: Option<String> = db
+        .query_row(
+            "SELECT text FROM temp.newest_notes WHERE entry_id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let extras: [String; 4] = [
+        reflection.standout,
+        reflection.next_time,
+        reflection.notes,
+        plain(&notes.unwrap_or_default()),
+    ];
     for extra in entity.into_iter().flatten().chain(extras) {
         if !extra.is_empty() {
             body.push('\n');

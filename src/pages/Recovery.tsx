@@ -17,6 +17,7 @@ const DONE: Record<Repair, (n: number) => string> = {
   unlisted: (n) => `${count(n, "note", "notes")} added.`,
   links: (n) => `${count(n, "entity", "entities")} created.`,
   images: (n) => `${count(n, "spare file", "spare files")} deleted.`,
+  maps: (n) => `${count(n, "map is", "maps are")} back on the Map page, as “Restored Map”.`,
 };
 
 export default function Recovery({ onOpen }: { onOpen: (entry: EntrySummary) => void }) {
@@ -105,7 +106,8 @@ export default function Recovery({ onOpen }: { onOpen: (entry: EntrySummary) => 
   const unknown = found?.links.filter((link) => link.pages.length === 0) ?? [];
   const unclear = found?.links.filter((link) => link.pages.length > 0) ?? [];
   const spare = found?.duplicates.reduce((sum, same) => sum + same.spare, 0) ?? 0;
-  const healthy = found !== null && Object.values(found).every((list) => list.length === 0);
+  const { maps: removed = [], ...problems } = found ?? {};
+  const healthy = found !== null && Object.values(problems).every((list) => list.length === 0);
 
   return (
     <section>
@@ -226,6 +228,20 @@ export default function Recovery({ onOpen }: { onOpen: (entry: EntrySummary) => 
               <li key={same.id}>
                 <span className="at-title">{same.uses.join(", ") || "A picture nothing uses"}</span>
                 <p className="at-meta">{count(same.spare, "spare copy", "spare copies")}</p>
+              </li>
+            ))}
+          </Problems>
+          <Problems title="Removed Maps" total={removed.length} about="You removed these from the Map page. Their drawings are still in the campaign folder.">
+            {removed.map(({ id, names, parts }) => (
+              <li key={id}>
+                <span className="at-title">
+                  {names.slice(0, 3).join(", ") || "A map without names"}
+                  {names.length > 3 && " and more"}
+                </span>
+                <p className="at-meta">{count(parts, "shape or place", "shapes and places")}</p>
+                <Action icon="reset" worded onClick={() => void fix("maps", [id])}>
+                  Bring Back
+                </Action>
               </li>
             ))}
           </Problems>

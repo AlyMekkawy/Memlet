@@ -56,4 +56,17 @@ export function localDay(timestamp: string) {
   return Number.isNaN(at.getTime()) ? String(at) : DAY.format(utc(at.getFullYear(), at.getMonth(), at.getDate()));
 }
 
+const MOMENT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+export function localTime(timestamp: string) {
+  const at = new Date(timestamp);
+  return Number.isNaN(at.getTime()) ? timestamp : MOMENT.format(at);
+}
+
+const NAMED = /(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)/;
+
+export const dayIn = (name: string) => NAMED.exec(name)?.slice(1).join("-") ?? "";
+
+export const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
 export const playDay = (date: string) => localDay(`${date}T00:00`);

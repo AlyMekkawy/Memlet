@@ -12,13 +12,14 @@ type Hooks = {
   onSaved: (patch: EntryPatch) => void;
 };
 
-const open = new Set<EntryBuffer>();
+export type Pending = { state: Saving; flush: () => Promise<void> };
+const open = new Set<Pending>();
 type Failed = (failed: boolean, message?: string) => void;
 const watchers = new Set<Failed>();
 const closeFailed: Failed = (failed, message) => watchers.forEach((run) => run(failed, message));
 
-type Saving = { text: string; failed: boolean };
-const QUIET: Saving = { text: "", failed: false };
+export type Saving = { text: string; failed: boolean };
+export const QUIET: Saving = { text: "", failed: false };
 const savers = new Set<(saving: Saving) => void>();
 let staying = false;
 
@@ -30,6 +31,18 @@ function tell() {
     ? { failed: true, text: `${staying ? "Not saved, so this page stays open." : "Not saved."} ${failure.text}` }
     : (states.find((s) => s.text === "Saving…") ?? states.find((s) => s.text) ?? QUIET);
   savers.forEach((run) => run(next));
+}
+
+export function track(buffer: Pending) {
+  open.add(buffer);
+  return {
+    tell,
+    saved: () => closeFailed(false),
+    drop: () => {
+      open.delete(buffer);
+      tell();
+    },
+  };
 }
 
 export function stayed() {
@@ -76,6 +89,7 @@ export class EntryBuffer {
   constructor(
     private readonly id: string,
     private readonly hooks: Hooks,
+    private readonly write?: typeof saveEntry,
   ) {
     open.add(this);
   }
@@ -145,7 +159,7 @@ export class EntryBuffer {
       this.patch = {};
       try {
         const base = this.revision;
-        const result = await saveEntry(this.id, sending, this.textRevision);
+        const result = await (this.write ?? saveEntry)(this.id, sending, this.textRevision);
         this.revision = result.revision;
         if (sending.text !== undefined) this.textRevision = result.revision;
         saved = true;

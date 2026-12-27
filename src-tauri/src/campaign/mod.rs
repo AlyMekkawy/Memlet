@@ -7,11 +7,14 @@ use rusqlite::Connection;
 
 pub mod images;
 pub mod import;
+pub mod map_document;
 mod reconcile;
 pub mod recovery;
 mod rename;
 pub mod save;
 mod svg;
+pub mod timing;
+pub mod versions;
 
 use reconcile::FileTable;
 
@@ -121,7 +124,7 @@ pub fn create(parent: &Path, name: &str) -> Result<Session, AppError> {
     made
 }
 
-fn now() -> Result<String, AppError> {
+pub fn now() -> Result<String, AppError> {
     timestamp(time::OffsetDateTime::now_utc())
 }
 

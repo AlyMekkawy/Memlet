@@ -35,6 +35,10 @@ export default function ThreadsNote({ id, text, known, onOpen, onOpenEntry, chil
     const leaf = sheet.current;
     const editor = leaf && EditorView.findFromDOM(leaf);
     if (!leaf || !editor) return;
+    if (leaf.querySelector(".at-writing[hidden]")) {
+      setDots("");
+      return;
+    }
     const start = leaf.getBoundingClientRect().top - leaf.scrollTop;
     const found = [...firstLinks(editor.state.doc.toString(), entities)].flatMap(([entryId, at]) => {
       const line = editor.coordsAtPos(at);

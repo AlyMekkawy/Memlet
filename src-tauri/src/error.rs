@@ -23,6 +23,8 @@ pub enum ErrorCode {
     NotFound,
     KeyTaken,
     RenameBlocked,
+    Helper,
+    Stopped,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
