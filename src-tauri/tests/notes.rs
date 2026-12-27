@@ -17,6 +17,10 @@ struct Pretend {
     refused: usize,
     silent: bool,
     chatty: usize,
+    cut_calls: Vec<usize>,
+    cut_joins: bool,
+    questions: Vec<String>,
+    most: usize,
 }
 
 impl Pretend {
@@ -28,6 +32,10 @@ impl Pretend {
             refused: 0,
             silent: false,
             chatty: usize::MAX,
+            cut_calls: Vec::new(),
+            cut_joins: false,
+            questions: Vec::new(),
+            most: 0,
         }
     }
 }
@@ -39,6 +47,8 @@ impl Writer for Pretend {
 
     fn write(&mut self, rules: &str, asked: &str, most: usize) -> Result<Answer, AppError> {
         let read = (rules.len() + asked.len()) / self.per_token;
+        self.most = most;
+        self.questions.push(asked.into());
         if read + most > self.room {
             self.refused += 1;
             if !self.silent {
@@ -50,7 +60,10 @@ impl Writer for Pretend {
                 cut: false,
             });
         }
-        if asked.len() > self.chatty {
+        if asked.len() > self.chatty
+            || self.cut_calls.contains(&self.questions.len())
+            || self.cut_joins && asked.contains("Join them")
+        {
             return Ok(Answer::Text {
                 text: "half of".into(),
                 read,
@@ -146,6 +159,54 @@ fn trn_15_notes_on_many_parts_are_joined_but_a_timeline_is_only_put_in_order() {
     let listed = go(&mut writer, "timeline", &script(900), &[]);
     assert!(listed.starts_with("notes 1\nnotes 2\n"));
     assert!(!writer.asked.iter().any(|a| a.contains("Join them")));
+}
+
+#[test]
+fn trn_15_a_long_answer_makes_only_its_own_part_smaller() {
+    let mut smooth = Pretend::new(8192, 3);
+    go(&mut smooth, "timeline", &script(3000), &[]);
+    let mut rough = Pretend {
+        cut_calls: vec![2, 3],
+        ..Pretend::new(8192, 3)
+    };
+    go(&mut rough, "timeline", &script(3000), &[]);
+    let sizes: Vec<usize> = rough.questions.iter().map(String::len).collect();
+    assert!(sizes[2] < sizes[1] && sizes[3] < sizes[2], "{sizes:?}");
+    assert!(sizes[4] > sizes[1] * 9 / 10, "{sizes:?}");
+    assert!(sizes.len() <= smooth.questions.len() + 3, "{sizes:?}");
+}
+
+#[test]
+fn trn_15_the_same_question_is_never_asked_twice_and_no_notes_are_lost() {
+    for (cut_calls, chatty) in [
+        (vec![], usize::MAX),
+        (vec![2, 3, 4], usize::MAX),
+        (vec![], 0),
+    ] {
+        let mut writer = Pretend {
+            cut_calls,
+            chatty,
+            cut_joins: true,
+            ..Pretend::new(4000, 3)
+        };
+        let notes = go(&mut writer, "recap", &script(900), &[]);
+        let mut different = writer.questions.clone();
+        different.sort();
+        different.dedup();
+        assert_eq!(different.len(), writer.questions.len());
+        for n in 1..=writer.asked.len() {
+            assert!(notes.contains(&format!("notes {n}")), "{n}");
+        }
+    }
+}
+
+#[test]
+fn trn_15_an_answer_may_take_three_eighths_of_the_models_room() {
+    for (room, most) in [(8192, 3072), (4096, 1536)] {
+        let mut writer = Pretend::new(room, 3);
+        go(&mut writer, "recap", &script(5), &[]);
+        assert_eq!(writer.most, most);
+    }
 }
 
 #[test]

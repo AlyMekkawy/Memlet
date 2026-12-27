@@ -18,14 +18,13 @@ use crate::error::{AppError, ErrorCode};
 
 const OLLAMA: &str = "http://127.0.0.1:11434";
 const ROOM: usize = 8192;
-const ANSWER: usize = 1500;
 const CONTEXT_LINES: usize = 8;
 const FIRST_GUESS: f64 = 1.0 / 3.0;
 const FEWEST: f64 = 1.0 / 4.5;
 const FULL: f64 = 0.92;
-const LESS: f64 = 0.6;
-const SMALLEST: f64 = 0.2;
 const TRIES: usize = 6;
+const CUTS: usize = 3;
+const LEAST: usize = 400;
 const BIGGEST_MODEL: u64 = 9_000_000_000;
 const NOT_WRITERS: [&str; 5] = ["embed", "vision", "vl", "llava", "clip"];
 const LITTLE_WORDS: [&str; 4] = ["the", "of", "and", "old"];
@@ -120,43 +119,54 @@ pub fn names_in(text: &str, names: &[String]) -> Vec<String> {
         .collect()
 }
 
+enum Reply {
+    Whole(String),
+    Cut(String),
+    TooLong,
+}
+
 struct Work<'a> {
     writer: &'a mut dyn Writer,
     names: &'a [String],
     instructions: &'a str,
     pace: f64,
-    share: f64,
-    unfinished: Option<String>,
     stop: &'a Stop,
 }
 
 impl Work<'_> {
-    fn budget(&self) -> usize {
-        let other = RULES.len() + self.instructions.len() + 900;
-        let room = self.writer.room().saturating_sub(ANSWER) as f64 * FULL * self.share;
-        ((room / self.pace) as usize).saturating_sub(other).max(400)
+    fn most(&self) -> usize {
+        self.writer.room() * 3 / 8
     }
 
-    fn ask(&mut self, asked: &str) -> Result<Option<String>, AppError> {
+    fn budget(&self) -> usize {
+        let other = RULES.len() + self.instructions.len() + 900;
+        let room = (self.writer.room() - self.most()) as f64 * FULL;
+        ((room / self.pace) as usize)
+            .saturating_sub(other)
+            .max(LEAST)
+    }
+
+    fn ask(&mut self, asked: &str) -> Result<Reply, AppError> {
         self.stop.check()?;
         let long = (RULES.len() + asked.len()) as f64;
-        let answer = self.writer.write(RULES, asked, ANSWER)?;
+        let most = self.most();
+        let answer = self.writer.write(RULES, asked, most)?;
         self.stop.check()?;
         if let Answer::Text { text, read, cut } = answer {
-            let fits = read + ANSWER <= self.writer.room();
+            let fits = read + most <= self.writer.room();
             let whole = read as f64 >= long * FEWEST / 2.0;
             if fits && whole {
                 self.pace = (read as f64 / long).clamp(FEWEST, 1.0);
-                if cut {
-                    self.share = (self.share * LESS).max(SMALLEST);
-                    self.unfinished = Some(text.trim().into());
-                    return Ok(None);
-                }
-                return Ok(Some(text.trim().into()));
+                let text = text.trim().to_string();
+                return Ok(if cut {
+                    Reply::Cut(text)
+                } else {
+                    Reply::Whole(text)
+                });
             }
         }
         self.pace = (self.pace * 1.4).min(1.0);
-        Ok(None)
+        Ok(Reply::TooLong)
     }
 
     fn spelling(&self, text: &str) -> String {
@@ -229,91 +239,99 @@ pub fn write_notes(
         names,
         instructions,
         pace: FIRST_GUESS,
-        share: 1.0,
-        unfinished: None,
         stop,
     };
     let (mut from, mut parts) = (0, Vec::new());
     while from < lines.len() {
         told(0.9 * from as f64 / lines.len() as f64);
-        let (mut made, mut tried) = (None, from);
-        work.unfinished = None;
-        for _ in 0..TRIES {
-            let context = &lines[from.saturating_sub(CONTEXT_LINES)..from];
-            let before = if context.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "Just before this part, already in the notes and only here for context:\n{}\n\n",
-                    context.join("\n")
-                )
-            };
-            let budget = work.budget().saturating_sub(before.len()).max(300);
-            let to = from + fitting(&lines[from..], budget).max(1);
-            let text = lines[from..to].join("\n");
-            let whole = from == 0 && to == lines.len();
-            let part = if whole {
-                "The transcript:"
-            } else {
-                "This is one part of a longer session. Write notes on this part only:"
-            };
-            let asked = format!(
-                "{}\n\n{}{before}{part}\n\n{text}",
-                work.instructions,
-                work.spelling(&text)
-            );
-            if let Some(notes) = work.ask(&asked)? {
-                made = Some((notes, to));
-                break;
-            }
-            tried = to;
-        }
-        let made = made.or_else(|| Some((work.unfinished.take()?, tried)));
-        let (notes, to) = made.ok_or_else(too_long)?;
+        let (notes, to) = work.part(&lines, from)?;
         parts.push(notes);
         from = to;
     }
     if preset == "timeline" {
         return Ok(parts.join("\n") + "\n");
     }
-    while parts.len() > 1 {
-        told(0.9 + 0.1 / parts.len() as f64);
-        parts = work.combined(&parts)?;
-    }
-    Ok(parts.remove(0) + "\n")
+    told(0.9);
+    Ok(work.joined(parts)? + "\n")
 }
 
 impl Work<'_> {
-    fn combined(&mut self, parts: &[String]) -> Result<Vec<String>, AppError> {
-        let (mut from, mut made) = (0, Vec::new());
-        while from < parts.len() {
-            let (mut done, mut tried) = (None, from);
-            self.unfinished = None;
-            for _ in 0..TRIES {
-                let texts: Vec<&str> = parts[from..].iter().map(String::as_str).collect();
-                let count = fitting(&texts, self.budget()).max(2).min(texts.len());
-                if count == 1 {
-                    done = Some((parts[from].clone(), 1));
-                    break;
+    fn part(&mut self, lines: &[&str], from: usize) -> Result<(String, usize), AppError> {
+        let context = &lines[from.saturating_sub(CONTEXT_LINES)..from];
+        let before = if context.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "Just before this part, already in the notes and only here for context:\n{}\n\n",
+                context.join("\n")
+            )
+        };
+        let (mut most, mut cuts, mut kept) = (lines.len() - from, 0, None);
+        for _ in 0..TRIES {
+            let budget = self.budget().saturating_sub(before.len()).max(LEAST);
+            let count = fitting(&lines[from..], budget).clamp(1, most);
+            let to = from + count;
+            let text = lines[from..to].join("\n");
+            let part = if count == lines.len() {
+                "The transcript:"
+            } else {
+                "This is one part of a longer session. Write notes on this part only:"
+            };
+            let asked = format!(
+                "{}\n\n{}{before}{part}\n\n{text}",
+                self.instructions,
+                self.spelling(&text)
+            );
+            match self.ask(&asked)? {
+                Reply::Whole(notes) => return Ok((notes, to)),
+                Reply::Cut(notes) => {
+                    kept = Some((notes, to));
+                    cuts += 1;
                 }
+                Reply::TooLong => {}
+            }
+            most = count * 3 / 5;
+            if most == 0 || cuts == CUTS || text.len() <= LEAST {
+                break;
+            }
+        }
+        kept.ok_or_else(too_long)
+    }
+
+    fn joined(&mut self, parts: Vec<String>) -> Result<String, AppError> {
+        let mut parts: Vec<(String, bool)> = parts.into_iter().map(|text| (text, true)).collect();
+        loop {
+            let limit = (self.most() as f64 * FULL / self.pace) as usize;
+            let (mut next, mut from, mut asked_any) = (Vec::new(), 0, false);
+            while from < parts.len() {
+                let open = parts[from..].iter().take_while(|(_, open)| *open);
+                let texts: Vec<&str> = open.map(|(text, _)| text.as_str()).collect();
+                let count = fitting(&texts, limit);
+                if count < 2 {
+                    next.push(parts[from].clone());
+                    from += 1;
+                    continue;
+                }
+                asked_any = true;
                 let text = texts[..count].join("\n\n---\n\n");
                 let asked = format!(
                     "These are the notes on {count} parts of one session, in order. Join them into one set of notes. Keep everything that is in them, say repeated things once, and add nothing.\n\nThe notes were asked for like this: {}\n\n{}{text}",
                     self.instructions,
                     self.spelling(&text)
                 );
-                if let Some(notes) = self.ask(&asked)? {
-                    done = Some((notes, count));
-                    break;
+                match self.ask(&asked)? {
+                    Reply::Whole(notes) => next.push((notes, true)),
+                    _ => next.extend(texts[..count].iter().map(|text| (text.to_string(), false))),
                 }
-                tried = count;
+                from += count;
             }
-            let done = done.or_else(|| Some((self.unfinished.take()?, tried)));
-            let (notes, count) = done.ok_or_else(too_long)?;
-            made.push(notes);
-            from += count;
+            parts = next;
+            if !asked_any {
+                break;
+            }
         }
-        Ok(made)
+        let texts: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
+        Ok(texts.join("\n\n"))
     }
 }
 
