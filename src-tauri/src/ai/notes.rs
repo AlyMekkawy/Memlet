@@ -16,6 +16,7 @@ use super::parts::{PartKind, gets, is_ready};
 use super::transcript::plain;
 use crate::error::{AppError, ErrorCode};
 
+const REPEAT_PENALTY: f64 = 1.1;
 const OLLAMA: &str = "http://127.0.0.1:11434";
 const ROOM: usize = 8192;
 const CONTEXT_LINES: usize = 8;
@@ -553,26 +554,25 @@ impl Server {
             stop: stop.clone(),
         })
     }
+}
 
-    fn body(&self, rules: &str, asked: &str, most: usize) -> (String, Value) {
-        let messages = json!([
-            { "role": "system", "content": rules },
-            { "role": "user", "content": asked },
-        ]);
-        if self.model.is_empty() {
-            let body = json!({
-                "messages": messages, "temperature": 0.2, "max_tokens": most, "stream": true,
-                "stream_options": { "include_usage": true },
-            });
-            return (format!("{}/v1/chat/completions", self.url), body);
-        }
-        let body = json!({
-            "model": self.model, "messages": messages, "stream": true, "truncate": false,
-            "think": false,
-            "options": { "num_ctx": self.room, "temperature": 0.2, "num_predict": most },
+pub fn question(model: &str, room: usize, rules: &str, asked: &str, most: usize) -> Value {
+    let messages = json!([
+        { "role": "system", "content": rules },
+        { "role": "user", "content": asked },
+    ]);
+    if model.is_empty() {
+        return json!({
+            "messages": messages, "temperature": 0.2, "max_tokens": most, "stream": true,
+            "repeat_penalty": REPEAT_PENALTY,
+            "stream_options": { "include_usage": true },
         });
-        (format!("{}/api/chat", self.url), body)
     }
+    json!({
+        "model": model, "messages": messages, "stream": true, "truncate": false,
+        "think": false,
+        "options": { "num_ctx": room, "temperature": 0.2, "num_predict": most, "repeat_penalty": REPEAT_PENALTY },
+    })
 }
 
 fn read_answer(url: &str, body: &Value, stop: &Stop) -> Result<Answer, String> {
@@ -634,7 +634,13 @@ impl Writer for Server {
     }
 
     fn write(&mut self, rules: &str, asked: &str, most: usize) -> Result<Answer, AppError> {
-        let (url, body) = self.body(rules, asked, most);
+        let path = if self.model.is_empty() {
+            "/v1/chat/completions"
+        } else {
+            "/api/chat"
+        };
+        let url = format!("{}{path}", self.url);
+        let body = question(&self.model, self.room, rules, asked, most);
         let (done, answered) = channel();
         let stop = self.stop.clone();
         std::thread::spawn(move || done.send(read_answer(&url, &body, &stop)));

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use memlet_lib::ai::helper::Stop;
 use memlet_lib::ai::notes::{
     Answer, At, PRESETS, Writer, built_in, choose, instructions, models_in, names_in, pick,
-    start_llama, write_notes,
+    question, start_llama, write_notes,
 };
 use memlet_lib::ai::{Ai, Places};
 use memlet_lib::error::{AppError, ErrorCode};
@@ -392,6 +392,16 @@ fn real(mut writer: Box<dyn Writer>) {
 
 fn storage() -> PathBuf {
     PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join("com.memlet.app/ai")
+}
+
+#[test]
+fn trn_15_the_text_model_is_told_not_to_repeat_itself() {
+    let ollama = question("qwen2.5:7b", 8192, "rules", "asked", 3072);
+    assert_eq!(ollama["options"]["repeat_penalty"], json!(1.1));
+    assert_eq!(ollama["options"]["num_predict"], json!(3072));
+    let built_in = question("", 8192, "rules", "asked", 3072);
+    assert_eq!(built_in["repeat_penalty"], json!(1.1));
+    assert_eq!(built_in["max_tokens"], json!(3072));
 }
 
 #[test]
