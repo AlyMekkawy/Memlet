@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 use memlet_lib::ai::helper::Stop;
 use memlet_lib::ai::notes::{
-    Answer, PRESETS, Writer, choose, instructions, names_in, pick, start_llama, write_notes,
+    Answer, PRESETS, Writer, built_in, choose, instructions, names_in, pick, start_llama,
+    write_notes,
 };
 use memlet_lib::ai::{Ai, Places};
 use memlet_lib::error::{AppError, ErrorCode};
@@ -214,6 +215,31 @@ fn od_17_the_largest_fitting_text_model_of_ollama_is_used() {
     ]});
     assert_eq!(pick(&tags).as_deref(), Some("qwen2.5:7b"));
     assert_eq!(pick(&json!({ "models": [] })), None);
+}
+
+#[test]
+fn ai_08_a_model_that_ollama_runs_on_the_internet_is_never_used() {
+    let host = json!({ "name": "far:120b", "size": 384, "remote_host": "https://ollama.com:443" });
+    let model = json!({ "name": "far:20b", "size": 5_000_000_000u64, "remote_model": "far:20b" });
+    let near = json!({ "name": "qwen2.5:7b", "size": 4_683_087_332u64, "remote_host": "" });
+    assert_eq!(pick(&json!({ "models": [host, model] })), None);
+    assert_eq!(
+        pick(&json!({ "models": [host, model, near] })).as_deref(),
+        Some("qwen2.5:7b")
+    );
+}
+
+#[test]
+fn ai_08_without_a_text_model_the_message_says_what_to_do_and_nothing_is_downloaded() {
+    let home = std::env::temp_dir().join(format!("memlet-no-model-{}", std::process::id()));
+    let ai = Ai::new(Places::in_folder(&home));
+    let missing = built_in(&ai, &home, &Stop::default()).err().unwrap();
+    assert_eq!(missing.code, ErrorCode::Validation);
+    assert_eq!(
+        missing.message,
+        "There is no text model on this computer yet. Add one to Ollama, or download the notes model in Settings."
+    );
+    assert!(!home.exists());
 }
 
 const TALE: &str = "[0:00:01] **Dana:** The dragon is sleeping on a mountain of gold coins.\n\n[0:00:08] **Me:** Orisis steals the silver crown and runs to the village of Fenwick.\n\n[0:00:15] **Dana:** The dragon wakes up. Who sent you, thief? It burns the bridge.\n";
