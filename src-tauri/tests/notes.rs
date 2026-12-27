@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use memlet_lib::ai::helper::Stop;
 use memlet_lib::ai::notes::{
-    Answer, PRESETS, Writer, built_in, choose, instructions, names_in, pick, start_llama,
+    Answer, At, PRESETS, Writer, built_in, choose, instructions, names_in, pick, start_llama,
     write_notes,
 };
 use memlet_lib::ai::{Ai, Places};
@@ -100,7 +100,7 @@ fn go(writer: &mut Pretend, preset: &str, script: &str, names: &[&str]) -> Strin
         script,
         &names,
         &Stop::default(),
-        &mut |_| (),
+        &mut |_: At| (),
     )
     .unwrap()
 }
@@ -210,6 +210,31 @@ fn trn_15_an_answer_may_take_three_eighths_of_the_models_room() {
 }
 
 #[test]
+fn trn_06_the_progress_says_which_part_is_written_and_goes_on_while_joining() {
+    let mut writer = Pretend::new(4000, 3);
+    let mut told: Vec<At> = Vec::new();
+    write_notes(
+        &mut writer,
+        "recap",
+        "Do it well.",
+        &script(900),
+        &[],
+        &Stop::default(),
+        &mut |at: At| told.push(at),
+    )
+    .unwrap();
+    assert_eq!(told.len(), writer.questions.len());
+    assert!(told.windows(2).all(|two| two[0].done < two[1].done));
+    assert!(told.iter().all(|at| at.done < 1.0 && at.part <= at.of));
+    let written: Vec<_> = told.iter().filter(|at| !at.joining).collect();
+    let parts: Vec<usize> = written.iter().map(|at| at.part).collect();
+    assert_eq!(parts, (1..=written.len()).collect::<Vec<_>>());
+    assert_eq!(written.last().unwrap().of, written.len());
+    assert!(written[2].of.abs_diff(written.len()) <= 1);
+    assert!(told.last().unwrap().joining);
+}
+
+#[test]
 fn trn_15_an_answer_that_never_ends_is_kept_instead_of_failing() {
     let mut writer = Pretend {
         chatty: 0,
@@ -238,14 +263,30 @@ fn trn_15_only_names_that_were_said_are_given_to_the_model() {
 fn trn_15_an_empty_transcript_or_a_hopeless_model_is_refused_with_a_reason() {
     let stop = Stop::default();
     let mut writer = Pretend::new(8192, 3);
-    let empty = write_notes(&mut writer, "recap", "x", "\n\n", &[], &stop, &mut |_| ());
+    let empty = write_notes(
+        &mut writer,
+        "recap",
+        "x",
+        "\n\n",
+        &[],
+        &stop,
+        &mut |_: At| (),
+    );
     assert_eq!(empty.unwrap_err().code, ErrorCode::Validation);
     let mut tiny = Pretend::new(100, 3);
     let lines = script(50);
-    let failed = write_notes(&mut tiny, "recap", "x", &lines, &[], &stop, &mut |_| ());
+    let failed = write_notes(&mut tiny, "recap", "x", &lines, &[], &stop, &mut |_: At| ());
     assert_eq!(failed.unwrap_err().code, ErrorCode::Validation);
     stop.now();
-    let stopped = write_notes(&mut writer, "recap", "x", &lines, &[], &stop, &mut |_| ());
+    let stopped = write_notes(
+        &mut writer,
+        "recap",
+        "x",
+        &lines,
+        &[],
+        &stop,
+        &mut |_: At| (),
+    );
     assert_eq!(stopped.unwrap_err().code, ErrorCode::Stopped);
 }
 
@@ -320,7 +361,7 @@ fn real(mut writer: Box<dyn Writer>) {
             text,
             &names,
             &stop,
-            &mut |_| (),
+            &mut |_: At| (),
         )
         .unwrap();
         eprintln!("--- {preset} {:?}\n{notes}", from.elapsed());

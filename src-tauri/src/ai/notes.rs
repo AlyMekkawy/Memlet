@@ -25,6 +25,7 @@ const FULL: f64 = 0.92;
 const TRIES: usize = 6;
 const CUTS: usize = 3;
 const LEAST: usize = 400;
+const WRITTEN: f64 = 0.8;
 const BIGGEST_MODEL: u64 = 9_000_000_000;
 const NOT_WRITERS: [&str; 5] = ["embed", "vision", "vl", "llava", "clip"];
 const LITTLE_WORDS: [&str; 4] = ["the", "of", "and", "old"];
@@ -80,6 +81,14 @@ pub fn instructions(preset: &str, own: &BTreeMap<String, String>) -> Result<Stri
             "That kind of AI notes isn't known. Choose another one.",
         )
     })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct At {
+    pub done: f64,
+    pub joining: bool,
+    pub part: usize,
+    pub of: usize,
 }
 
 pub enum Answer {
@@ -199,6 +208,18 @@ fn fitting(lines: &[&str], budget: usize) -> usize {
         .count()
 }
 
+fn groups(parts: &[(String, bool)], limit: usize) -> Vec<&[(String, bool)]> {
+    let (mut found, mut from) = (Vec::new(), 0);
+    while from < parts.len() {
+        let open = parts[from..].iter().take_while(|(_, open)| *open);
+        let texts: Vec<&str> = open.map(|(text, _)| text.as_str()).collect();
+        let to = from + fitting(&texts, limit).max(1);
+        found.push(&parts[from..to]);
+        from = to;
+    }
+    found
+}
+
 fn broken_up(script: &str, most: usize) -> Vec<String> {
     let mut lines = Vec::new();
     for line in script.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -224,7 +245,7 @@ pub fn write_notes(
     script: &str,
     names: &[String],
     stop: &Stop,
-    told: &mut dyn FnMut(f64),
+    told: &mut dyn FnMut(At),
 ) -> Result<String, AppError> {
     let lines = broken_up(script, 300);
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
@@ -243,20 +264,33 @@ pub fn write_notes(
     };
     let (mut from, mut parts) = (0, Vec::new());
     while from < lines.len() {
-        told(0.9 * from as f64 / lines.len() as f64);
-        let (notes, to) = work.part(&lines, from)?;
+        let share = if preset == "timeline" { 1.0 } else { WRITTEN };
+        let done = share * from as f64 / lines.len() as f64;
+        let number = parts.len() + 1;
+        let (notes, to) = work.part(&lines, from, &mut |after| {
+            told(At {
+                done,
+                joining: false,
+                part: number,
+                of: number + after,
+            });
+        })?;
         parts.push(notes);
         from = to;
     }
     if preset == "timeline" {
         return Ok(parts.join("\n") + "\n");
     }
-    told(0.9);
-    Ok(work.joined(parts)? + "\n")
+    Ok(work.joined(parts, told)? + "\n")
 }
 
 impl Work<'_> {
-    fn part(&mut self, lines: &[&str], from: usize) -> Result<(String, usize), AppError> {
+    fn part(
+        &mut self,
+        lines: &[&str],
+        from: usize,
+        told: &mut dyn FnMut(usize),
+    ) -> Result<(String, usize), AppError> {
         let context = &lines[from.saturating_sub(CONTEXT_LINES)..from];
         let before = if context.is_empty() {
             String::new()
@@ -272,6 +306,8 @@ impl Work<'_> {
             let count = fitting(&lines[from..], budget).clamp(1, most);
             let to = from + count;
             let text = lines[from..to].join("\n");
+            let rest: usize = lines[to..].iter().map(|line| line.len() + 1).sum();
+            told(rest.div_ceil(budget));
             let part = if count == lines.len() {
                 "The transcript:"
             } else {
@@ -298,22 +334,32 @@ impl Work<'_> {
         kept.ok_or_else(too_long)
     }
 
-    fn joined(&mut self, parts: Vec<String>) -> Result<String, AppError> {
+    fn joined(&mut self, parts: Vec<String>, told: &mut dyn FnMut(At)) -> Result<String, AppError> {
         let mut parts: Vec<(String, bool)> = parts.into_iter().map(|text| (text, true)).collect();
+        let mut done = WRITTEN;
         loop {
             let limit = (self.most() as f64 * FULL / self.pace) as usize;
-            let (mut next, mut from, mut asked_any) = (Vec::new(), 0, false);
-            while from < parts.len() {
-                let open = parts[from..].iter().take_while(|(_, open)| *open);
-                let texts: Vec<&str> = open.map(|(text, _)| text.as_str()).collect();
-                let count = fitting(&texts, limit);
-                if count < 2 {
-                    next.push(parts[from].clone());
-                    from += 1;
+            let groups = groups(&parts, limit);
+            let of = groups.iter().filter(|group| group.len() > 1).count();
+            if of == 0 {
+                break;
+            }
+            let (mut next, mut part) = (Vec::new(), 0);
+            for group in groups {
+                if group.len() == 1 {
+                    next.push(group[0].clone());
                     continue;
                 }
-                asked_any = true;
-                let text = texts[..count].join("\n\n---\n\n");
+                part += 1;
+                told(At {
+                    done: done + (1.0 - done) * WRITTEN * (part - 1) as f64 / of as f64,
+                    joining: true,
+                    part,
+                    of,
+                });
+                let count = group.len();
+                let texts: Vec<&str> = group.iter().map(|(text, _)| text.as_str()).collect();
+                let text = texts.join("\n\n---\n\n");
                 let asked = format!(
                     "These are the notes on {count} parts of one session, in order. Join them into one set of notes. Keep everything that is in them, say repeated things once, and add nothing.\n\nThe notes were asked for like this: {}\n\n{}{text}",
                     self.instructions,
@@ -321,14 +367,11 @@ impl Work<'_> {
                 );
                 match self.ask(&asked)? {
                     Reply::Whole(notes) => next.push((notes, true)),
-                    _ => next.extend(texts[..count].iter().map(|text| (text.to_string(), false))),
+                    _ => next.extend(group.iter().map(|(text, _)| (text.clone(), false))),
                 }
-                from += count;
             }
+            done += (1.0 - done) * WRITTEN;
             parts = next;
-            if !asked_any {
-                break;
-            }
         }
         let texts: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
         Ok(texts.join("\n\n"))

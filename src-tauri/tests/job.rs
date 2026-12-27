@@ -26,6 +26,7 @@ struct Fake {
     no_writer: bool,
     asked: Arc<Mutex<Vec<String>>>,
     alive: Arc<AtomicUsize>,
+    parts: Arc<Mutex<Vec<Option<(usize, usize)>>>>,
 }
 
 struct Ears {
@@ -67,7 +68,7 @@ impl Listen for Nobody {
     }
 }
 
-struct Pen(Fake);
+struct Pen(Fake, Ai);
 
 impl Writer for Pen {
     fn room(&self) -> usize {
@@ -76,6 +77,8 @@ impl Writer for Pen {
 
     fn write(&mut self, rules: &str, asked: &str, _: usize) -> Result<Answer, AppError> {
         assert_eq!(self.0.alive.load(Ordering::SeqCst), 0);
+        let part = self.1.jobs(None).running.unwrap().part;
+        self.0.parts.lock().unwrap().push(part);
         self.0
             .asked
             .lock()
@@ -102,11 +105,11 @@ impl Tools for Fake {
         Ok(Box::new(Nobody))
     }
 
-    fn writer(&self, _: &Ai, _: &Path, _: &Stop) -> Result<Box<dyn Writer>, AppError> {
+    fn writer(&self, ai: &Ai, _: &Path, _: &Stop) -> Result<Box<dyn Writer>, AppError> {
         if self.no_writer {
             return Err(AppError::new(ErrorCode::Helper, "No text model."));
         }
-        Ok(Box::new(Pen(self.clone())))
+        Ok(Box::new(Pen(self.clone(), ai.clone())))
     }
 }
 
@@ -243,6 +246,7 @@ fn trn_04_trn_05_a_job_makes_a_transcript_and_notes_and_changes_nothing_else() {
     assert_eq!(notes.len(), 1);
     assert!(notes[0].contains("They met a dragon."));
     assert!(fake.asked.lock().unwrap()[0].contains("Me: words 0"));
+    assert_eq!(*fake.parts.lock().unwrap(), [Some((1, 1))]);
 
     let after = snapshot(&desk.campaign.path().join("entries"));
     assert_eq!(after.len(), before.len() + 3);

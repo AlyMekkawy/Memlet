@@ -10,7 +10,7 @@ use ts_rs::TS;
 use super::audio::{RATE, Wav, extract, seconds};
 use super::engine::{self, Engine};
 use super::helper::Stop;
-use super::notes::{self, Writer, found_ollama, instructions, write_notes};
+use super::notes::{self, At, Writer, found_ollama, instructions, write_notes};
 use super::parts::{PartKind, enough_space, is_ready};
 use super::speakers::{Listen, Listener};
 use super::transcript::{Heard, Journal, Plan, Seen, plan_of, script, spans, write};
@@ -59,6 +59,7 @@ pub enum Step {
     Reading,
     Transcribing,
     Notes,
+    Joining,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -71,6 +72,7 @@ pub struct Job {
     pub step: Step,
     pub done: f64,
     pub using: Option<String>,
+    pub part: Option<(usize, usize)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -139,11 +141,26 @@ impl Work {
             job.step = step;
             job.done = done.clamp(0.0, 1.0);
             job.using = using.map(Into::into);
+            job.part = None;
         }
         if new || self.told.elapsed() >= TOLD_EVERY {
             self.told = Instant::now();
             self.ai.tell(Told::Jobs);
         }
+    }
+
+    fn writing(&mut self, at: At) {
+        let step = if at.joining {
+            Step::Joining
+        } else {
+            Step::Notes
+        };
+        if let Some((_, job)) = &mut held(&self.ai.jobs).running {
+            job.step = step;
+            job.done = at.done;
+            job.part = Some((at.part, at.of));
+        }
+        self.ai.tell(Told::Jobs);
     }
 
     fn transcribe(&mut self, journal: &mut Journal) -> Result<Timing, AppError> {
@@ -216,7 +233,7 @@ impl Work {
             script,
             &plan.names,
             &stop,
-            &mut |done| self.at(Step::Notes, done, None),
+            &mut |at| self.writing(at),
         )?;
         drop(writer);
         stop.check()?;
@@ -415,6 +432,7 @@ impl Ai {
             step: Step::Reading,
             done: 0.0,
             using: None,
+            part: None,
         };
         let temp = self.temp();
         let lock = {

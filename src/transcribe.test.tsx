@@ -164,7 +164,7 @@ test("TRN-04 TRN-17 the last answers are filled in again, but the microphone is 
 });
 
 test("TRN-06 while another job runs the form says so and can't start", async () => {
-  const running = { id: "j", entry: "x", title: "Zoo", recording: "", step: "notes" as const, done: 0, using: null };
+  const running = { id: "j", entry: "x", title: "Zoo", recording: "", step: "notes" as const, done: 0, using: null, part: null };
   a.listJobs.mockResolvedValue({ ...free, running, asked: { speakers: 2, cutoff: -55, preset: "recap" } });
   await openForm(NIGHTS[2]);
   expect(await screen.findByText("Another job is running. You can start this one when it is done.")).toBeTruthy();
