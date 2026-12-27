@@ -362,7 +362,10 @@ pub fn pick(tags: &Value) -> Option<String> {
             let small = name.to_lowercase();
             let fit = size < BIGGEST_MODEL && size > 0;
             let other = NOT_WRITERS.iter().any(|word| small.contains(word));
-            (writes && fit && !other).then_some((size, name.to_string()))
+            let elsewhere = ["remote_host", "remote_model"]
+                .iter()
+                .any(|mark| model[*mark].as_str().is_some_and(|at| !at.is_empty()));
+            (writes && fit && !other && !elsewhere).then_some((size, name.to_string()))
         })
         .max()
         .map(|(_, name)| name)
@@ -583,11 +586,15 @@ pub fn choose(ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppE
             return Ok(Box::new(server));
         }
     }
+    built_in(ai, temp, stop)
+}
+
+pub fn built_in(ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError> {
     let root = &ai.places.root;
     if !is_ready(PartKind::Notes, root) {
         return Err(AppError::new(
             ErrorCode::Validation,
-            "There is no text model for the AI notes yet. Download the notes model in Settings, or add a text model to Ollama.",
+            "There is no text model on this computer yet. Add one to Ollama, or download the notes model in Settings.",
         ));
     }
     let [runner, model] = gets(PartKind::Notes) else {
