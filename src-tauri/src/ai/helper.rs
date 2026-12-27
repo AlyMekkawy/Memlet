@@ -1,17 +1,18 @@
 use std::fs::{self, File};
-use std::os::windows::io::AsRawHandle;
+use std::io;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::sleep;
 use std::time::Duration;
 
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject,
+    SetInformationJobObject, TerminateJobObject,
 };
 
 use crate::error::{AppError, ErrorCode};
@@ -20,14 +21,20 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY: u32 = 0x0000_4000;
 const PAUSE: Duration = Duration::from_millis(40);
 
-type Shared = Arc<Mutex<Child>>;
-
-fn held(child: &Shared) -> MutexGuard<'_, Child> {
-    child.lock().unwrap_or_else(|e| e.into_inner())
+struct Started {
+    child: Mutex<Child>,
+    job: OwnedHandle,
 }
 
-fn kill(child: &Shared) {
-    let mut child = held(child);
+type Shared = Arc<Started>;
+
+fn held(started: &Shared) -> MutexGuard<'_, Child> {
+    started.child.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn kill(started: &Shared) {
+    let mut child = held(started);
+    unsafe { TerminateJobObject(started.job.as_raw_handle(), 1) };
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -64,22 +71,26 @@ impl Stop {
     }
 }
 
-fn job() -> Option<isize> {
-    static JOB: OnceLock<Option<isize>> = OnceLock::new();
-    *JOB.get_or_init(|| {
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            let set = SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                (&raw const limits).cast(),
-                size_of_val(&limits) as u32,
-            );
-            (!job.is_null() && set != 0).then_some(job as isize)
+fn job() -> io::Result<OwnedHandle> {
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return Err(io::Error::last_os_error());
         }
-    })
+        let job = OwnedHandle::from_raw_handle(job);
+        let set = SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&raw const limits).cast(),
+            size_of_val(&limits) as u32,
+        );
+        if set == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(job)
+    }
 }
 
 pub struct Helper {
@@ -110,19 +121,22 @@ impl Helper {
     pub fn spawn(command: &mut Command, stop: &Stop) -> Result<Helper, AppError> {
         let mut helpers = stop.helpers();
         stop.check()?;
+        let job = job().map_err(|e| not_started(e.to_string()))?;
         let mut child = command
             .creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY)
             .spawn()
             .map_err(|e| not_started(e.to_string()))?;
-        let tied = job().is_some_and(|job| unsafe {
-            AssignProcessToJobObject(job as _, child.as_raw_handle().cast()) != 0
-        });
+        let tied =
+            unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) != 0 };
         if !tied && matches!(child.try_wait(), Ok(None)) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(not_started(std::io::Error::last_os_error().to_string()));
+            return Err(not_started(io::Error::last_os_error().to_string()));
         }
-        let child = Arc::new(Mutex::new(child));
+        let child = Arc::new(Started {
+            child: Mutex::new(child),
+            job,
+        });
         helpers.push(child.clone());
         drop(helpers);
         Ok(Helper {

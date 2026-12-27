@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Job } from "../api/bindings/Job";
 import { stopJob } from "../api/ai";
 import { messageOf } from "../api/campaign";
-import { closeAnyway, detailOf, onCloseAsked, percentOf, phaseOf, stoppedAt, useJobs } from "../state/jobs";
+import { closeAnyway, detailOf, doneOf, onCloseAsked, phaseOf, stoppedAt, useJobs } from "../state/jobs";
 import { rest } from "../state/places";
 
 type Props = { quiet?: boolean; onOpen: (entry: string, job?: string) => void };
@@ -40,7 +40,7 @@ export default function JobBar({ quiet, onOpen }: Props) {
       </span>
       {running && (
         <>
-          <span className="app-campaign app-job-done">{percentOf(running)}</span>
+          <span className="app-campaign app-job-done">{doneOf(running)}</span>
           <progress className="at-progress" aria-label={`Progress of ${running.title}`} value={running.done} />
           <button
             type="button"

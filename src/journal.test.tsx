@@ -171,7 +171,7 @@ beforeEach(() => {
     engine: "builtin",
     backend: "auto",
     advanced: false,
-    instructions: {}, people: [], timeline: true,
+    instructions: {}, people: [], timeline: true, model: "",
   };
   c.getSettings.mockImplementation(async () => settings);
   c.updateSettings.mockImplementation(async (patch: SettingsPatch) => (settings = { ...settings, ...patch }));
@@ -1427,7 +1427,7 @@ test("TRN-15 notes that were never written can be started from their own tab, bu
   settings.ai = true;
   add("Ruins", "note", {}, "mine");
   addVersions({ t1: SPOKEN }, [["t1", "transcript", NIGHT]]);
-  const running = { id: "j", entry: "x", title: "Zoo", recording: "", step: "notes" as const, done: 0, using: null };
+  const running = { id: "j", entry: "x", title: "Zoo", recording: "", step: "notes" as const, done: 0, using: null, part: null };
   vi.mocked(ai.listJobs).mockResolvedValue({ running, ended: null, unfinished: [], asked: null });
   await openEntry("Ruins");
   fireEvent.click(await screen.findByRole("tab", { name: "AI Notes" }));

@@ -26,11 +26,16 @@ const STEPS: Record<Job["step"], [string, string]> = {
   reading: ["step 1 of 3", "reading"],
   transcribing: ["step 2 of 3", "transcribing"],
   notes: ["last step", "writing the AI notes"],
+  joining: ["last step", "joining the AI notes"],
 };
 
 export const phaseOf = ({ step }: Job) => STEPS[step].join(", ");
 
-export const percentOf = ({ done }: Job) => `${Math.floor(done * 100)}%`;
+export function doneOf({ step, done, part }: Job) {
+  if (!part) return `${Math.floor(done * 100)}%`;
+  const [at, of] = part;
+  return `part ${at} of ${step === "notes" && at < of ? "about " : ""}${of}`;
+}
 
 const minutesOf = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`);
 
@@ -49,8 +54,8 @@ export function leftOf({ id, step, done }: Job, now = Date.now()) {
 
 export function detailOf(job: Job) {
   const [step, doing] = STEPS[job.step];
-  const what = job.step === "notes" || !job.recording ? doing : `${doing} ${job.recording}`;
-  const all = [step, what, percentOf(job), leftOf(job), job.using && `using ${job.using}`].filter(Boolean).join(", ");
+  const what = job.step === "notes" || job.step === "joining" || !job.recording ? doing : `${doing} ${job.recording}`;
+  const all = [step, what, doneOf(job), leftOf(job), job.using && `using ${job.using}`].filter(Boolean).join(", ");
   return all[0].toUpperCase() + all.slice(1);
 }
 

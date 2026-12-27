@@ -66,7 +66,7 @@ beforeEach(() => {
     engine: "builtin",
     backend: "auto",
     advanced: false,
-    instructions: {}, people: [], timeline: true,
+    instructions: {}, people: [], timeline: true, model: "",
   };
   m.getSettings.mockImplementation(async () => settings);
   m.updateSettings.mockImplementation(async (patch) => (settings = { ...settings, ...patch } as Settings));
@@ -159,6 +159,32 @@ test("TRN-21 a running download shows how far it is and can be stopped, and a fa
   const other = screen.getByRole("listitem", { name: "Voice model" });
   expect(within(other).getByRole("alert").textContent).toBe("The download was interrupted.");
   expect(within(other).getByRole<HTMLButtonElement>("button", { name: "Download (78 MB)" }).disabled).toBe(true);
+});
+
+test("TRN-27 the text model for the notes can be chosen from the ones in Ollama, and a missing one is named", async () => {
+  settings.ai = true;
+  vi.mocked(ai.listParts).mockResolvedValue(parts(false, part("whisper"), part("notes")));
+  const models = [{ name: "qwen2.5:7b", size: 4_683_087_332 }, { name: "small:4b", size: 3_300_000_000 }];
+  vi.mocked(ai.listModels).mockResolvedValue(models);
+  await openSettings();
+  const model = await screen.findByLabelText<HTMLSelectElement>("Text model");
+  const names = () => [...model.options].map((option) => option.textContent);
+  await waitFor(() => expect(names()).toEqual(["Automatic", "qwen2.5:7b (4.7 GB)", "small:4b (3.3 GB)"]));
+  expect(model.value).toBe("");
+  fireEvent.change(model, { target: { value: "small:4b" } });
+  await waitFor(() => expect(settings.model).toBe("small:4b"));
+  cleanup();
+  settings.model = "gone:7b";
+  await openSettings();
+  expect(await screen.findByRole("option", { name: "gone:7b (not found)" })).toBeTruthy();
+  cleanup();
+  settings.model = "";
+  vi.mocked(ai.jobNeeds).mockResolvedValueOnce(["notes"]);
+  vi.mocked(ai.listModels).mockClear();
+  await openSettings();
+  await screen.findByLabelText("Speech engine");
+  expect(screen.queryByLabelText("Text model")).toBeNull();
+  expect(ai.listModels).not.toHaveBeenCalled();
 });
 
 test("TRN-18 TRN-20 without an NVIDIA card Best names is greyed out and says why", async () => {

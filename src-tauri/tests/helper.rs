@@ -83,6 +83,38 @@ fn trn_12_a_helper_that_ends_by_itself_leaves_its_last_words() {
 }
 
 #[test]
+fn trn_16_what_a_helper_started_stops_with_it() {
+    let folder = temp("family");
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["--exact", "a_helper_that_starts_another", "--ignored"])
+        .env(FOLDER, &folder);
+    let helper = Helper::start(&mut command, &Stop::default(), &folder.join("log")).unwrap();
+    let note = folder.join("id");
+    let from = Instant::now();
+    while !note.exists() && from.elapsed() < Duration::from_secs(10) {
+        sleep(Duration::from_millis(50));
+    }
+    sleep(Duration::from_millis(100));
+    let id = fs::read_to_string(&note).unwrap().parse().unwrap();
+    assert!(alive(id));
+    drop(helper);
+    assert!(gone(id));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+#[ignore = "started by trn_16_what_a_helper_started_stops_with_it"]
+fn a_helper_that_starts_another() {
+    let Ok(folder) = std::env::var(FOLDER) else {
+        return;
+    };
+    let mut other = waiting().stdout(Stdio::null()).spawn().unwrap();
+    fs::write(Path::new(&folder).join("id"), other.id().to_string()).unwrap();
+    other.wait().unwrap();
+}
+
+#[test]
 fn trn_12_a_helper_stops_when_memlet_is_killed() {
     let folder = temp("crash");
     let mut memlet = Command::new(std::env::current_exe().unwrap())

@@ -1,16 +1,18 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
+use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use serde_json::json;
 use ts_rs::TS;
 
 use super::audio::{RATE, Wav, extract, seconds};
 use super::engine::{self, Engine};
 use super::helper::Stop;
-use super::notes::{self, Writer, found_ollama, instructions, write_notes};
+use super::notes::{self, At, Keeper, Piece, Writer, found_ollama, instructions, write_notes};
 use super::parts::{PartKind, enough_space, is_ready};
 use super::speakers::{Listen, Listener};
 use super::transcript::{Heard, Journal, Plan, Seen, plan_of, script, spans, write};
@@ -24,10 +26,12 @@ use crate::settings::Asked;
 const LONGEST: f64 = 8.0 * 3600.0;
 const TOLD_EVERY: Duration = Duration::from_millis(300);
 const JOURNAL: &str = "jsonl";
+const PARTS: &str = "parts";
 
 type Own = BTreeMap<String, String>;
 
 pub trait Tools: Send {
+    fn model(&self) -> &str;
     fn engine(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Engine>, AppError>;
     fn listener(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Listen>, AppError>;
     fn writer(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError>;
@@ -36,9 +40,14 @@ pub trait Tools: Send {
 pub struct Models {
     pub engine: String,
     pub backend: String,
+    pub model: String,
 }
 
 impl Tools for Models {
+    fn model(&self) -> &str {
+        &self.model
+    }
+
     fn engine(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Engine>, AppError> {
         engine::choose(ai, &self.engine, &self.backend, temp, stop)
     }
@@ -48,7 +57,7 @@ impl Tools for Models {
     }
 
     fn writer(&self, ai: &Ai, temp: &Path, stop: &Stop) -> Result<Box<dyn Writer>, AppError> {
-        notes::choose(ai, temp, stop)
+        notes::choose(ai, &self.model, temp, stop)
     }
 }
 
@@ -59,6 +68,7 @@ pub enum Step {
     Reading,
     Transcribing,
     Notes,
+    Joining,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -71,6 +81,7 @@ pub struct Job {
     pub step: Step,
     pub done: f64,
     pub using: Option<String>,
+    pub part: Option<(usize, usize)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -122,6 +133,66 @@ fn made(plan: &Plan, kind: VersionKind) -> PathBuf {
     plan.campaign.join("entries").join(name)
 }
 
+fn script_file(plan: &Plan) -> PathBuf {
+    match &plan.script {
+        Some(id) => plan.campaign.join("entries").join(format!("{id}.md")),
+        None => made(plan, VersionKind::Transcript),
+    }
+}
+
+struct Parts<'a> {
+    work: &'a mut Work,
+    path: PathBuf,
+    file: File,
+    kept: Vec<Piece>,
+}
+
+impl<'a> Parts<'a> {
+    fn open(work: &'a mut Work, path: PathBuf, basis: &str) -> Result<Parts<'a>, AppError> {
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        let mut lines = old.split_inclusive('\n');
+        let (mut text, mut kept) = (format!("{basis}\n"), Vec::new());
+        if lines.next() == Some(text.as_str()) {
+            for line in lines.filter(|line| line.ends_with('\n')) {
+                let Ok(piece) = serde_json::from_str(line) else {
+                    break;
+                };
+                kept.push(piece);
+                text.push_str(line);
+            }
+        }
+        write_atomic(&path, text)?;
+        let file = OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .map_err(failed(&path))?;
+        Ok(Parts {
+            work,
+            path,
+            file,
+            kept,
+        })
+    }
+}
+
+impl Keeper for Parts<'_> {
+    fn at(&mut self, at: At) {
+        self.work.writing(at);
+    }
+
+    fn kept(&self) -> Vec<Piece> {
+        self.kept.clone()
+    }
+
+    fn keep(&mut self, piece: &Piece) -> Result<(), AppError> {
+        let line = json!(piece).to_string() + "\n";
+        self.file
+            .write_all(line.as_bytes())
+            .and_then(|()| self.file.sync_data())
+            .map_err(failed(&self.path))
+    }
+}
+
 struct Work {
     ai: Ai,
     stop: Stop,
@@ -139,11 +210,26 @@ impl Work {
             job.step = step;
             job.done = done.clamp(0.0, 1.0);
             job.using = using.map(Into::into);
+            job.part = None;
         }
         if new || self.told.elapsed() >= TOLD_EVERY {
             self.told = Instant::now();
             self.ai.tell(Told::Jobs);
         }
+    }
+
+    fn writing(&mut self, at: At) {
+        let step = if at.joining {
+            Step::Joining
+        } else {
+            Step::Notes
+        };
+        if let Some((_, job)) = &mut held(&self.ai.jobs).running {
+            job.step = step;
+            job.done = at.done;
+            job.part = Some((at.part, at.of));
+        }
+        self.ai.tell(Told::Jobs);
     }
 
     fn transcribe(&mut self, journal: &mut Journal) -> Result<Timing, AppError> {
@@ -209,6 +295,8 @@ impl Work {
         let asked = instructions(&plan.preset, &self.own)?;
         let stop = self.stop.clone();
         let mut writer = self.tools.writer(&self.ai, &self.temp, &stop)?;
+        let basis = json!([plan.preset, asked, script, self.tools.model()]).to_string();
+        let mut parts = Parts::open(self, self.ai.parts_file(&plan.id), &basis)?;
         let text = write_notes(
             writer.as_mut(),
             &plan.preset,
@@ -216,7 +304,7 @@ impl Work {
             script,
             &plan.names,
             &stop,
-            &mut |done| self.at(Step::Notes, done, None),
+            &mut parts,
         )?;
         drop(writer);
         stop.check()?;
@@ -226,8 +314,13 @@ impl Work {
     }
 
     fn whole(&mut self, mut journal: Journal) -> Result<(), AppError> {
-        let written = made(&journal.plan, VersionKind::Transcript);
+        let written = script_file(&journal.plan);
         if !written.is_file() {
+            if journal.plan.script.is_some() {
+                return Err(refused(
+                    "The transcript these notes are made from was deleted. Discard this job.",
+                ));
+            }
             let timing = self.transcribe(&mut journal)?;
             write_timing(&written, &timing)?;
             write_atomic(&written, script(&journal.plan, &journal.parts))?;
@@ -236,19 +329,21 @@ impl Work {
         if !made(&journal.plan, VersionKind::Notes).is_file() {
             self.note(&journal.plan, &read_text(&written)?)?;
         }
+        let _ = fs::remove_file(self.ai.parts_file(&journal.plan.id));
         journal.remove()
     }
 }
 
-pub fn needs(ai: &Ai, engine: &str, backend: &str, speakers: usize) -> Vec<PartKind> {
-    let mut needs = engine::needed(engine, backend);
+pub fn needs(ai: &Ai, chosen: &Models, speakers: usize) -> Vec<PartKind> {
+    let mut needs = engine::needed(&chosen.engine, &chosen.backend);
     if speakers > 1 {
         needs.push(PartKind::Speakers);
     }
     needs.push(PartKind::Notes);
     let root = &ai.places.root;
     needs.retain(|kind| {
-        !is_ready(*kind, root) && (*kind != PartKind::Notes || found_ollama().is_none())
+        !is_ready(*kind, root)
+            && (*kind != PartKind::Notes || found_ollama(&chosen.model).is_none())
     });
     needs
 }
@@ -256,6 +351,10 @@ pub fn needs(ai: &Ai, engine: &str, backend: &str, speakers: usize) -> Vec<PartK
 impl Ai {
     fn journals(&self) -> PathBuf {
         self.places.root.join("jobs")
+    }
+
+    fn parts_file(&self, id: &str) -> PathBuf {
+        self.journals().join(format!("{id}.{PARTS}"))
     }
 
     fn temp(&self) -> PathBuf {
@@ -332,7 +431,7 @@ impl Ai {
             .filter_map(|path| plan_of(&path))
             .filter(|(plan, _)| Some(plan.campaign_id.as_str()) == campaign)
             .map(|(plan, reached)| Unfinished {
-                written: made(&plan, VersionKind::Transcript).is_file(),
+                written: plan.script.is_some() || script_file(&plan).is_file(),
                 recording: name_of(&plan.recording),
                 id: plan.id,
                 entry: plan.entry,
@@ -354,6 +453,7 @@ impl Ai {
     pub fn discard_job(&self, id: &str) -> Result<(), AppError> {
         let path = self.journal(id)?;
         let _lock = self.lock()?;
+        let _ = fs::remove_file(self.parts_file(id));
         fs::remove_file(&path).map_err(failed(&path))?;
         self.tell(Told::Jobs);
         Ok(())
@@ -387,18 +487,6 @@ impl Ai {
         })
     }
 
-    pub fn notes_job(
-        &self,
-        plan: (Plan, String),
-        own: Own,
-        tools: Box<dyn Tools>,
-    ) -> Result<(), AppError> {
-        let (plan, script) = plan;
-        self.begin(&plan.clone(), own, tools, move |work| {
-            work.note(&plan, &script)
-        })
-    }
-
     fn begin(
         &self,
         plan: &Plan,
@@ -415,6 +503,7 @@ impl Ai {
             step: Step::Reading,
             done: 0.0,
             using: None,
+            part: None,
         };
         let temp = self.temp();
         let lock = {

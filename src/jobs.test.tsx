@@ -21,7 +21,7 @@ vi.mock("./api/entries", () => ({
 }));
 
 const a = vi.mocked(ai);
-const job: Job = { id: "j", entry: "e", title: "Session 4", recording: "four.mkv", step: "transcribing", done: 0.43, using: "Vulkan" };
+const job: Job = { id: "j", entry: "e", title: "Session 4", recording: "four.mkv", step: "transcribing", done: 0.43, using: "Vulkan", part: null };
 const jobs = (part: Partial<Jobs>): Jobs => ({ running: null, ended: null, unfinished: [], asked: null, ...part });
 const left = { id: "u", entry: "e", title: "Session 3", recording: "three.mkv", reached: 3700, written: false };
 
@@ -63,6 +63,19 @@ test("TRN-06 a new step is announced, the percentage is not", async () => {
   expect(said.textContent).toBe("Session 4: step 2 of 3, transcribing");
   await tellJobs({ running: { ...job, step: "notes", done: 0.1 } });
   expect(said.textContent).toBe("Session 4: last step, writing the AI notes");
+});
+
+test("TRN-06 writing the notes says which part it is at instead of a percentage", async () => {
+  const notes = (part: [number, number] | null, step: Job["step"] = "notes") => ({ running: { ...job, using: null, step, part } });
+  await showBar(notes([7, 15]));
+  expect(await screen.findByText("part 7 of about 15")).toBeTruthy();
+  await tellJobs(notes([15, 15]));
+  expect(screen.getByText("part 15 of 15")).toBeTruthy();
+  await tellJobs(notes([2, 4], "joining"));
+  expect(screen.getByText("Session 4: last step, joining the AI notes")).toBeTruthy();
+  expect(screen.getByText("part 2 of 4")).toBeTruthy();
+  await tellJobs(notes(null));
+  expect(screen.getByText("43%")).toBeTruthy();
 });
 
 test("TRN-06 the time left is worked out from the pace of the step", () => {

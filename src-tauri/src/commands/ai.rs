@@ -10,7 +10,7 @@ use ts_rs::TS;
 use super::campaign::{AppState, reconcile_and_tell, reveal};
 use crate::ai::audio::preview;
 use crate::ai::job::{Jobs, Models, needs};
-use crate::ai::notes::{Preset, instructions, presets};
+use crate::ai::notes::{Preset, TextModel, instructions, models, presets};
 use crate::ai::parts::{PartKind, Parts};
 use crate::ai::transcript::{Plan, Seen};
 use crate::ai::{Ai, Places, Told};
@@ -120,16 +120,17 @@ impl AppState {
                 cutoff: ask.cutoff,
                 names: s.names()?,
                 preset: ask.preset,
+                script: None,
             })
         })
     }
 
-    pub fn notes_plan(&self, version: &str, preset: &str) -> Result<(Plan, String), AppError> {
+    pub fn notes_plan(&self, version: &str, preset: &str) -> Result<Plan, AppError> {
         instructions(preset, &Instructions::new())?;
         self.with_session(|s| {
-            let script = s.get_version(version)?.text;
+            s.get_version(version)?;
             let entry = entry_of(version).unwrap_or_default().to_string();
-            let plan = Plan {
+            Ok(Plan {
                 id: job_id()?,
                 campaign: s.path.clone(),
                 campaign_id: s.id()?,
@@ -146,8 +147,8 @@ impl AppState {
                 cutoff: 0.0,
                 names: s.names()?,
                 preset: preset.into(),
-            };
-            Ok((plan, script))
+                script: Some(version.into()),
+            })
         })
     }
 
@@ -183,6 +184,7 @@ impl AppState {
         let models = Models {
             engine: settings.engine,
             backend: settings.backend,
+            model: settings.model,
         };
         Ok((own.unwrap_or_default(), Box::new(models)))
     }
@@ -190,7 +192,7 @@ impl AppState {
     fn needs(&self, speakers: usize) -> Result<Vec<PartKind>, AppError> {
         let ai = self.with_ai()?;
         let (_, models) = self.models()?;
-        Ok(needs(ai, &models.engine, &models.backend, speakers))
+        Ok(needs(ai, &models, speakers))
     }
 
     fn nothing_missing(&self, speakers: usize) -> Result<(), AppError> {
@@ -221,6 +223,12 @@ pub fn part_list(state: State<AppState>) -> Result<Parts, AppError> {
 #[tauri::command]
 pub fn preset_list() -> Vec<Preset> {
     presets()
+}
+
+#[tauri::command(async)]
+pub fn model_list(state: State<AppState>) -> Result<Vec<TextModel>, AppError> {
+    state.with_ai()?;
+    models()
 }
 
 #[tauri::command(async)]
@@ -284,7 +292,7 @@ pub fn notes_start(state: State<AppState>, id: String, preset: String) -> Result
     state.with_ai()?;
     let (own, models) = state.models()?;
     let plan = state.notes_plan(&id, &preset)?;
-    state.ai.notes_job(plan, own, models)
+    state.ai.start_job(plan, own, models)
 }
 
 #[tauri::command(async)]

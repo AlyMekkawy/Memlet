@@ -40,6 +40,8 @@ pub struct Plan {
     pub cutoff: f32,
     pub names: Vec<String>,
     pub preset: String,
+    #[serde(default)]
+    pub script: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

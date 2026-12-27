@@ -4,10 +4,12 @@ import type { Jobs } from "./bindings/Jobs";
 import type { PartKind } from "./bindings/PartKind";
 import type { Parts } from "./bindings/Parts";
 import type { Preset } from "./bindings/Preset";
+import type { TextModel } from "./bindings/TextModel";
 import { on } from "./entries";
 
 export const listParts = () => invoke<Parts>("part_list");
 export const listPresets = () => invoke<Preset[]>("preset_list");
+export const listModels = () => invoke<TextModel[]>("model_list");
 export const downloadParts = (kinds: PartKind[]) => invoke<null>("part_download", { kinds });
 export const stopDownload = () => invoke<null>("part_stop");
 export const revealModels = () => invoke<null>("models_reveal_folder");
